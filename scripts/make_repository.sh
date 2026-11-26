@@ -16,7 +16,10 @@ set -uo pipefail
 
 # ---------------------------------------------------------------- defaults --
 DEST_DEFAULT="$HOME/drone_repos_final"
-SRC_DEFAULT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# This script lives in <repo>/scripts/, so the repository root is its parent.
+# Resolve symlinks first so running through a link still finds the root.
+SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+SRC_DEFAULT="$(dirname "$SCRIPT_DIR")"
 FORCE=0
 
 # ------------------------------------------------------------------ output --
@@ -67,6 +70,13 @@ ok "git found: $(git --version)"
 git -C "$SRC" rev-parse --git-dir >/dev/null 2>&1 \
     || die "source is not a git repository: $SRC" 1
 ok "source is a git repository"
+
+# The root must contain the deliverable, not just be any git directory.
+# Without this, pointing at the wrong level fails much later and confusingly.
+for must in thesis_unified.pdf thesis_unified_tutorial.pdf sources/thesis_unified.tex; do
+    [ -e "$SRC/$must" ] || die "source does not look like the thesis repository (missing $must): $SRC" 1
+done
+ok "source contains the thesis deliverables"
 
 # Refuse to copy a repository with uncommitted changes: the copy would either
 # lose them or silently differ from the source.
