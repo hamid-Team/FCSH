@@ -48,7 +48,17 @@ That is a stale lock, not a build failure.
 
 ## Quick checks
 
-    ./scripts/verify.sh
+    ./scripts/verify.sh          # repository consistency + parity test
+    ./scripts/check_build.sh     # is the PDF the current, clean build?
+
+`check_build.sh` answers "did my build actually take?" It compares the log
+against the PDF on disk in six ways: output filename, page count, exact byte
+size, errors, undefined references, and whether any source is newer than the
+PDF. Page count alone is not enough -- a stale 215-page log and a fresh
+215-page PDF look identical by page count but differ in bytes.
+
+Underfull boxes are reported as a note, never a failure: they are loose lines,
+not errors.
 
 Compiles and runs the parity test (no hardware needed) and confirms the
 repository is internally consistent.
