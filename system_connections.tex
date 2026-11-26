@@ -1,0 +1,480 @@
+% ======================================================================
+% system_connections.tex -- how the modules of the drone connect
+%
+% One page per view: power, control, data, and the complete map.
+% Build: latexmk -lualatex system_connections.tex
+% ======================================================================
+\documentclass[11pt,a4paper]{report}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage[most]{tcolorbox}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds,calc,shapes.geometric}
+\usepackage{fancyhdr}
+\usepackage{siunitx}
+\usepackage{microtype}
+\usepackage{hyperref}
+
+\hypersetup{colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black}
+
+% ------------------------------------------------------------------ colours --
+\definecolor{cPix}{RGB}{30,80,150}      % Pixhawk  - autopilot
+\definecolor{cPico}{RGB}{160,40,110}    % Pico     - custom control
+\definecolor{cPi}{RGB}{40,130,90}       % Pi Zero  - companion
+\definecolor{cStm}{RGB}{170,100,20}     % STM32    - bench
+\definecolor{cSen}{RGB}{90,90,90}       % sensors
+\definecolor{cPwr}{RGB}{190,30,30}      % power    - danger
+\definecolor{cLink}{RGB}{30,60,60}
+
+\tikzset{
+  blk/.style={draw=#1, fill=#1!8, line width=0.9pt, rounded corners=2pt,
+              align=center, inner sep=4pt, font=\small},
+  pix/.style={blk=cPix}, pico/.style={blk=cPico}, pi/.style={blk=cPi},
+  stm/.style={blk=cStm}, sen/.style={blk=cSen},
+  lbl/.style={font=\scriptsize, inner sep=1.5pt, fill=white,
+              fill opacity=0.92, text opacity=1},
+  tlbl/.style={font=\tiny, inner sep=1pt, fill=white,
+               fill opacity=0.92, text opacity=1, align=center},
+  wire/.style={-{Latex[length=2mm]}, line width=0.8pt, draw=cLink},
+  both/.style={{Latex[length=2mm]}-{Latex[length=2mm]},
+               line width=0.8pt, draw=cLink},
+  one/.style={-{Latex[length=2mm]}, line width=0.8pt, draw=cLink},
+  pwr/.style={line width=1.1pt, draw=cPwr},
+  gnd/.style={line width=1.1pt, draw=black, dash pattern=on 3pt off 2pt},
+  off/.style={line width=0.8pt, draw=gray, dash pattern=on 2pt off 2pt},
+}
+
+\newcommand{\file}[1]{\texttt{\hyphenchar\font=`\- \relax #1}}
+\newcommand{\note}[1]{\par\smallskip\noindent\small\textit{#1}\par}
+
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small System connections}
+\fancyhead[R]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\title{\textbf{How the modules connect}\\[0.4em]
+  \large Distributed drone project: power, control and data links}
+\date{}
+
+\begin{document}
+\maketitle
+
+% ======================================================================
+\chapter*{What flies, and what does not}
+\addcontentsline{toc}{chapter}{What flies, and what does not}
+
+The project contains four computing boards. Only one of them flew, and
+that fact organises everything else.
+
+\begin{center}
+\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Board} & \textbf{Role} & \textbf{Flew?} & \textbf{Evidence} \\
+\midrule
+Pixhawk 2.4.8  & Autopilot; the only closed loop that actuated & \textbf{yes} & Ch.~26, flight logs \\
+Raspberry Pi Pico 2W & Custom MRAC, \emph{shadow mode} only & no & Ch.~18--20, bench \\
+Raspberry Pi Zero 2W & Companion: MAVLink bridge and LTE & no & Ch.~22, never enumerated \\
+STM32F303 (Zephyr) & HITL bench target & no & Ch.~25, classroom \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{tcolorbox}[colback=red!3,colframe=red!60!black,boxrule=0.7pt,
+  fonttitle=\bfseries,title={The electrical rule that governs every diagram}]
+\begin{enumerate}[itemsep=1pt,topsep=2pt,leftmargin=*]
+\item \textbf{Never connect the Pixhawk $+5$\,V pin} to any other board.
+  Each board is powered from its own supply or USB port.
+\item \textbf{Always connect the grounds.} Every link below is a
+  three-wire link that could be two, but must be three.
+\item \textbf{Logic is \SI{3.3}{V} on both sides} of every UART here. A
+  \SI{5}{V} TTL adapter is not merely unnecessary, it is a fault.
+\end{enumerate}
+\end{tcolorbox}
+
+% ======================================================================
+\chapter{Power}
+
+\section{The power tree}
+
+Power is the only place where a mistake damages hardware rather than
+producing a bad number, so it is drawn first.
+
+\begin{center}
+\begin{tikzpicture}[node distance=10mm and 14mm]
+  % --- left column: battery -> distribution ---
+  \node[pix, fill=cPwr!10, draw=cPwr] (batt)
+      {\textbf{3S LiPo}\\[-1pt]\scriptsize 11.1\,V, 5200\,mAh};
+  \node[sen, right=16mm of batt] (pdb)
+      {\textbf{Power distribution}\\[-1pt]\scriptsize and 5\,V BEC};
+
+  % --- top row: ESCs and motors ---
+  \node[sen, above right=14mm and 12mm of pdb] (esc)
+      {4$\times$ \textbf{ESC}\\\scriptsize 50\,Hz PWM};
+  \node[sen, right=13mm of esc] (mot)
+      {4$\times$ \textbf{Motor}\\\scriptsize 2450\,kV};
+
+  % --- centre: Pixhawk ---
+  \node[pix, below=20mm of esc] (fc)
+      {\textbf{Pixhawk 2.4.8}\\[-1pt]\scriptsize ArduCopter 3.6.12};
+
+  % --- bottom: power module, fed from the distribution board ---
+  \node[sen, below=12mm of fc] (sense)
+      {\textbf{Power module}\\\scriptsize 3DR, $17$\,A/V};
+
+  % power: battery to distribution
+  \draw[pwr] (batt) -- node[lbl,above]{11.1\,V} (pdb);
+
+  % distribution to Pixhawk (BEC) - straight right then down the left side
+  \draw[pwr] (pdb.east) -| (fc.north west)
+      node[tlbl,pos=0.55,right]{5\,V BEC};
+
+  % distribution to ESCs (main pack)
+  \draw[pwr] (pdb.north) |- node[lbl,pos=0.75,right]{\scriptsize 11.1\,V} (esc.west);
+
+  % ESCs to motors
+  \draw[one] (esc) -- node[lbl,above]{PWM} (mot);
+
+  % Pixhawk PWM signals to the ESCs: go right from FC then up the right side
+  \draw[one] (fc.east) -| (esc.south)
+      node[tlbl,pos=0.30,right]{PWM $\times4$};
+
+  % power module: voltage/current sense into the Pixhawk
+  \draw[pwr] (pdb.south) |- (sense.west);
+  \draw[one, draw=cPix] (sense.north) -- node[lbl,right]{\scriptsize V, I} (fc.south);
+
+\end{tikzpicture}
+\end{center}
+
+\begin{tcolorbox}[colback=red!3,colframe=red!60!black,boxrule=0.7pt,
+  fonttitle=\bfseries,title={Two defects recorded in the thesis}]
+\begin{itemize}[itemsep=1pt,topsep=2pt,leftmargin=*]
+\item \texttt{BATT\_MONITOR = 0}. The battery sensor was \emph{disabled}.
+  No voltage or current was ever measured in flight, so every endurance
+  or discharge figure in the record is an estimate, not a measurement
+  (Ch.~7 and Ch.~26, Table~26.3).
+\item \texttt{BATT\_LOW\_VOLT = 14.0} and \texttt{BATT\_CRT\_VOLT = 13.6}
+  were the \emph{4S} thresholds left on a \emph{3S} pack, where
+  \SI{14.0}{V} is above a full charge. The safe values are
+  \SI{10.5}{V} and \SI{10.2}{V}.
+\end{itemize}
+\end{tcolorbox}
+
+\section{The four ESCs and the mixer}
+
+The autopilot and the Pico each have an opinion about which motor is
+which. That disagreement is the single most useful thing to verify
+before applying power.
+
+\begin{center}
+\small
+\begin{tabular}{@{}lllp{0.42\linewidth}@{}}
+\toprule
+\textbf{Motor} & \textbf{Pixhawk output} & \textbf{Pico GPIO} & \textbf{Note} \\
+\midrule
+1 & SERVO1 & GP2  & \file{motor\_mixing.py}: \texttt{ESC\_PINS = [2,3,14,15]} \\
+2 & SERVO2 & GP3  & \\
+3 & SERVO3 & GP14 & \\
+4 & SERVO4 & GP15 & \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{tcolorbox}[colback=orange!4,colframe=orange!55!black,boxrule=0.7pt,
+  fonttitle=\bfseries,title={Conflict found while compiling this document}]
+The thesis' Pico pin table (\texttt{tab:hw:pico:pins}, Ch.~24) assigns
+GP4/GP5 to PWM\ ESC~3 and ESC~4. But GP4/GP5 are the \emph{UART1 pair
+that carries MAVLink to the Pixhawk} (Ch.~18), and the two cannot both be
+true. The firmware, \file{motor\_mixing.py}, uses GP2/GP3/GP14/GP15. The
+firmware is the executed artifact; treat the table as superseded.
+\end{tcolorbox}
+
+\begin{tcolorbox}[colback=orange!4,colframe=orange!55!black,boxrule=0.7pt,
+  fonttitle=\bfseries,title={Good practice in the mixer, and one caution}]
+\file{motor\_mixing.py} writes a pulse per ESC when it already has a
+microsecond value, which is the right unit. It clips \emph{each} channel
+independently rather than scaling the sum, so one saturated motor is not
+compensated by the other three --- that asymmetry is what flips an
+airframe. This is the author's observation, not a finding of the thesis.
+\end{tcolorbox}
+
+% ======================================================================
+\chapter{Control links}
+\label{ch:control}
+
+\section{The Pixhawk is the only closed loop}
+
+The control chain that actually flew is entirely inside the Pixhawk.
+Nothing external is in the loop, and this is why the project has flight
+data at all.
+
+\begin{center}
+\begin{tikzpicture}[node distance=7mm and 11mm]
+  \node[pix, text width=2.1cm] (rc)   {RC receiver\\\scriptsize FS-iA6B};
+  \node[pix, right=16mm of rc, text width=2.2cm] (fc) {\textbf{Pixhawk}\\\scriptsize ArduCopter};
+  \node[pix, right=16mm of fc, text width=1.9cm] (esc) {4$\times$ ESC};
+  \node[pix, right=16mm of esc, text width=2.0cm] (m)  {4$\times$ Motor};
+
+  \draw[one] (rc) -- node[lbl,above]{PPM} (fc);
+  \draw[one] (fc) -- node[lbl,above]{PWM}  (esc);
+  \draw[one] (esc) -- node[lbl,above]{3-ph} (m);
+
+  % sensors into the estimator
+  \node[sen, below=14mm of fc, align=center] (imu)
+     {IMU, baro, compass\\\scriptsize internal to the Pixhawk};
+  \node[sen, left=10mm of imu] (gps) {GPS / partial lock};
+  \node[sen, right=10mm of imu] (lid) {TF-Luna};
+
+  \draw[one] (imu.north) -- (fc.south);
+  \draw[one] (gps.north) |- ($(fc.south west)+(-3mm,4mm)$);
+  \draw[one] (lid.north) |- ($(fc.south east)+(3mm,4mm)$);
+
+  \node[draw=cPix!45, fill=cPix!4, rounded corners, inner sep=4pt,
+        below=3mm of imu, font=\scriptsize] (ekf) {EKF estimates $\to$ controllers};
+  \draw[off] (imu) -- (ekf);
+\end{tikzpicture}
+\end{center}
+
+\section{Where the custom controller sits: shadow mode}
+
+The Pico computes an MRAC correction at the same 400\,Hz the Pixhawk
+runs, and \emph{never sends it to an ESC}. It sits on the MAVLink bus as
+a listener, so its output can be compared against the autopilot without
+either conditioning or endangering the vehicle.
+
+\begin{center}
+\begin{tikzpicture}[node distance=9mm and 14mm]
+  \node[pix] (fc) {\textbf{Pixhawk}\\[-1pt]\scriptsize SERIAL4};
+  \node[pico, right=42mm of fc] (pico)
+     {\textbf{Pico 2W}\\[-1pt]\scriptsize MRAC @ 400\,Hz};
+  \node[sen, below=14mm of pico, align=center] (esc)
+     {4$\times$ ESC\\\scriptsize \textbf{not driven}};
+
+  % MAVLink
+  \draw[both] (fc.east) -- node[lbl,above]{MAVLink v2} (pico.west);
+  \node[tlbl, below=1.5mm of $(fc.east)!0.5!(pico.west)$]
+     {115\,200 bit/s \\ sysid 250};
+
+  % explicit non-connection
+  \draw[off, ->] (pico.south) -- node[lbl,right]{no output} (esc.north);
+
+  % telemetry out
+  \node[pi, above=12mm of pico] (gcs) {GCS via MAVProxy};
+  \draw[one, draw=gray, dashed] (pico) -- node[lbl,right]{STATUSTEXT}
+     (gcs);
+\end{tikzpicture}
+\end{center}
+
+\begin{center}
+\small
+\begin{tabular}{@{}clcll@{}}
+\toprule
+\textbf{Pixhawk pin} & \textbf{Signal} & \textbf{Pico pin} & \textbf{Pico GPIO} & \textbf{Note} \\
+\midrule
+1 & $+5$\,V           & ---       & ---  & \textbf{leave open} \\
+2 & TX \#4 (FC out)   & physical 7 & GP5 & data to the Pico \\
+3 & RX \#4 (FC in)    & physical 6 & GP4 & data from the Pico \\
+6 & GND               & physical 38 & GND & \textbf{required} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+TX and RX are \emph{crossed}. The Pico listens on UART1 at GP4/GP5, not
+UART0 at GP0/GP1: the boot path uses UART0 for its own console, and an
+early document that put the link on GP0/GP1 was wrong.
+
+\begin{tcolorbox}[colback=orange!4,colframe=orange!55!black,boxrule=0.7pt,
+  fonttitle=\bfseries,title={Second conflict found while compiling this document}]
+\file{mavlink\_uart.h} opens with the comment ``Pixhawk side:
+\textbf{SERIAL5} on the 6-pin SERIAL4/5 connector, pin~4 = TX5, pin~5 =
+RX5''. That is wrong on two counts. The thesis configures
+\texttt{SERIAL4\_PROTOCOL = 2} at \texttt{SERIAL4\_BAUD = 115} and
+explicitly disables \texttt{SERIAL5\_PROTOCOL = $-1$} (Ch.~18, Table
+18.3). Pin numbering on that connector also differs from the comment. The
+comment is stale; the parameter tables and the wiring table above are the
+authority.
+\end{tcolorbox}
+
+% ======================================================================
+\chapter{Data links}
+\label{ch:data}
+
+Every external peripheral hangs off the autopilot, and the companion
+computer was intended to bridge the autopilot to the ground station.
+
+\section{The complete map}
+
+\begin{center}
+\begin{tikzpicture}[node distance=7mm and 9mm, font=\small]
+  % ---- Pixhawk in the centre ----
+  \node[pix, text width=3.2cm] (fc)
+      {\textbf{Pixhawk 2.4.8}\\[-1pt]\scriptsize ArduCopter 3.6.12};
+
+  % ---- peripherals, left ----
+  \node[sen, left=22mm of fc, yshift=22mm] (lid) {\textbf{TF-Luna}\\\scriptsize LiDAR};
+  \node[sen, left=22mm of fc]              (gps) {\textbf{GPS}\\\scriptsize M8N};
+  \node[sen, left=22mm of fc, yshift=-22mm] (rc) {\textbf{FS-iA6B}\\\scriptsize RC};
+
+  % ---- right: companions ----
+  \node[pico, right=26mm of fc, yshift=22mm, text width=2.4cm] (pico)
+      {\textbf{Pico 2W}\\\scriptsize MRAC, shadow};
+  \node[pi, right=26mm of fc, yshift=-12mm, text width=2.4cm] (pi)
+      {\textbf{Pi Zero 2W}\\\scriptsize companion};
+
+  % ---- far right ----
+  \node[sen, right=14mm of pico] (gcs)  {GCS};
+  \node[sen, above=8mm of pi, xshift=14mm] (lte) {LTE modem};
+  \node[stm, below=7mm of pi, text width=2.8cm] (stm)
+      {\textbf{STM32F303}\\\scriptsize Zephyr, bench};
+
+  % ---- left connectors ----
+  \draw[both] (fc.west) -- ++(-5mm,0) |- node[tlbl,pos=0.25,left]
+      {TELEM 1\\SERIAL1=9} (lid.east);
+  \draw[both] (fc.west) -- node[lbl,above]{GPS} (gps.east);
+  \draw[both] (fc.west) -- ++(-5mm,0) |- node[tlbl,pos=0.25,left]
+      {RC in\\PPM} (rc.east);
+
+  % ---- right connectors ----
+  \draw[both] (fc.east) -- ++(5mm,0) |- node[tlbl,pos=0.25,right]
+      {SERIAL4\\115\,k} (pico.west);
+  \draw[both] (fc.east) -- ++(5mm,0) |- node[tlbl,pos=0.25,right]
+      {\textbf{SERIAL2}\\921\,k} (pi.west);
+
+  \draw[one, draw=gray, dashed] (pico.east) -- node[tlbl,above]{sysid\\250} (gcs.west);
+  \draw[one] (pi.north) -- (lte.south);
+  \draw[off] (pi.south) -- node[tlbl,right]{USB?\\never enum.} (stm.north);
+\end{tikzpicture}
+\end{center}
+
+\section{The links in a table}
+
+\begin{center}
+\small
+\begin{tabular}{@{}llllp{0.30\linewidth}@{}}
+\toprule
+\textbf{Link} & \textbf{Pixhawk port} & \textbf{Settings} & \textbf{Peer} & \textbf{State} \\
+\midrule
+LiDAR    & TELEM~1 / SERIAL1 & 9, 115\,k & TF-Luna & \textbf{working} \\
+GPS      & GPS port          & 38\,k     & M8N      & partial lock indoors \\
+RC       & RC in             & PPM       & FS-iA6B  & working, uncalibrated \\
+Pico     & SERIAL4           & 2, 115\,k & Pico 2W  & working, shadow \\
+Pi Zero  & TELEM~2 / SERIAL2 & 2, 921\,k & Pi Zero  & \textbf{never proven} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{The SERIAL2 link, and why it is the blocker}
+
+This is the link the whole distributed architecture depended on, and it
+is the one that was never shown to work end to end.
+
+\begin{center}
+\begin{tikzpicture}[node distance=10mm and 16mm]
+  \node[pix] (fc) {\textbf{Pixhawk}\\[-1pt]\scriptsize TELEM~2};
+  \node[pi, right=40mm of fc] (pi) {\textbf{Pi Zero 2W}\\[-1pt]\scriptsize \file{/dev/serial0}};
+  \node[sen, right=18mm of pi] (gcs) {Ground station};
+
+  \draw[both] (fc.east) -- node[tlbl,above]{921\,600 \\ MAVLink v2} (pi.west);
+  \draw[one] (pi.east) -- node[lbl,above]{LTE} (gcs.west);
+\end{tikzpicture}
+\end{center}
+
+\begin{center}
+\small
+\begin{tabular}{@{}clcll@{}}
+\toprule
+\textbf{Pixhawk pin} & \textbf{Signal} & \textbf{Pi pin} & \textbf{Pi GPIO} & \textbf{Note} \\
+\midrule
+2 & TX \#2 (FC out) & physical 10 & GPIO15 (RXD) & data to the Pi \\
+3 & RX \#2 (FC in)  & physical 8  & GPIO14 (TXD) & data from the Pi \\
+6 & GND             & ---         & GND          & \textbf{required} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{tcolorbox}[colback=red!3,colframe=red!60!black,boxrule=0.7pt,
+  fonttitle=\bfseries,title={What was found, and what is unproven}]
+\begin{itemize}[itemsep=1pt,topsep=2pt,leftmargin=*]
+\item \texttt{SERIAL2\_BAUD} was \texttt{57} (57\,600 bit/s) while the
+  Pi side used 921\,600. That alone explains silence. It was raised to
+  \texttt{921}, and the read-back confirms the value, but it becomes
+  active only after a Pixhawk power cycle --- which was not done.
+\item The Pi Zero never enumerated over USB, so the bridge script was
+  never run against a live autopilot from that board.
+\item \texttt{verify\_serial2\_pi.py} exists to prove the link in both
+  directions, and has not yet produced a passing run.
+\end{itemize}
+\textbf{Conclusion:} the link is configured correctly on paper and
+unproven in hardware. Do not describe the distributed system as working.
+\end{tcolorbox}
+
+% ======================================================================
+\chapter{Priority order to bring it up}
+\label{ch:order}
+
+Given the above, the safe sequence to make this project fly, or to
+reproduce it, is:
+
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+\item \textbf{Power, alone.} Battery $\to$ power module $\to$
+  Pixhawk, no motors. Confirm voltage telemetry on the GCS
+  (\texttt{BATT\_MONITOR = 4}). This is the check that was skipped.
+\item \textbf{Autopilot, alone.} Sensors, calibration, and
+  \texttt{ARMING\_CHECK = 1}. Verify the \SI{9818}{\metre} estimator
+  failure cannot recur (Ch.~8).
+\item \textbf{Pico, listening.} SERIAL4 only, no ESC wires. Confirm
+  MAVLink frames arrive and the MRAC produces a bounded output.
+\item \textbf{Pico, shadow on the vehicle.} Log its output against the
+  Pixhawk's own attitude while the \emph{autopilot} flies.
+\item \textbf{Only then} the Pi Zero and SERIAL2, with the cable
+  disconnected from the motors until the link has passed
+  \file{verify\_serial2\_pi.py}.
+\end{enumerate}
+
+\begin{tcolorbox}[colback=blue!3,colframe=blue!45!black,boxrule=0.7pt,
+  fonttitle=\bfseries,title={Why the order is not negotiable}]
+Each stage above isolates one link. The project's recorded failures all
+came from changing two things at once --- a link and a control law, or a
+power rail and a sensor --- so that the symptom could not be attributed.
+The order is the cheapest way to avoid repeating that.
+\end{tcolorbox}
+
+% ======================================================================
+\chapter*{Sources for the diagrams}
+\addcontentsline{toc}{chapter}{Sources for the diagrams}
+
+Every connection drawn here is taken from the thesis, not inferred:
+
+\begin{center}
+\small
+\begin{tabular}{@{}lp{0.62\linewidth}@{}}
+\toprule
+\textbf{Diagram element} & \textbf{Source} \\
+\midrule
+SERIAL4 to Pico pin map   & Ch.~18, Table~18.4 \\
+SERIAL4 parameters        & Ch.~18, Table~18.3 \\
+SERIAL2 to Pi pin map     & Ch.~22, Table~22.2 \\
+SERIAL2 parameters        & Ch.~22, \S{}The link was reported working \\
+TF-Luna to TELEM~1        & Ch.~5, Table~5.1 \\
+ESC pins                  & \file{code/motor\_mixing.py} \\
+Pico sysid 250            & \file{code/mavlink\_uart.h} \\
+Pi sysid 251              & Ch.~18 \\
+Battery thresholds        & Ch.~26, Table~26.3 \\
+Shadow mode               & Ch.~18, \S{}Shadow mode \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Where a comment in the code contradicts the thesis, both are shown and
+the conflict is stated. Nothing has been silently reconciled.
+
+\end{document}
