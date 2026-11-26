@@ -4,12 +4,26 @@ The consolidated thesis, its sources, and a tutorial that tells a reader how to
 build every topic in it.
 
     thesis_unified.pdf              215 pages -- read this first
-    thesis_unified_tutorial.pdf     build guide, 25 pages
+    thesis_unified_tutorial.pdf     build guide, 28 pages
     thesis_unified_tutorial.tex     source of the build guide
     sources/                        thesis LaTeX (build with LuaLaTeX)
     code/                           every program the thesis quotes
     data/                           plotted series, for redrawing figures
     scripts/                        helper scripts for this repository
+
+## Rungs of the tutorial
+
+0. Airframe and board choice (Ch. 1, 11, 12, 29, 31-33)
+1. Propulsion model (Ch. 2-4)
+2. Sensors and estimator (Ch. 5, 8)
+3. Autopilot configuration (Ch. 7, 9, 26)
+4. Companion links (Ch. 13, 16, 22, 27)
+5. The custom controller (Ch. 15, 18-21)
+6. Simulation and X-in-the-Loop (Ch. 17, 25, 28)
+7. Reproducing the written record (App. A-B, Ch. 30)
+
+All 34 chapters are covered. Each section states a goal, prerequisites, a
+procedure, a verification step, and the chapter that explains why it works.
 
 ## Read in this order
 
@@ -22,8 +36,12 @@ build every topic in it.
 LuaLaTeX is required; pdfTeX runs out of main memory on the full source
 appendix.
 
-    cd sources && latexmk -lualatex thesis_unified.tex
-    latexmk -lualatex thesis_unified_tutorial.tex
+    latexmk -lualatex thesis_unified_tutorial.tex   # tutorial, from the root
+    cd sources && latexmk -lualatex thesis_unified.tex   # thesis
+
+`sources/code` and `sources/data` are symlinks to the top-level directories.
+The thesis lists sources by relative path, so keep them in place or the build
+stops at the first `\\lstinputlisting`.
 
 If `latexmk` says "Nothing to do" after an edit, run `latexmk -C` first.
 That is a stale lock, not a build failure.
