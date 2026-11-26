@@ -1,0 +1,590 @@
+% ======================================================================
+% repository_guide.tex -- what every file in the thesis repository is
+%
+% A standalone description of ~/drone_repos_final. Build:
+%     latexmk -lualatex repository_guide.tex
+% ======================================================================
+\documentclass[11pt,a4paper]{report}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage[most]{tcolorbox}
+\usepackage{listings}
+\usepackage{fancyhdr}
+\usepackage{hyperref}
+\usepackage{microtype}
+
+\hypersetup{
+  colorlinks=true, linkcolor=blue!50!black, urlcolor=blue!50!black,
+  pdftitle={Repository Guide}, pdfauthor={}
+}
+
+% ---------------------------------------------------------------- listings --
+\definecolor{lstbg}{RGB}{247,247,245}
+\definecolor{lstkw}{RGB}{40,60,140}
+\lstdefinestyle{sh}{
+  backgroundcolor=\color{lstbg}, basicstyle=\ttfamily\small,
+  keywordstyle=\color{lstkw}\bfseries, commentstyle=\color{gray},
+  frame=single, rulecolor=\color{gray!40}, framesep=4pt,
+  columns=fullflexible, keepspaces=true, breaklines=true,
+  showstringspaces=false, language=bash,
+}
+
+% ------------------------------------------------------------------ boxes --
+\newtcolorbox{note}[1][]{
+  colback=blue!3, colframe=blue!45!black, boxrule=0.6pt,
+  fonttitle=\bfseries, title=Note, #1}
+\newtcolorbox{warn}[1][]{
+  colback=red!3, colframe=red!55!black, boxrule=0.6pt,
+  fonttitle=\bfseries, title=Warning, #1}
+\newtcolorbox{fact}[1][]{
+  colback=green!2, colframe=green!35!black, boxrule=0.6pt,
+  fonttitle=\bfseries, title=Verified, #1}
+
+% Long filenames must be able to break or they overrun the margin.
+\newcommand{\file}[1]{\texttt{\hyphenchar\font=`\- \relax #1}}
+\newcommand{\dir}[1]{\texttt{\hyphenchar\font=`\- \relax #1/}}
+
+% ------------------------------------------------------------- page style --
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small Repository Guide}
+\fancyhead[R]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\title{\textbf{Repository Guide}\\[0.5em]
+  \large Every file in the distributed-drone thesis repository,\\
+  what it is, and what it is for}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+
+% ======================================================================
+\chapter*{Scope of this document}
+\addcontentsline{toc}{chapter}{Scope of this document}
+
+This document describes every file in the repository, which sits at
+\begin{center}
+  \file{\textasciitilde/drone\_repos\_final}
+\end{center}
+and is a standalone git repository with seven commits, 75 tracked files,
+and no remote.
+
+It is a \emph{description of the artifact}, not a tutorial. The tutorial
+--- \file{thesis\_unified\_tutorial.pdf} --- teaches how to \emph{build}
+the system. This guide answers the narrower question: \emph{what is each
+file, and why is it here?}
+
+\section*{The repository in one paragraph}
+
+The repository holds a 215-page thesis describing three flight
+controllers (Pixhawk~2.4.8, STM32F303, Raspberry Pi Pico~2W) built around
+one 600\,g quadcopter, the 32 programs that the thesis quotes verbatim,
+the eight numeric series it plots, three verification scripts, and a
+28-page implementation tutorial. The thesis records a negative result:
+the custom controller was implemented and validated in simulation and on
+the bench, but never flew, because the companion-computer link was never
+proven end to end.
+
+\section*{Top level}
+
+\begin{center}
+\begin{tabular}{@{}llr@{}}
+\toprule
+\textbf{Entry} & \textbf{What it is} & \textbf{Size} \\
+\midrule
+\file{thesis\_unified.pdf}               & The thesis, 215 pages          & 1.80\,MB \\
+\file{thesis\_unified\_tutorial.pdf}     & The implementation guide, 28 pages & 477\,kB \\
+\file{thesis\_unified\_tutorial.tex}     & Its LaTeX source               & 41\,kB \\
+\dir{sources}                            & LaTeX source of the thesis     & 24 files \\
+\dir{code}                               & 32 programs, quoted verbatim   & 3\,465 lines \\
+\dir{data}                               & 8 plotted series               & 8 files \\
+\dir{scripts}                            & 3 verification and copy tools  & 3 files \\
+\file{README.md}                         & Front page                     & --- \\
+\file{.gitignore}                        & Excludes build artefacts       & --- \\
+\file{.latexmkrc}                        & Forces LuaLaTeX                & --- \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\file{.gitignore} and \file{.latexmkrc} are hidden, so a bare
+\file{ls} does not show them. They are committed and must be present: the
+first keeps build products out of version control, the second makes every
+\file{latexmk} invocation use LuaLaTeX.
+
+\begin{note}
+\file{figures/} exists in some copies of the source as an \emph{empty}
+directory. It is not tracked and nothing references it: the thesis
+contains no \verb|\includegraphics| at all. Every figure is drawn with
+TikZ or pgfplots directly in the chapter files, so the directory is a
+leftover and is correctly absent from the repository.
+\end{note}
+
+% ======================================================================
+\chapter{The thesis document}
+
+\section{Two PDFs, two purposes}
+
+\file{thesis\_unified.pdf} is the deliverable. It is organised into ten
+parts:
+
+\begin{center}
+\begin{tabular}{@{}llr@{}}
+\toprule
+\textbf{Part} & \textbf{Contents} & \textbf{Pages} \\
+\midrule
+I     & Foundations (scope, cost)                    & 17 \\
+II    & Vehicle (propulsion theory and simulation)   & 23 \\
+III   & Flight stack (sensors, parameters, panel)    & 50 \\
+IV    & Architecture (boot, dynamics, ROS 2)         & 83 \\
+V     & Custom control (Pico, rate bug, validation)  & 103 \\
+VI    & Link and limits (SERIAL2, what was not done) & 150 \\
+VII   & The three implementations                    & 160 \\
+VIII  & Evaluation against other projects            & 203 \\
+IX    & Conclusions                                  & 204 \\
+X     & Appendices A--C                              & 206 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The three appendices are \emph{Reproducing the results} (page 207), the
+\emph{Errata} table (208), and \emph{The LTE stack, as configured} (211).
+
+\section{Only LuaLaTeX builds it}
+\label{sec:engine}
+
+The thesis embeds roughly 1\,500 lines of verbatim code. That exceeds
+pdfTeX's default \verb|main_memory|, and pdfTeX aborts part-way through
+the source appendix. LuaLaTeX has no such fixed limit. The
+\file{.latexmkrc} records the decision:
+
+\begin{lstlisting}[style=sh]
+$pdf_mode = 4;              # 4 = LuaLaTeX
+$lualatex = 'lualatex -interaction=nonstopmode %O %S';
+$max_repeat = 3;
+\end{lstlisting}
+
+\begin{warn}
+LuaLaTeX without \file{texlive-luatex} installed prints
+\verb|module 'luaotfload-main' not found| and silently \emph{reverts to
+OT1}, falling back to legacy fonts. The build still succeeds, so the
+problem is invisible unless you read the log. Install
+\verb|texlive-luatex| and rebuild from scratch with
+\verb|latexmk -C| first.
+\end{warn}
+
+\section{The 24 chapter files}
+\label{sec:chapters}
+
+\file{sources/thesis\_unified.tex} is the master. It holds the preamble
+and the ten chapters of Part~VII inline, and \verb|\input|s 24 separate
+chapter files. Their \emph{filenames} are numbered, but that numbering
+does \textbf{not} match their order in the document: the master reorders
+them, and two filename numbers disagree with the printed chapter number.
+
+The following table gives the true order. Column \emph{Ch.} is the
+chapter number in the built PDF; \emph{File} is the source file.
+
+\begin{center}
+\small
+\begin{tabular}{@{}rlr@{}}
+\toprule
+\textbf{Ch.} & \textbf{File} & \textbf{Page} \\
+\midrule
+ 1 & \file{ch\_unified\_01\_scope.tex}        & 19 \\
+ 2 & \file{ch\_unified\_02\_propulsion.tex}   & 24 \\
+ 3 & \file{ch\_unified\_03\_powersim.tex}     & 29 \\
+ 4 & \file{ch\_unified\_04\_powersim2.tex}    & 35 \\
+ 5 & \file{ch\_unified\_05\_lidar.tex}        & 38 \\
+ 6 & \file{ch\_unified\_06\_gimbal.tex}       & 43 \\
+ 7 & \file{ch\_unified\_07\_params.tex}       & 47 \\
+ 8 & \file{ch\_unified\_08\_ekf.tex}          & 51 \\
+ 9 & \file{ch\_unified\_09\_panel.tex}        & 54 \\
+10 & \file{ch\_unified\_21\_vehicleapi.tex}   & 62 \\
+11 & \file{ch\_unified\_20\_boot.tex}         & 69 \\
+12 & \file{ch\_unified\_10\_dynamics.tex}     & 72 \\
+13 & \file{ch\_unified\_11\_goldenref.tex}    & 79 \\
+14 & \file{ch\_unified\_24\_evaluation.tex}   & 84 \\
+15 & \file{ch\_unified\_22\_goldenref2.tex}   & 88 \\
+16 & \file{ch\_unified\_12\_pizero.tex}       & 95 \\
+17 & \file{ch\_unified\_23\_hil.tex}          & 99 \\
+18 & \file{ch\_unified\_13\_pico.tex}         & 104 \\
+19 & \file{ch\_unified\_14\_rate.tex}         & 108 \\
+20 & \file{ch\_unified\_15\_validation.tex}   & 112 \\
+21 & \file{ch\_unified\_16\_picosrc.tex}      & 120 \\
+22 & \file{ch\_unified\_17\_pizerolink.tex}   & 151 \\
+23 & \file{ch\_unified\_18\_notready.tex}     & 157 \\
+34 & \file{ch\_unified\_19\_conclusions.tex}  & 205 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{warn}
+Three entries are easy to get wrong. \file{21\_vehicleapi} is
+Chapter~\textbf{10}; \file{20\_boot} is Chapter~\textbf{11};
+\file{19\_conclusions} is Chapter~\textbf{34}. Sorting the directory
+alphabetically gives a reading order that disagrees with the printed order
+at 15 of the 24 positions.
+\end{warn}
+
+Chapters 24--33 are not separate files: they are written inline in the
+master, under Part~VII (\emph{The three implementations}) and after it.
+
+\section{The two symlinks}
+\label{sec:symlinks}
+
+\begin{lstlisting}[style=sh]
+sources/code -> ../code
+sources/data -> ../data
+\end{lstlisting}
+
+These appear as ordinary entries in \file{ls} but are symbolic links.
+They exist because the thesis writes paths such as
+\verb|\lstinputlisting{code/main.cpp}|, resolved \emph{relative to the
+working directory}. Building from \dir{sources} therefore needs
+\dir{code} and \dir{data} to appear there.
+
+\begin{warn}
+Delete either link and the build stops at the first listing with
+\verb|File 'code/propulsion_sizing(.py)' not found|. They are committed as
+symlinks (git mode \texttt{120000}), so a clone reproduces them.
+\end{warn}
+
+% ======================================================================
+\chapter{The code directory}
+\label{ch:code}
+
+Thirty-two entries, 3\,465 lines total. Every file here is program text
+that the thesis prints verbatim. Nothing is a summary or an excerpt: where
+the thesis prints a listing, this is the same text.
+
+\begin{fact}
+The 24 chapter files hold 27 \verb|\chapter| commands between them, and
+the master adds 10 more inline, giving 34 chapters and 3 appendices in
+the built PDF. The programs below total 3\,465 lines; the printed
+listings are a subset of that.
+\end{fact}
+
+\section{Pico 2W firmware: the custom controller}
+
+This is the core of the work: a Model Reference Adaptive Controller
+running on the RP2350 at 400\,Hz.
+
+\begin{center}
+\small
+\begin{tabular}{@{}lr>{\raggedright\arraybackslash}p{0.58\linewidth}@{}}
+\toprule
+\textbf{File} & \textbf{Lines} & \textbf{Purpose} \\
+\midrule
+\file{main.cpp} & 442 &
+Entry point. Runs the MRAC at 400\,Hz (\texttt{dt = 0.0025}) in
+\emph{shadow mode}: it computes and logs, but never actuates. \\
+\file{mrac\_math.h} & 27 &
+The controller's interface. \\
+\file{mrac\_math.cpp} & 133 &
+The MRAC law. The NaN branch is deliberate: ArduPilot maps NaN to the
+midpoint of the output range, and a plain comparison chain silently
+mishandles it. \\
+\file{mavlink\_uart.h} & 89 &
+MAVLink v2 link definition. \\
+\file{mavlink\_uart.cpp} & 419 &
+Link implementation against the Pixhawk on \texttt{SERIAL4} at
+115\,200\,bit/s, TX/RX crossed. \\
+\file{FreeRTOSConfig.h} & 148 &
+RTOS configuration. Records two configuration faults from Chapter~18. \\
+\file{CMakeLists.txt} & 73 &
+Pico SDK build; imports the SDK before \verb|project()|. \\
+\file{motor\_mixing.py} & 40 &
+ESC mixing on GP2/GP3/GP14/GP15 at 50\,Hz. \textbf{MicroPython}, not
+desktop Python: it imports \file{machine}. \\
+\file{test\_mrac\_parity.cpp} & 347 &
+The parity test: 22 numeric checks comparing the Pico MRAC against the
+ArduPilot reference. \\
+\file{test\_mrac\_replay.cpp} & 197 &
+Replays a real Pixhawk GYR2 capture through both implementations side by
+side. \\
+\file{run\_mrac\_parity.sh} & 20 &
+Builds and runs the parity test. \\
+\file{run\_mrac\_replay.sh} & 32 &
+Builds and runs the replay test. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{warn}
+\file{motor\_mixing.py} is MicroPython. Running it with \file{python3}
+fails at \verb|import machine|. It is meant for the Pico via
+\file{mpremote}. The verification script therefore only checks that it
+\emph{parses}, and says so.
+\end{warn}
+
+The two shell scripts originally hard-coded \verb|$HERE/../src|, a layout
+this flat directory does not have. Their paths were patched to work here;
+the parity test now compiles and runs from the repository.
+
+\section{ArduPilot integration}
+
+How the custom controller attaches to a stock ArduCopter 3.6.12.
+
+\begin{center}
+\small
+\begin{tabular}{@{}lr>{\raggedright\arraybackslash}p{0.58\linewidth}@{}}
+\toprule
+\textbf{File} & \textbf{Lines} & \textbf{Purpose} \\
+\midrule
+\file{UserCode.cpp} & 31 &
+\verb|userhook_FastLoop()|: where the controller hooks in. \\
+\file{UserCode.h} & 19 &
+Header reconstructed from the PDF, which shows the \file{.cpp} using
+\verb|MRAC_Controller| without printing its declaration. \\
+\file{UserCodePanel.cpp} & 119 &
+Read-only status panel: six lines at 1\,Hz via \verb|gcs().send_text()|,
+plus one rotating line. \\
+\file{UserCodeTemplate.cpp} & 91 &
+The vehicle-API template the panel is built from. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{note}
+\file{UserCode.h} is marked as reconstructed in its own header comment.
+It is the one file here that is \emph{not} a verbatim transcription,
+because the source document prints a use of the symbol and not its
+definition. Treat its declarations as inferred.
+\end{note}
+
+\section{Raspberry Pi Zero 2W companion}
+
+\begin{center}
+\small
+\begin{tabular}{@{}lr>{\raggedright\arraybackslash}p{0.58\linewidth}@{}}
+\toprule
+\textbf{File} & \textbf{Lines} & \textbf{Purpose} \\
+\midrule
+\file{mavlink\_bridge\_pi.py} & 140 &
+Relays MAVLink from the Pixhawk (\texttt{SERIAL2}) over LTE to a ground
+station. Its header explains why it was rewritten. \\
+\file{takeoff\_land.py} & 62 &
+GUIDED-mode takeoff, hover and land over TELEM~2 at 921\,600\,bit/s. \\
+\file{verify\_serial2\_pi.py} & 137 &
+Proves the \texttt{SERIAL2} link in both directions. \textbf{Run on the
+Pi.} \\
+\file{install\_serial2\_check.sh} & 13 &
+Installs the systemd unit below. \\
+\file{serial2-link-check.service} & 16 &
+Systemd unit that runs the link check on boot. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{warn}
+This is the unfinished part of the project. The Pi Zero never enumerated
+over USB, and the \texttt{SERIAL2} link was never proven end to end. The
+root cause identified in the thesis is \texttt{SERIAL2\_BAUD = 57}; it
+needs \texttt{921} and a Pixhawk power cycle. Chapter~22 records what was
+attempted and what failed.
+\end{warn}
+
+\section{Sensors and modelling: desktop Python}
+
+\begin{center}
+\small
+\begin{tabular}{@{}lr>{\raggedright\arraybackslash}p{0.58\linewidth}@{}}
+\toprule
+\textbf{File} & \textbf{Lines} & \textbf{Purpose} \\
+\midrule
+\file{propulsion\_sizing.py} & 89 &
+Battery, motor and propeller sizing for a 1\,300\,mAh 3S pack. \\
+\file{hover\_analysis.py} & 61 &
+Hover thrust and power from the settled parameters; cross-checks the
+first script. \\
+\file{quadcopter\_sim.py} & 264 &
+Full 6-DOF simulation, following Quan, Dai and Wang. \\
+\file{golden\_ref.py} & 222 &
+Phase~A: replays the recorded Pico--Pixhawk exchange to regenerate the
+reference results. \\
+\file{replay\_prepare.py} & 157 &
+Converts a Pixhawk \file{.BIN} log into a replay file. Documents that raw
+GYR2 sampling is \emph{not} uniform: about 430\,Hz across a whole log but
+about 838\,Hz inside an active window. \\
+\file{tfluna\_parser.py} & 64 &
+TF-Luna LiDAR serial parser. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{note}
+\file{tfluna\_parser.py} defaults to \verb|SERIAL_PORT = "COM3"|, a
+Windows default. Change it to your device, for example
+\file{/dev/ttyUSB0}, before running.
+\end{note}
+
+\section{STM32F303 / Zephyr HITL bench}
+
+\begin{center}
+\small
+\begin{tabular}{@{}lr>{\raggedright\arraybackslash}p{0.58\linewidth}@{}}
+\toprule
+\textbf{File} & \textbf{Lines} & \textbf{Purpose} \\
+\midrule
+\file{zephyr\_hitl\_pinctrl.c} & 5 &
+Forces USART2 pins to alternate function. This is fault~5.3 in the thesis. \\
+\file{zephyr\_hitl\_uart.c} & 4 &
+Enables the USART2 receiver. This is fault~5.4. \\
+\file{zephyr\_hitl\_build.sh} & 4 &
+Activates the venv, sets \verb|ZEPHYR_BASE|, builds and flashes
+\texttt{stm32f3\_disco@E}. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+These three are intentionally tiny. The thesis quotes them as the
+\emph{entire} content of the two faults; any longer listing would be
+invented.
+
+% ======================================================================
+\chapter{The data directory}
+
+Eight numeric series, each a whitespace-separated table with an optional
+\verb|#| header. They are the input to the pgfplots figures in
+Chapters~19 and~20.
+
+\begin{center}
+\small
+\begin{tabular}{@{}lr>{\raggedright\arraybackslash}p{0.55\linewidth}@{}}
+\toprule
+\textbf{File} & \textbf{Rows} & \textbf{Contents} \\
+\midrule
+\file{fig\_replay.dat} & 6\,387 &
+The main validation series: time, rate, and the \verb|tx| and \verb|u|
+traces for the legacy, fixed and regressor laws, plus the command. \\
+\file{fig\_stability.dat} & 35 &
+Plant gain $k$ against peak output for both laws, showing where each
+diverges. \\
+\file{fig\_rail\_time.dat} & 35 &
+Disturbance amplitude against time to reach the clamp. \\
+\file{fig\_sigma.dat} & 20 &
+Leak sweep: $\sigma$, plant gain, $\theta_x$, ideal. \\
+\file{fig\_sigma\_k050.dat} & 5 & One slice of that sweep at $k = 0.5$. \\
+\file{fig\_sigma\_k080.dat} & 5 & Slice at $k = 0.8$. \\
+\file{fig\_sigma\_k125.dat} & 5 & Slice at $k = 1.25$. \\
+\file{fig\_sigma\_k200.dat} & 5 & Slice at $k = 2.0$. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\file{fig\_replay.dat} is the file the replay test consumes. If it is
+absent the test prints \textbf{SKIP} rather than failing, which is why
+\file{verify.sh} can report a skip on a complete repository.
+
+% ======================================================================
+\chapter{The scripts directory}
+
+\begin{center}
+\small
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.70\linewidth}@{}}
+\toprule
+\textbf{File} & \textbf{Purpose} \\
+\midrule
+\file{verify.sh} &
+Checks repository consistency without hardware: files present, 24
+chapters, 215 pages, parity 22/22, Python models run. Anything that
+cannot be checked prints \textbf{SKIP}, never a false pass. \\
+\file{check\_build.sh} &
+Answers ``did my build take?'' by comparing the log against the PDF on
+six points: output name, page count, exact byte size, errors, undefined
+references, and whether any source is newer than the PDF. \\
+\file{make\_repository.sh} &
+Clones this repository to a new location with history and symlinks, then
+verifies the copy. Refuses a dirty tree, or a non-empty target without
+\verb|--force|. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Why SKIP is not a failure}
+
+\file{verify.sh} reports four outcomes: PASS, FAIL, SKIP, and a note. SKIP
+means the check \emph{could not} run, not that it succeeded. The thesis
+records the opposite habit as a defect: a check that passes on empty input
+is worse than no check. The script follows that rule.
+
+\begin{lstlisting}[style=sh]
+$ cd ~/drone_repos_final
+$ ./scripts/verify.sh
+  PASS  thesis is 215 pages
+  PASS  MRAC parity: 22 checks, 0 failures
+  SKIP  no replay data file; generate one with code/replay_prepare.py
+All checks passed.
+\end{lstlisting}
+
+\section{How check\_build.sh decides}
+
+Page count alone is not sufficient. A stale log and a fresh PDF can both
+say 215 pages; only the exact byte size proves they are the same build.
+The script compares all six, and reports underfull boxes as a note, never
+a failure, since those are loose lines rather than errors.
+
+% ======================================================================
+\chapter{Building and checking}
+
+\begin{lstlisting}[style=sh]
+# the tutorial, from the repository root
+cd ~/drone_repos_final
+latexmk -lualatex thesis_unified_tutorial.tex
+
+# the thesis, from sources/ (needs the two symlinks)
+cd sources && latexmk -lualatex thesis_unified.tex
+
+# confirm both are current and clean
+cd .. && ./scripts/check_build.sh thesis_unified_tutorial.pdf
+./scripts/check_build.sh
+\end{lstlisting}
+
+\begin{warn}
+\file{latexmk} sometimes reports ``Nothing to do'' after an edit. Force a
+clean rebuild with \verb|latexmk -C| before rebuilding, then confirm with
+\file{check\_build.sh}. Do not trust the exit status alone.
+\end{warn}
+
+% ======================================================================
+\chapter*{Known discrepancies}
+\addcontentsline{toc}{chapter}{Known discrepancies}
+
+Two minor inconsistencies, kept here rather than silently fixed:
+
+\begin{enumerate}
+\item \file{scripts/make\_repository.sh} says ``74 tracked files'' in its
+  header comment, but the repository now has \textbf{75}: the script
+  itself was added after that comment was written. The script counts
+  correctly at runtime; only the comment is stale.
+\item \file{UserCode.h} is reconstructed rather than transcribed (see
+  Section~\ref{ch:code}), because the source document prints a use of
+  \verb|MRAC_Controller| and not its declaration.
+\end{enumerate}
+
+None of these affect any result in the thesis.
+
+% ======================================================================
+\chapter*{Licence and provenance}
+\addcontentsline{toc}{chapter}{Licence and provenance}
+
+The code is the author's own except where a file states otherwise.
+\texttt{UserCode.cpp}, \texttt{UserCodePanel.cpp} and
+\texttt{UserCodeTemplate.cpp} are written against the ArduPilot vehicle
+API and are intended for use with ArduCopter under its own licence;
+the Pico firmware uses the Pico SDK and FreeRTOS. Third-party versions
+of those dependencies carry their own terms. See \file{README.md} for
+the full provenance note.
+
+\end{document}
