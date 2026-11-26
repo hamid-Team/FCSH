@@ -1,0 +1,204 @@
+\chapter{The Pico 2W: bring-up and architecture}\label{ch:pico}
+
+\section{Why a second microcontroller}
+
+The Pixhawk's F4 processor is competent at what ArduCopter does and is running
+close to its limit doing it. Modifying its inner loop to add an adaptive law
+means sharing timing with a system that already has a great deal to do, and it
+means that any bug takes the whole aircraft with it.
+
+The Pico 2W is the alternative: an RP2350 at \SI{150}{\mega\hertz}, with one
+job. It receives the attitude and command streams over MAVLink, runs the
+adaptive law at a fixed rate, and -- eventually -- returns an actuation
+command. In the state described in this document it does everything except the
+last step.
+
+\section{FreeRTOS and the build}
+
+The kernel is the Raspberry Pi fork, not upstream FreeRTOS. Upstream V11.1.0
+does not carry the \texttt{RP2350\_ARM\_NTZ} port (RP2350, ARM core,
+non-secure), which is the variant required for a non-secure Pico 2W image.
+
+\begin{lstlisting}[style=sh, caption={Configure and build. A fresh configure
+is required when changing board or platform.}]
+cmake -S . -B build -DPICO_BOARD=pico2_w -DPICO_PLATFORM=rp2350-arm-s
+cmake --build build -j4
+\end{lstlisting}
+
+The toolchain is the system \texttt{arm-none-eabi-gcc} 13.2.1, not the older
+GCC 10 shipped with ArduPilot.
+
+\subsection{Two FreeRTOS configuration faults}
+
+The first image built and flashed without complaint and did nothing: the
+scheduler never started and the device never enumerated.
+
+\begin{table}[htbp]
+\centering
+\caption{FreeRTOS configuration faults that prevented the scheduler starting.}
+\label{tab:rtosfaults}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.33\linewidth}ll>{\raggedright\arraybackslash}p{0.34\linewidth}@{}}
+\toprule
+\textbf{Macro} & \textbf{Wrong} & \textbf{Right} & \textbf{Effect} \\
+\midrule
+\texttt{configRUN\_FREERTOS\_\allowbreak SECURE\_ONLY} & 0 & 1 & resets or hangs before \texttt{main} \\
+\texttt{configMAX\_SYSCALL\_\allowbreak INTERRUPT\_PRIORITY} & 0 & 16 & ARMv8-M port asserts in \texttt{vTaskStartScheduler} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Neither produces a diagnostic that names the macro. The second is the more
+instructive: an interrupt-priority threshold of zero is legal-looking on a
+Cortex-M3 and a fatal assertion on a Cortex-M33, because the ARMv8-M port
+requires a priority below the configurable range.
+
+\section{Task structure}
+
+Three tasks, with priorities assigned by what must not be late:
+
+\begin{table}[htbp]
+\centering
+\caption{FreeRTOS tasks.}
+\label{tab:tasks}
+\begin{tabular}{@{}llcll@{}}
+\toprule
+\textbf{Task} & \textbf{Priority} & \textbf{Period} & \textbf{Stack} & \textbf{Responsibility} \\
+\midrule
+\texttt{MAVLINK} & 3 (highest) & poll $\sim$\SI{1}{ms} & \SI{4096}{B} & drain the UART FIFO, parse frames \\
+\texttt{MRAC}    & 2           & \SI{2.5}{ms} & \SI{4096}{B} & one control step \\
+\texttt{CONSOLE} & 1 (lowest)  & \SI{1}{s} & \SI{2048}{B} & diagnostic heartbeat \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The UART FIFO is \SI{32}{bytes}; at \SI{115200}{bit/s} that fills in about
+\SI{2.8}{ms}. A parser that does not run inside that window drops bytes, and a
+dropped byte inside a frame costs a CRC failure and a resynchronisation. So the
+parser outranks the controller. The console is lowest and yields to everything,
+because a diagnostic that can perturb the thing it is measuring is not a
+diagnostic.
+
+\section{Why the controller mirrors the reference exactly}
+
+The plan was to port the algorithm and then compare it against the Pixhawk
+implementation. A comparison is meaningful only if both run under identical
+conditions, and there are three ways to break that:
+
+\begin{enumerate}[itemsep=2pt]
+  \item \textbf{Different step size.} The MIT update is first-order in
+        $\Delta t$. Integrating at \SI{2}{ms} instead of \SI{2.5}{ms} changes
+        the trajectory, and the difference looks like a defect in the port.
+  \item \textbf{Different arithmetic.} Rounding differences accumulate through a
+        self-referential update, because $\theta$ feeds back into itself every
+        step. Floating-point order must match, not merely the expression.
+  \item \textbf{Different edge-case behaviour.} ArduPilot's
+        \texttt{constrain\_float} does something specific with NaN
+        (Chapter~\ref{ch:rate}). A reimplementation that looks the same for
+        ordinary values can differ completely at the boundary.
+\end{enumerate}
+
+All three were addressed: the rate is identical at \SI{400}{\hertz}, the
+arithmetic was tested for bit-identity, and the clamp is a transcription of
+ArduPilot's rather than an equivalent-looking rewrite.
+
+\section{The reference implementation}
+
+The Pixhawk-side controller, in full. It is short enough to print, and every
+later discussion refers back to it.
+
+\lstinputlisting[style=cpp, caption={UserCode.cpp: the Pixhawk reference MRAC
+controller, unmodified.}, label={lst:usercode}]
+  {code/UserCode.cpp}
+
+The hook passes \texttt{dt = 0.0025f}, i.e.\ \SI{400}{\hertz}, and takes the
+roll rate from \texttt{ins.get\_gyro().x}. Those two facts define what the Pico
+must reproduce -- and, as Chapter~\ref{ch:validation} shows, the adaptation
+law's \emph{choice of regressor} is what must not be reproduced.
+
+\section{The link to the Pixhawk}
+
+The Pico listens on SERIAL4, configured as MAVLink v2 at \SI{115200}{bit/s}:
+
+\begin{table}[htbp]
+\centering
+\caption{Pixhawk parameters for the Pico link. ArduPilot's baud parameter is
+kbps shorthand: 115 means \SI{115200}{bit/s}.}
+\label{tab:s4params}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Parameter} & \textbf{Value} & \textbf{Meaning} \\
+\midrule
+\texttt{SERIAL4\_PROTOCOL} & 2   & MAVLink v2 \\
+\texttt{SERIAL4\_BAUD}     & 115 & \SI{115200}{bit/s} \\
+\texttt{SERIAL5\_PROTOCOL} & $-1$& disabled (spare port) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Pixhawk SERIAL4 to Pico 2W. TX and RX are \textbf{crossed}.}
+\label{tab:pinss4}
+\begin{tabular}{@{}cllll@{}}
+\toprule
+\textbf{Pixhawk pin} & \textbf{Signal} & \textbf{Pico pin} & \textbf{Pico GPIO} & \textbf{Note} \\
+\midrule
+1 & $+5$\,V & -- & -- & \textbf{leave open} \\
+2 & TX \#4 (FC out) & physical 7 & GP5 (UART1 RX) & data to the Pico \\
+3 & RX \#4 (FC in)  & physical 6 & GP4 (UART1 TX) & data from the Pico \\
+6 & GND            & physical 38 & GND & \textbf{required} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{finding}[title={Three wiring rules that are not optional}]
+\begin{enumerate}[itemsep=2pt,topsep=2pt]
+  \item \textbf{Do not connect the Pixhawk $+5$\,V pin.} Both boards are
+        powered from USB during bring-up. Tying the two \SI{5}{V} rails
+        together means one supply back-feeds the other.
+  \item \textbf{Do connect the grounds.} Without a common ground the link fails
+        intermittently and confusingly -- not immediately, and not
+        consistently, which is the worst failure mode.
+  \item \textbf{Never use a \SI{5}{V} TTL adapter on these UARTs.} They are
+        \SI{3.3}{V} logic. The Pico and the Pixhawk are both \SI{3.3}{V} parts,
+        so a direct connection needs no level shifting; inserting an adapter
+        adds a risk where none existed.
+\end{enumerate}
+\end{finding}
+
+The Pico identifies itself as system~250, component~1, so that its frames are
+never mistaken for the autopilot's (system~1). The Pi Zero's bridge uses
+system~251.
+
+\section{The interface was already there}
+
+ArduCopter 3.6.12 already publishes everything the Pico needs, at the rates it
+needs, on any MAVLink port. \texttt{ATTITUDE} carries the measured body rates,
+\texttt{RC\_CHANNELS} carries the RC input, and \texttt{SET\_ATTITUDE\_TARGET}
+can carry a rate command. No firmware modification was needed to let the Pico
+\emph{observe} the vehicle -- and none was made. All the work of this part is in
+the Pico.
+
+\section{Shadow mode}
+
+\begin{finding}[title={The controller has never commanded the aircraft}]
+\texttt{MRAC\_SHADOW\_MODE} is \texttt{1} in every image described here. The
+firmware computes the control signal $u$ and publishes it. It is discarded
+under \texttt{\#if MRAC\_SHADOW\_MODE}. There is no transmission path to the
+Pixhawk and no code on the Pixhawk to receive one.
+
+This is the central design decision of the project: validate the law against
+real data before giving it authority.
+\end{finding}
+
+\section{The console and bench mode}
+
+The Pico's USB console carries the diagnostic heartbeat and the measured loop
+timing. It also carries an optional bench stimulus
+(\texttt{MRAC\_BENCH\_TEST\_CMD}, off by default) which substitutes a swept
+sinusoid for the RC input, so that the adaptive law can be exercised on the
+bench without a transmitter.
+
+Internals are published to the Pixhawk as \texttt{NAMED\_VALUE\_FLOAT}
+(message~251), which is the cheapest way to get named scalar telemetry through
+a MAVLink link that already exists.

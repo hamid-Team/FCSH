@@ -1,0 +1,160 @@
+\chapter{What is not done}\label{ch:notready}
+
+\begin{finding}[title={Do not act on this controller in flight yet}]
+The Pico has never commanded the aircraft. \texttt{MRAC\_SHADOW\_MODE} is
+\texttt{1} in every shipped image. The following are outstanding.
+\end{finding}
+
+\section{1. The signal path into the mixer is unbuilt}
+
+The firmware computes $u$ and discards it under \texttt{\#if
+MRAC\_SHADOW\_MODE}. There is no code that transmits an actuation command, and
+no code on the Pixhawk that accepts one. Connecting these is the remaining
+engineering work, not a configuration change.
+
+It is also the point at which every safety question becomes real: what happens
+when the Pico stops sending, whether the Pixhawk can fall back, how the two
+control laws avoid fighting over one actuator, and what authority limit a
+validated-but-unflown law should be given. None of these are answered here.
+
+\section{2. The airframe model is not identified}
+
+The replay uses a modelled plant, not the aircraft. The leakage coefficient
+$\sigma = 1$ and the reference model $A_m = 166.6$ were chosen against measured
+behaviour and a simple first-order model. Neither has been validated in flight,
+and the plant's actual gain and time constant have not been measured on this
+airframe.
+
+Without that, the adaptive law is being tuned against a guess. The tuned values
+are defensible -- they are bounded and no longer ratchet -- but "defensible" is
+not "correct for this vehicle".
+
+\section{3. The reference model is implausibly fast}
+
+$A_m = \SI{166.6}{rad/s}$ gives $x_m$ a time constant of \SI{6}{ms}, i.e.\ a
+\SI{26}{\hertz} bandwidth, so the reference tracks a commanded roll rate almost
+instantaneously. That is faster than any rate loop on this airframe, and it is
+why the error stays large and consistently signed during real motion.
+
+\begin{note}[title={This is a tuning question, not a stability one}]
+The sigma-modification bounds the gain regardless, so the fast reference does not
+destabilise the adaptation. What it does do is guarantee a persistent tracking
+error that the law then tries to remove by raising the gain. A slower reference
+-- comparable to the propeller/motor lag of \SI{50}{ms} modelled in
+Chapter~\ref{ch:dynamics} -- would be more realistic and would probably reduce
+the control demand further. It remains unresolved.
+\end{note}
+
+\section{4. The Pi Zero link is configured but not proved}
+
+\texttt{SERIAL2\_BAUD} has been moved to 921 and read back. The bridge and a
+both-direction verification tool are installed on the Pi, and a boot-time check
+will report the verdict in the journal. What has \emph{not} happened is a single
+demonstrated end-to-end exchange. Three faults were found and fixed
+(Chapter~\ref{ch:pizerolink}). Power-cycling the Pixhawk is required before the
+new baud takes effect, and the Pico must be restarted afterwards.
+
+\section{5. ArduCopter will not arm on the bench}
+
+Arming is blocked by \texttt{PreArm: Check FS\_THR\_VALUE}, a radio failsafe, and
+board-voltage checks (USB power only, \texttt{BATT\_MONITOR = 0}). This does not
+affect the work here, because \texttt{LOG\_DISARMED = 1} records while disarmed,
+but it must be resolved before any flight test.
+
+\begin{note}[title={This is the arming checks doing their job}]
+The failsafe configuration that causes the rejection
+(\texttt{FS\_THR\_VALUE} above the transmitter's failsafe output) is the
+\emph{corrected} one of Chapter~\ref{ch:panel}. The aircraft is refusing to arm
+because the radio is not connected, which is right.
+\end{note}
+
+\section{6. Firmware and source tree disagree}
+
+The aircraft reports \texttt{ArduCopter V3.6.12 (cb570c06)}, but its console
+emits messages (\texttt{AP: A:R=}, \texttt{RNG:}, \texttt{GMB:}, \texttt{CMP:})
+that stock ArduCopter 3.6.12 does not produce. The aircraft is running something
+other than the tree in this repository.
+
+\begin{finding}[title={The reference used for parity may not be the reference that flies}]
+Half of the argument of Chapters~\ref{ch:rate} and~\ref{ch:validation} rests on
+\texttt{UserCode.cpp} in this repository being the controller the aircraft
+actually runs. If the flashed firmware differs, the parity result is about a
+reconstruction rather than about the aircraft. This must be reconciled -- by
+rebuilding from the tree and flashing it -- before any controller is loaded into
+the autopilot.
+\end{finding}
+
+\section{7. Smaller items, each real}
+
+\begin{table}[htbp]
+\centering
+\caption{Remaining smaller items.}
+\label{tab:smallitems}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.34\linewidth}>{\raggedright\arraybackslash}p{0.60\linewidth}@{}}
+\toprule
+\textbf{Item} & \textbf{State} \\
+\midrule
+EKF variance warning & unresolved; blocks arming \\
+battery monitor & never tested with a pack connected; \texttt{BATT\_MONITOR = 0} means none is configured \\
+\texttt{BATT\_CAPACITY} & 5200 configured, 1300 modelled \\
+\texttt{start\_lte.sh} & malformed; duplicate \texttt{exec}, wrong interpreter \\
+Pi Zero USB enumeration & never succeeded; gadget route untested \\
+Propulsion measurements & hover throttle, current, thrust, endurance all modelled only \\
+EKF3 & disabled; no redundant estimator \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{8. The project's own estimate of what remained}
+
+\begin{table}[htbp]
+\centering
+\caption{The project's own completion estimate, dated 24 June 2026 and
+reproduced as written. The ``60\%/40\%'' split is the document's, not a
+measured fraction; the task times are its estimates and were not achieved.}
+\label{tab:notready:estimate}
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.22\linewidth}>{\raggedright\arraybackslash}p{0.30\linewidth}>{\raggedright\arraybackslash}p{0.42\linewidth}@{}}
+\toprule
+\textbf{Group} & \textbf{Task} & \textbf{Stated time} \\
+\midrule
+\multirow{5}{*}{\shortstack[l]{Priority 1\\critical}} & resolve PLMN mismatch & 30 min \\
+ & flash STM32 firmware & 30 min \\
+ & STM32 $\to$ Jetson UART at \SI{115200}{bit/s} & 15 min \\
+ & configure A7670 PPP & 45 min \\
+ & test LTE internet (\texttt{ping -I ppp0}) & 15 min \\
+\midrule
+\multirow{5}{*}{\shortstack[l]{Priority 2\\features}} & IMU testing & 1 h \\
+ & real PID controller & 2 h \\
+ & full telemetry over LTE & 1 h \\
+ & motor control & 1 h \\
+ & YOLO/TensorRT and a ROS~2 AI node & 2.5 h \\
+\midrule
+\multirow{4}{*}{\shortstack[l]{Priority 3\\later}} & failover logic & 2 h \\
+ & field testing & 3 h \\
+ & final documentation & 3 h \\
+ & custom PCB & 1 week \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{finding}[title={The estimate is accurate and the numbering is not}]
+Every item in the table has a named deliverable, and together they match this
+chapter's list closely -- which is a point in the estimate's favour. Two things
+are wrong with it, one trivial and one not. Trivially, ``resolve the PLMN
+mismatch'' sits in Priority~1 while a later summary records it as already
+completed, so the document was assembled from sessions and not re-read. More
+importantly, the total is presented as a schedule, and almost none of these
+tasks can be done in the stated time \emph{from a state where nothing is
+verified}: about a day of work is quoted for work that this thesis documents as
+having begun, stalled, and been repeated. A one-hour IMU task is not the same
+thing on a board whose IMU driver was mis-configured and whose output was never
+scoped.
+
+The honest use of this table is not as a schedule but as a \emph{list of the
+smallest remaining steps}, each of which is short enough to be attempted and
+either pass or fail on the bench in one sitting. Read that way it is one of the
+more useful documents in the record. Read as a plan, it is optimistic by a
+factor the project never measured.
+\end{finding}

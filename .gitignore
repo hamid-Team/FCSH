@@ -1,0 +1,40 @@
+# LaTeX auxiliary files
+*.aux
+*.log
+*.out
+*.toc
+*.lof
+*.lot
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.bbl
+*.blg
+
+# build products that are regenerated, not committed
+sources/thesis_unified.pdf
+sources/thesis_unified.toc
+sources/thesis_unified.lof
+sources/thesis_unified.lot
+sources/thesis_unified.aux
+
+# tutorial build products (the PDF is committed)
+thesis_unified_tutorial.aux
+thesis_unified_tutorial.log
+thesis_unified_tutorial.out
+thesis_unified_tutorial.toc
+thesis_unified_tutorial.lof
+thesis_unified_tutorial.lot
+thesis_unified_tutorial.fls
+thesis_unified_tutorial.fdb_latexmk
+
+# editor and OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
+# python
+__pycache__/
+*.pyc
+.venv/

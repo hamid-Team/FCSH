@@ -1,0 +1,196 @@
+\chapter{Evaluation of the distributed architecture}\label{ch:evaluation}
+
+This chapter is the project-level assessment: what the three-tier split
+actually bought, what it cost, and which of its claims survived contact with the
+hardware. It is deliberately written at the level of architecture and not of
+code, because the code is covered from Part~\ref{part:control} onward.
+
+\section{What was achieved}
+
+\begin{table}[htbp]
+\centering
+\caption{Verified subsystems at the close of the project.}
+\label{tab:achieved}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.32\linewidth}>{\raggedright\arraybackslash}p{0.56\linewidth}@{}}
+\toprule
+\textbf{Subsystem} & \textbf{Evidence} \\
+\midrule
+Custom firmware in ArduCopter 3.6.12 & panel built, flashed, verified; 12 API errors resolved (Ch.~\ref{ch:panel}) \\
+TF-Luna LiDAR                      & \SI{0.89}{m} live on the flight controller; \SI{0.13}{m} after the connector fix (Ch.~\ref{ch:lidar}) \\
+KCF gimbal pass-through            & RC7$\leftrightarrow$AUX1, RC6$\leftrightarrow$AUX2, $\pm\SI{1}{\micro\second}$ (Ch.~\ref{ch:panel}) \\
+Dual compasses                     & \texttt{[KK]}, \SI{535}{} and \SI{573}{mG} (Ch.~\ref{ch:panel}) \\
+GPS                                & 11--19 satellites, valid coordinates \\
+Radio failsafe                     & FS-i6 channel~3 at $-100\,\%$, \texttt{FS\_THR\_VALUE}~1050, pre-arm confirms (Ch.~\ref{ch:panel}) \\
+Arming checks                      & restored to 1; exposes a genuine EKF variance fault (Ch.~\ref{ch:panel}) \\
+Pico MAVLink link                  & SERIAL4 both directions, sysid 250 (Ch.~\ref{ch:pico}) \\
+MRAC port                          & parity 22/22, replay 7/7, bit-identical on real data (Ch.~\ref{ch:rate}, \ref{ch:validation}) \\
+MRAC defect                        & found, diagnosed, and fixed with a sigma-modification (Ch.~\ref{ch:validation}) \\
+Reference evaluation               & independent script reproduces the same defect (Ch.~\ref{ch:goldenref2}) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{The cost of the architecture}
+
+The three-tier split was chosen to separate concerns. It also multiplied the
+number of interfaces, and every interface is a place where a claim can be
+wrong without anything failing.
+
+\begin{table}[htbp]
+\centering
+\caption{Interfaces introduced by the architecture, and what testing each one
+actually required.}
+\label{tab:interfaces}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.26\linewidth}>{\raggedright\arraybackslash}p{0.26\linewidth}>{\raggedright\arraybackslash}p{0.36\linewidth}@{}}
+\toprule
+\textbf{Interface} & \textbf{Assertion made} & \textbf{What proved it} \\
+\midrule
+Pixhawk $\leftrightarrow$ Pi Zero  & ``the bridge is running''   & a heartbeat, then a parameter reply (Ch.~\ref{ch:pizerolink}) \\
+Pixhawk $\leftrightarrow$ Pico     & ``the link works''          & two-direction MAVLink exchange, sysid 250 \\
+Pico $\leftrightarrow$ airframe    & ``the law matches the FC''  & parity + replay, \SI{25548}{} samples (Ch.~\ref{ch:validation}) \\
+Pi Zero $\leftrightarrow$ ROS~2    & ``the bag is a dataset''    & \texttt{ros2 bag info}: one topic was empty (Ch.~\ref{ch:goldenref}) \\
+LiDAR $\leftrightarrow$ TELEM 1    & ``the sensor is reading''   & a bench capture, then a reseated connector \\
+Gimbal $\leftrightarrow$ AUX 1/2   & ``\texttt{MNT\_TYPE=0}''    & \SI{110}{\degree} of rotation with sticks fixed (Ch.~\ref{ch:panel}) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{finding}[title={Four of the six interfaces had been reported working while broken}]
+The Pi Zero bridge, the LiDAR link, the gimbal's telemetry evidence, and the ROS~2
+actuator topic were each declared healthy and each were not. Only the Pico link
+and the parity result were verified the first time, and both of those were
+verified by a test that was written to be able to fail.
+
+This is the project's principal architectural lesson. Adding a tier does not
+merely add capability; it adds an assertion, and an assertion that nothing tests
+is a liability that grows with the number of tiers.
+\end{finding}
+
+\section{Cost analysis}
+
+The original cost comparison, corrected for what was actually bought:
+
+The bill of materials is the one in Chapter~\ref{ch:scope}; there is one
+table, with one set of prices, and it was not amended after the evaluation.
+
+\begin{note}[title={No second cost table}]
+An earlier draft of this chapter restated the prices. Restating them invited
+them to disagree with the first statement, which is the failure mode this thesis
+keeps finding (Appendix~\ref{app:errata}). The table lives in one place.
+\end{note}
+
+\begin{note}[title={The cost table argues for the wrong decision}]
+On price alone the H7 board wins by a wide margin: it is cheaper than the
+Pixhawk, and it would remove the Pi Zero and Pico entirely. The architectural
+argument in favour of the three-tier split is not cost. It is that the split is
+the \emph{subject} of the project -- the point is to demonstrate a distributed
+controller, and a single board does not demonstrate that. The cost table should
+be read as ``this is what the architecture costs'', not as ``this is the cheapest
+way to fly a quadcopter''.
+\end{note}
+
+\section{Cost against the reference projects}
+
+Chapter~\ref{ch:scope} gives what this stack cost. This section asks a
+different question: what the reference projects in Chapter~\ref{ch:benchmark}
+cost per unit, and what this project's stack would cost if built at comparable
+quantity. The figures are indicative 2026 retail prices and should be treated as
+an order-of-magnitude argument, not a quoting document.
+
+\begin{table}[htbp]
+\centering
+\caption{Unit cost of the reference platforms. ``Avionics'' means everything
+that flies the aircraft; radio and battery are excluded from both columns so
+that the comparison is like for like.}
+\label{tab:cost:platforms}
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}p{0.10\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.45\linewidth}@{}}
+\toprule
+\textbf{Platform} & \textbf{Avionics} & \textbf{All-up} & \textbf{What the money buys} \\
+\midrule
+Crazyflie 2.1 & \$80--120 & \$180--220 & STM32F405, radio, 4 motors, prop guards, full toolchain \\
+Hobby quad (ESP32/Teensy) & \$60--90 & \$200--300 & board, IMU, ESCs, frame; cheapest flight, least evidence \\
+PX4 on a Matek H743 & \$55--90 & \$220--330 & one competent board, mature stack, no co-processor \\
+PX4 on a Pixhawk 6X & \$350--400 & \$550--700 & flagship, triple-IMU redundancy, industrial connectors \\
+\midrule
+\textbf{This stack} & \textbf{\$195} & \textbf{$\approx$\$350} & Pixhawk 2.4.8 + Pi Zero 2W + Pico 2W, three tiers \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Where this stack's \$195 goes, and what a redesigned carrier board
+would change at quantity.}
+\label{tab:cost:split}
+\footnotesize
+\begin{tabular}{@{}lrr>{\raggedright\arraybackslash}p{0.38\linewidth}@{}}
+\toprule
+\textbf{Item} & \textbf{Bought} & \textbf{At qty 100} & \textbf{Comment} \\
+\midrule
+Pixhawk 2.4.8 (legacy) & \$170 & \$120 & dominates the BOM; an H7 board is a fifth of the price \\
+Pi Zero 2W             & \$15  & \$12  & companion computer \\
+Pico 2W                & \$10  & \$6   & custom loop \\
+Carrier PCB (not built) & \$0  & \$8   & replaces cables and headers; needs a first article first \\
+\midrule
+\textbf{Total}         & \textbf{\$195} & \textbf{\$146} & a 25\,\% reduction, almost all of it from the flight controller \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{note}[title={The honest comparison}]
+This stack is the most expensive entry in Table~\ref{tab:cost:platforms} on
+avionics, and it is the only one that is worse per dollar than the sum of its
+parts: \$195 of hardware performs work that a \$55 H7 board performs better. On
+cost alone the project is not competitive with any of the reference projects,
+and the architecture does not make it so. What the extra \$140 buys is the
+ability to put an unreviewed control law on the aircraft without putting it in
+charge of one -- the shadow-mode position that made
+Chapter~\ref{ch:validation} possible. That is a research capability, not a
+product feature, and it is priced accordingly.
+\end{note}
+
+\begin{recomputed}[title={Price inconsistencies between the two cost tables}]
+The BOM in Chapter~\ref{ch:scope} prices the Pixhawk at \$170; the cost table in
+Chapter~\ref{ch:hw:compare}, Table~\ref{tab:hw:cmp:cost}, prices it at ``about
+\$60''. The \$170 is the figure that matches a 2.4.8 clone with a GPS and a
+power module; the \$60 appears to be the board alone. The carrier PCB is quoted
+at \$3 each there and \$8 here, which is one-off versus quantity-100 and is not
+an error, but the two tables must not be read as the same quote.
+\end{recomputed}
+
+\section{What the architecture bought}
+
+\begin{enumerate}[itemsep=3pt]
+  \item \textbf{Shadow mode became possible.} The Pico can compute, publish and
+        be judged while the Pixhawk has no knowledge of it. There is no
+        equivalent in a single-controller design, where any new law is either
+        flying or absent.
+  \item \textbf{The reference survived.} Because the Pixhawk was never modified
+        in its inner loop, the aircraft's behaviour could always be reproduced
+        by stock ArduCopter. Every later result has a stable baseline.
+  \item \textbf{Failure localisation.} When the gain ratcheted, the fault was
+        unambiguously in the law, not the port, because parity held. The
+        two-tier split plus a parity test made a class of ambiguity disappear.
+\end{enumerate}
+
+\begin{finding}[title={One thing it did not buy}]
+The Pi Zero was described in the roadmap as ``the brain''. It has never
+contributed a control decision. Its contribution so far is a working telemetry
+bridge and a takeoff script that has not run. Until SERIAL2 is proved end to end
+(Chapter~\ref{ch:pizerolink}), the architecture is a three-tier design with two
+tiers carrying the load.
+\end{finding}
+
+\section{The verdict}
+
+\begin{note}[title={What the architecture is, honestly described}]
+A tested Pixhawk, a corrected Pico controller that has never actuated, and a Pi
+Zero prepared to talk to both. The distributed architecture is \emph{built}, not
+\emph{demonstrated}: the pieces exist and have been individually verified, and no
+element of the distributed control has yet run closed loop on this vehicle. The
+roadmap's purpose -- to have a stable reference before adding autonomy -- was
+achieved. Its purpose of flying distributed -- was not.
+\end{note}

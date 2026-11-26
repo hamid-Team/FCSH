@@ -1,0 +1,261 @@
+\chapter{LiDAR: the TF-Luna time-of-flight sensor}\label{ch:lidar}
+
+\section{Why a rangefinder}
+
+Altitude estimation conventionally rests on two sources. A barometer is
+absolute but drifts with weather and is disturbed by prop-wash and by closing
+doors. GPS has absolute vertical position but a vertical accuracy of metres at
+best, and none indoors.
+
+For low-altitude indoor flight neither is adequate. A downward rangefinder
+measures the distance to the surface below with centimetre accuracy, at a rate
+fast enough to close a control loop. The TF-Luna was chosen because it is
+small, cheap, and integrates directly with the Pixhawk over UART with no
+intermediate hardware.
+
+\section{Time-of-flight principle}
+
+A laser pulse is emitted and the return is timed. Distance is
+
+\begin{equation}
+d = \frac{c\,\Delta t}{2},
+\label{eq:tof}
+\end{equation}
+
+with $c$ the speed of light and $\Delta t$ the round-trip time. The factor of
+two is the round trip. For a \SI{1}{\metre} range, $\Delta t \approx
+\SI{6.7}{ns}$, so the timing electronics rather than the optics set the
+accuracy.
+
+\section{Sensor specifications}
+
+\begin{table}[htbp]
+\centering
+\caption{Benewake TF-Luna specifications.}
+\label{tab:tfluna}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Parameter} & \textbf{Value} \\
+\midrule
+Emitter      & \SI{850}{nm} VCSEL (vertical-cavity surface-emitting laser) \\
+Range        & \SI{0.2}{}--\SI{8}{m} at 90\,\% reflectivity; \SI{0.2}{}--\SI{2.5}{m} at 10\,\% \\
+Accuracy     & $\pm\SI{6}{cm}$ \\
+Resolution   & \SI{1}{cm} \\
+Field of view & \SI{2}{\degree} \\
+Refresh rate & up to \SI{250}{Hz}, configurable \\
+Interface    & UART (default \SI{115200}{bit/s}) or I$^2$C \\
+Supply       & \SI{5}{V}, average $\le \SI{70}{mA}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The reflectivity dependence matters indoors: a dark floor or a matte surface
+reduces both range and the return signal strength, and the amplitude field in
+the frame is the only warning that the reading is degrading.
+
+\section{An alternative that was considered}
+
+The open-source OpenTOFLidar project was evaluated. It uses a bare SPL PL90\_3
+laser diode requiring a custom \SI{40}{A} high-speed driver. The driver is the
+interesting part of a lidar and also the part that takes months; the TF-Luna
+integrates an equivalent driver into an automotive-grade package, which reduces
+both electromagnetic interference and development time. For a project whose
+subject is control rather than optics, the commercial module is the correct
+choice. That decision is recorded because the reverse -- building the sensor --
+is a common and expensive detour.
+
+\section{Wiring}\label{sec:lidarwiring}
+
+The TF-Luna talks over UART, so its TX connects to the Pixhawk's RX and vice
+versa. The connector is TELEM 1.
+
+\begin{table}[htbp]
+\centering
+\caption{Pixhawk 2.4.8 TELEM 1 to TF-Luna. TX and RX are crossed; pin~1 carries
+\SI{5}{V} and pin~6 is ground.}
+\label{tab:lidarpins}
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Pixhawk TELEM 1 pin} & \textbf{TF-Luna wire} & \textbf{TF-Luna function} & \textbf{Note} \\
+\midrule
+1 (VCC) & red   & $+5$\,V      & sensor supply \\
+6 (GND) & black & ground       & required \\
+2 (TX)  & white & RX (receive) & crossed \\
+3 (RX)  & green & TX (transmit)& crossed \\
+--      & blue  & pin 5, config & \textbf{leave floating} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{finding}[title={The blue wire selects the interface}]
+The TF-Luna's configuration input must be left floating or tied to
+\SI{3.3}{V}. Pulling it to ground puts the sensor into I$^2$C mode, whereupon
+it transmits nothing on UART and the flight controller reports a flat zero. A
+sensor that has been "working" and then reads zero after re-cabling is usually
+this, not a failure.
+\end{finding}
+
+\subsection{Mounting}
+
+The sensor must face straight down, at least \SI{20}{cm} above the landing gear
+so that the gear never enters the blind spot. It must be isolated from
+high-frequency motor vibration with rubber dampers or foam: the laser spot
+sweeps across the surface as the airframe shakes, which appears as broadband
+distance noise and is easily mistaken for a sensor fault.
+
+\section{ArduPilot configuration}
+
+ArduCopter 3.6.12 predates the numbered rangefinder parameters, so the legacy
+names apply.
+
+\begin{table}[htbp]
+\centering
+\caption{TF-Luna parameters on ArduCopter 3.6.12.}
+\label{tab:lidarparams}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Parameter} & \textbf{Value} & \textbf{Meaning} \\
+\midrule
+\texttt{SERIAL1\_PROTOCOL} & 9   & rangefinder protocol on TELEM 1 \\
+\texttt{SERIAL1\_BAUD}     & 115 & \SI{115200}{bit/s} \\
+\texttt{RNGFND\_TYPE}      & 19  & TFmini driver (see note below) \\
+\texttt{RNGFND\_MIN\_CM}   & 5   & \SI{0.05}{m} minimum \\
+\texttt{RNGFND\_MAX\_CM}   & 800 & \SI{8.0}{m} maximum \\
+\texttt{RNGFND\_GNDCLEAR}  & 15  & \SI{15}{cm} sensor-to-ground when landed \\
+\texttt{RNGFND\_ORIENT}    & 25  & downward-facing \\
+\texttt{EK2\_RNG\_USE\_HGT} & 100 & EKF2 uses the rangefinder for height \\
+\texttt{EK3\_RNG\_USE\_HGT} & 100 & EKF3 uses the rangefinder for height \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{corrected}[title={\texttt{RNGFND\_TYPE = 20} was the recorded setting}]
+On this particular firmware build the type-20 driver does not decode TF-Luna
+frames. After the sensor was proven good on the bench, the working setting was
+\texttt{RNGFND\_TYPE = 19}, the TFmini driver, with
+\texttt{RNGFND\_MIN\_CM = 5}. The TF-Luna and TFmini share a serial frame
+format, which is why the substituted driver works. Wherever a parameter table in
+this thesis cites type~20, this note applies.
+\end{corrected}
+
+\section{Bench validation}
+
+Before connecting the sensor to the flight controller, it was driven from a USB
+serial adapter and decoded in Python. This separates "the sensor works" from
+"the flight controller reads the sensor", which are different faults with the
+same symptom.
+
+\lstinputlisting[style=py, caption={tfluna\_parser.py: 9-byte frame parser with
+checksum verification.}, label={lst:tflunaparser}]
+  {code/tfluna_parser.py}
+
+The frame format is:
+
+\begin{center}
+\begin{tabular}{@{}cll@{}}
+\toprule
+\textbf{Bytes} & \textbf{Field} & \textbf{Encoding} \\
+\midrule
+0--1 & header          & \texttt{0x59 0x59} \\
+2--3 & distance        & \texttt{uint16} little-endian, cm \\
+4--5 & signal strength & \texttt{uint16} little-endian \\
+6--7 & temperature     & \texttt{uint16}, $\text{value}/8 - 256$\ \si{\celsius} \\
+8    & checksum        & sum of bytes 0--7, modulo 256 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+A raw capture from the bench, with the sensor reading \SI{89}{cm}:
+
+\begin{lstlisting}[style=sh]
+59 59 59 00 77 27 c0 08 71
+59 59 59 00 78 27 c0 08 72
+59 59 59 00 6b 27 c0 08 65
+\end{lstlisting}
+
+The first frame decodes to: header valid; distance \texttt{0x0059} =
+\SI{89}{cm}; signal strength \texttt{0x2777} = 10103; temperature
+\texttt{0x08c0} = \SI{24}{\celsius}; checksum
+$0x59+0x59+0x59+0x00+0x77+0x27+0xc0+0x08 = 0x271 \equiv 0x71$. The sensor is
+healthy, in UART mode, at \SI{115200}{bit/s}.
+
+\section{Live readings on the aircraft}
+
+With the sensor connected and the parameters applied, the flight controller
+reported:
+
+\begin{lstlisting}[style=sh]
+STABILIZE> watch RANGEFINDER
+STABILIZE> Watching ['RANGEFINDER']
+<RANGEFINDER {distance : 0.1899999976158142, voltage : 0.0}
+<RANGEFINDER {distance : 0.25999999046325684, voltage : 0.0}
+<RANGEFINDER {distance : 0.14000000059604645, voltage : 0.0}
+<RANGEFINDER {distance : 0.11999999731779099, voltage : 0.0}
+\end{lstlisting}
+
+The \texttt{EKF\_STATUS\_REPORT} flags at this stage were 895, indicating that
+vertical position and velocity variances were healthy and the rangefinder was
+contributing to altitude.
+
+\section{The connector fault}
+
+Later in the project, after eleven firmware rebuild cycles, the rangefinder
+began reading zero:
+
+\begin{lstlisting}[style=sh]
+status RANGEFINDER
+RANGEFINDER {distance : 0.0, voltage : 0.0}
+\end{lstlisting}
+
+All six parameters were verified correct, and the sensor had just been proven
+good on the bench. Three candidate causes were investigated:
+
+\begin{enumerate}[itemsep=2pt]
+  \item \textbf{Connector seating.} The TELEM 1 DF13 connector had been
+        partially dislodged by the repeated flashing.
+  \item \textbf{Power rail.} TELEM 1 VCC measured \SI{4.2}{V} on USB-only
+        power. That is below nominal but inside the TF-Luna's
+        \SIrange{3.7}{5.2}{V} range, so it was not the cause.
+  \item \textbf{Pin 5.} Verified not grounded, so the sensor was correctly in
+        UART mode.
+\end{enumerate}
+
+Reseating the connector at both ends restored the reading to
+\texttt{distance : 0.8899}.
+
+\begin{finding}[title={A zero reading is a link fault until proven otherwise}]
+The sensor was proven healthy on a different cable, at the same baud, with the
+same frame format. Therefore every \texttt{distance : 0.0} observed on the
+aircraft was attributable to the aircraft side of the link. This is the same
+reasoning later applied to the MAVLink link in Chapter~\ref{ch:pi}: prove each
+half separately, and the fault localises itself.
+\end{finding}
+
+\section{Troubleshooting record}
+
+\begin{table}[htbp]
+\centering
+\caption{LiDAR faults encountered and their causes.}
+\label{tab:lidarfaults}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.42\linewidth}>{\raggedright\arraybackslash}p{0.52\linewidth}@{}}
+\toprule
+\textbf{Symptom} & \textbf{Cause and resolution} \\
+\midrule
+\texttt{Parameter Not Found} on \texttt{RNGFND1\_TYPE} & 3.6.12 uses \texttt{RNGFND\_TYPE}; the numbered form arrived later \\
+\texttt{RNGFND\_LANDING} does not exist & use \texttt{EK2\_RNG\_USE\_HGT} / \texttt{EK3\_RNG\_USE\_HGT} \\
+Serial port dead after reboot & the Pixhawk's USB CDC drops on reset; wait for re-enumeration \\
+\texttt{distance : 0.0} & connector reseat; see above \\
+Frame decode fails intermittently & sensor in I$^2$C mode (blue wire grounded) \\
+Noise on a vibrating frame & insufficient damping; the laser spot sweeps \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Closing note}
+
+The rangefinder does more than measure height in this project. It is the
+sensor whose failure mode -- a plausible zero -- taught the habit that
+Chapter~\ref{ch:pi} applies to the entire companion-computer link, and it is
+the reason the indoor estimator of Chapter~\ref{ch:ekf} can work without GPS
+at all.

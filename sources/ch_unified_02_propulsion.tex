@@ -1,0 +1,288 @@
+\chapter{Propulsion theory and the hover analysis}\label{ch:propulsion}
+
+\section{Hardware platform}
+
+\begin{table}[htbp]
+\centering
+\caption{Hardware platform specifications.}
+\label{tab:platform}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Component} & \textbf{Model} & \textbf{Key specification} \\
+\midrule
+Battery   & HRB LiPo 3S 90C & \SI{1300}{mAh}, \SI{11.1}{V} nominal \\
+ESC       & FLIER 30A       & \SI{30}{A} continuous, 2--6S \\
+Motor     & A2212/5T        & \SI{2450}{KV}, $R_m=\SI{0.065}{\ohm}$, $I_{m0}=\SI{0.7}{A}$ \\
+Propeller & 8$\times$4      & \SI{8}{in} diameter, \SI{4}{in} pitch \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The modelling follows \emph{Multicopter Design and Control Practice} (Quan,
+Dai and Wang, Springer 2020), whose equations are reproduced here so that the
+recomputation in Chapter~\ref{ch:powersim} can be checked line by line.
+
+\section{Atmosphere}
+
+Air density at altitude $h$ and ambient temperature $T_t$ (\si{\celsius}):
+
+\begin{equation}
+\rho = \frac{273\,P_a}{101325\,(273 + T_t)}\,\rho_0,
+\qquad \rho_0 = \SI{1.293}{kg/m^3}
+\label{eq:density}
+\end{equation}
+
+with the local static pressure
+
+\begin{equation}
+P_a = 101325\left(1 - \frac{0.0065\,h}{273 + T_t}\right)^{5.2561}.
+\label{eq:pressure}
+\end{equation}
+
+At sea level and \SI{25}{\celsius} this gives
+$\rho = \SI{1.184}{kg/m^3}$, the value used for the reference case.
+
+\section{Propeller}
+
+Thrust and resistive torque for a fixed-pitch propeller:
+
+\begin{align}
+T &= C_T\,\rho\left(\frac{N}{60}\right)^2 D_p^4
+\label{eq:thrust}\\
+M &= C_M\,\rho\left(\frac{N}{60}\right)^2 D_p^5
+\label{eq:torque}
+\end{align}
+
+where $N$ is in \si{RPM} and $D_p$ in metres. For a required thrust $T^{*}$
+the speed follows directly:
+
+\begin{equation}
+N^{*} = 60\sqrt{\frac{T^{*}}{C_T \rho D_p^4}} .
+\label{eq:speed}
+\end{equation}
+
+Note that \eqref{eq:torque} is \eqref{eq:thrust} multiplied by
+$(C_M/C_T)\,D_p$. Because the same $(\rho, N, D_p)$ appear in both, the
+torque at a given thrust cannot be chosen independently of the thrust model.
+This identity is what makes the inconsistency in Section~\ref{sec:hoverrecompute}
+detectable.
+
+\section{Brushless motor}
+
+The motor is modelled as a permanent-magnet DC machine. The torque constant in
+SI units is
+
+\begin{equation}
+k_t = \frac{60}{2\pi K_V} \quad [\si{N.m/A}]
+\label{eq:kt}
+\end{equation}
+
+and at an operating point $(N, M)$ the terminal voltage and current are
+
+\begin{align}
+U_m &= \frac{U_{m0} - I_{m0}R_m}{K_V U_{m0}}\,N + I_{m0}R_m
+      + \frac{M K_V U_{m0}}{9.55\,(U_{m0} - I_{m0}R_m)}
+\label{eq:um}\\
+I_m &= \frac{M K_V U_{m0}}{9.55\,(U_{m0} - I_{m0}R_m)} + I_{m0} .
+\label{eq:im}
+\end{align}
+
+$U_{m0}$ is the no-load voltage at which $K_V$ is quoted; here
+\SI{10.0}{V}. The \SI{9.55}{} factor is $60/2\pi$ rounded, the conversion from
+\si{RPM} to \si{rad/s}.
+
+\section{Electronic speed controller}
+
+The ESC behaves as a lossy buck converter. The duty ratio, including the
+conduction loss $I_m R_e$, is
+
+\begin{equation}
+\sigma = \frac{U_m + I_m R_e}{U_b}
+\label{eq:duty}
+\end{equation}
+
+and the battery-side current for one motor is
+
+\begin{equation}
+I_e = \sigma I_m .
+\label{eq:ie}
+\end{equation}
+
+Equation~\eqref{eq:ie} is the whole of the ESC power model: the product of the
+duty ratio and the motor current. It is worth stating explicitly because it is
+the relation that the reported efficiency figures violate.
+
+\section{Battery}
+
+For a pack of capacity $C_b$ (\si{mAh}), hover current $I_b$ (\si{A}) and
+usable fraction $\kappa$:
+
+\begin{equation}
+T_b = \frac{\kappa C_b}{I_b}\cdot\frac{60}{1000} \quad [\si{min}].
+\label{eq:endurance}
+\end{equation}
+
+The terminal voltage as a function of state of charge $s$ follows the
+empirical LiPo relation
+
+\begin{equation}
+V_{\text{cell}}(s) = -1.031\,e^{-35s} + 3.685 + 0.2156s - 0.1178s^2 + 0.3201s^3 .
+\label{eq:lipo}
+\end{equation}
+
+\section{Hover analysis: the reference figures}
+
+Each of four motors carries one quarter of the weight. For a \SI{600}{\gram}
+all-up weight, the per-motor thrust is \SI{1.4715}{N}.
+
+\begin{table}[htbp]
+\centering
+\caption{Baseline hover analysis as originally reported (600\,g AUW, 8$\times$4
+propeller, 3S \SI{1300}{mAh}). The final two columns are added here, not in the
+original.}
+\label{tab:hover}
+\begin{tabular}{@{}lrl c@{}}
+\toprule
+\textbf{Quantity} & \textbf{Reported} & \textbf{Unit} & \textbf{Check} \\
+\midrule
+Hover thrust per motor        & 1.4715 & \si{N}     & $mg/4$, correct \\
+Hover speed                   & 5163   & \si{RPM}   & consistent with \eqref{eq:speed} \\
+Hover torque                  & 0.0207 & \si{N.m}   & consistent with \eqref{eq:torque} \\
+Duty ratio                    & 18.99  & \si{\%}    & \textbf{see below} \\
+Motor current (motor side)    & 15.37  & \si{A}     & \textbf{see below} \\
+Motor efficiency              & 34.50  & \si{\%}    & \textbf{see below} \\
+Battery-side current, per ESC & 5.11   & \si{A}     & \textbf{see below} \\
+ESC efficiency                & 57.14  & \si{\%}    & \textbf{see below} \\
+Battery current, 4 motors + avionics & 20.93 & \si{A} & follows the reported $I_e$ \\
+Hover endurance, one pack     & 3.17   & \si{min}   & follows the reported $I_b$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The original conclusion drawn from this table was that the platform hovers at
+only a \SI{19}{\%} duty ratio, where both motor and ESC efficiencies are poor,
+and that a larger propeller and lower-KV motor would move the hover point into
+a more efficient region, potentially reaching \SIrange{8}{12}{\minute}.
+
+\section{The figures do not follow from the equations}\label{sec:hoverrecompute}
+
+Three of the reported quantities cannot be produced by the equations printed
+above them, and the inconsistency is not marginal.
+
+\begin{recomputed}[title={The hover table is internally inconsistent}]
+The first two checks below use only the document's own reported values.
+
+\textbf{1. The ESC current violates the ESC model.} Equation~\eqref{eq:ie}
+states $I_e = \sigma I_m$. With the reported $\sigma = 0.1899$ and
+$I_m = \SI{15.37}{A}$:
+\begin{equation*}
+I_e = 0.1899 \times 15.37 = \SI{2.92}{A},
+\qquad\text{reported: } \SI{5.11}{A}.
+\end{equation*}
+
+\textbf{2. The efficiencies violate energy conservation.} For a lossy buck
+converter the ESC is a step-down stage: its input is at the higher battery
+voltage and its output at the lower motor voltage, so $I_m > I_e$ and the
+efficiency $P_{\text{out}}/P_{\text{in}} = I_m/I_e$ cannot exceed unity. With
+the reported figures:
+\begin{equation*}
+\eta_{\text{ESC}} = \frac{15.37}{5.11} = 3.01 = \SI{301}{\%}.
+\end{equation*}
+The reported \SI{57.14}{\%} is $1/1.75$, the reciprocal of this quantity. The
+efficiency was computed upside down.
+
+\textbf{3. The motor current requires ten times the torque that the propeller
+produces.} Inverting \eqref{eq:im} at \SI{5163}{RPM}, the reported
+$I_m = \SI{15.37}{A}$ needs $M = \SI{0.0569}{N.m}$. The propeller model
+\eqref{eq:torque} at the same speed gives \SI{0.0207}{N.m}. Since torque scales
+as $D_p^5$, reaching \SI{15.37}{A} with this motor would need a propeller of
+diameter
+\begin{equation*}
+D_p \rightarrow D_p \left(\frac{0.0569}{0.0207}\right)^{1/5}
+ = D_p \times 1.22 ,
+\end{equation*}
+or with a $C_M$ fixed at the reported value, a $56\,\%$ larger torque
+coefficient. Neither is the document's 8$\times$4 propeller.
+
+\textbf{4. The consequential figures then propagate consistently.}
+$I_b = 4 \times 5.11 + 0.5 = \SI{20.94}{A}$, and
+$T_b = 1300 \times 0.85 / 20.93 \times 60/1000 = \SI{3.17}{min}$. So the
+erroneous $I_e$ was carried correctly through the rest of the calculation. The
+error is at the ESC stage, and everything downstream inherits it.
+\end{recomputed}
+
+The effects run in the opposite direction to each other, which is why the
+total was not obviously wrong: the current is too high by a factor of $2.5$
+and the efficiency too low by a factor of $5$, and neither cancels the other in
+a way that a reader would notice.
+
+\section{Recomputation}\label{sec:hovercorrect}
+
+Evaluating the same equations with the same inputs, and nothing changed but
+the order of the arithmetic:
+
+\begin{table}[htbp]
+\centering
+\caption{Hover analysis, recomputed. Inputs identical to
+Table~\ref{tab:hover}: $\rho = \SI{1.184}{kg/m^3}$ at \SI{25}{\celsius},
+$m = \SI{0.6}{kg}$, $n = 4$, $C_T = 0.0984$, $C_M = 0.0068$.}
+\label{tab:hovercorrect}
+\begin{tabular}{@{}lrl@{}}
+\toprule
+\textbf{Quantity} & \textbf{Recomputed} & \textbf{Note} \\
+\midrule
+Hover thrust per motor & 1.4715 \si{N} & $mg/4$ \\
+Hover speed            & 5163 \si{RPM} & unchanged \\
+Hover torque           & 0.0207 \si{N.m} & unchanged; matches the report \\
+Motor current          & \textbf{6.03} \si{A} & from \eqref{eq:im}, vs 15.37 reported \\
+Motor voltage          & 2.49 \si{V}   & from \eqref{eq:um} \\
+Duty ratio             & \textbf{22.7} \si{\%} & from \eqref{eq:duty}, vs 18.99 reported \\
+ESC input current      & \textbf{1.37} \si{A} & from \eqref{eq:ie}, vs 5.11 reported \\
+Motor efficiency       & \textbf{74.5} \si{\%} & $P_{\text{shaft}}/U_m I_m$, vs 34.5 reported \\
+ESC efficiency         & \textbf{98.8} \si{\%} & $I_m/I_e$; a buck stage, inherently high \\
+Battery current        & \textbf{5.97} \si{A} & $4I_e + 0.5$ \\
+Hover endurance        & \textbf{11.1} \si{min} & \eqref{eq:endurance}, vs 3.17 reported \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{finding}[title={The conclusion inverts}]
+The platform does not hover at a \SI{19}{\%} duty ratio with \SI{34}{\%} motor
+efficiency. It hovers at \SI{22.7}{\%} with \SI{74.5}{\%} motor efficiency and
+\SI{98.8}{\%} ESC efficiency, and lasts about \SI{11}{\minute} on one pack, not
+three. On the corrected numbers the propulsion system is already reasonably
+matched: an electrical-to-shaft conversion of \SI{75}{\%} at a quarter of
+design thrust is ordinary for a small outrunner.
+
+The original recommendation -- fit a bigger propeller and a lower-KV motor to
+reach \SIrange{8}{12}{\minute} -- was therefore recommending a change to a
+configuration the aircraft already had.
+\end{finding}
+
+\begin{note}[title={What this does not say}]
+A recomputation is not a measurement. The aircraft was never flown long enough
+to time a pack to exhaustion, and the drag and inflow losses of a real quadcopter
+are not in this model, so \SI{11}{\minute} is an upper bound. What can be
+stated with confidence is that \SI{3.17}{\minute} is \emph{inconsistent with the
+model}, and that any endurance measurement should start from a prediction of
+about eleven minutes rather than three.
+\end{note}
+
+The full script is printed in Chapter~\ref{ch:powersim} alongside the
+sizing script that produced the original figures, so that the two can be run
+side by side.
+
+\section{Thrust-to-weight}
+
+At full throttle, assuming \SI{20}{A} per motor:
+
+\begin{equation}
+N_{\max} = (U_b - I_{\max}R_m - I_{\max}R_e)K_V ,
+\end{equation}
+
+which gives $N_{\max} \approx \SI{23765}{RPM}$, and hence
+$T_{\max} \approx \SI{31.2}{N}$ per motor, or a thrust-to-weight ratio of
+\textbf{21}. That number should be read with suspicion; see
+Chapter~\ref{ch:powersim}. The original document quoted \textbf{4.02}, which is
+consistent with its own over-estimated currents but not with the propeller
+model.

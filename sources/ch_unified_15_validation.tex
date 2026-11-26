@@ -1,0 +1,548 @@
+\chapter{Validation against flight data}\label{ch:validation}
+
+This is the part that matters. Everything before it shows that the port is
+faithful. Faithfulness is not correctness: a controller can be a perfect replica
+of a law that misbehaves. To find out whether it misbehaves, it has to be run on
+data from a real aircraft.
+
+\section{Getting usable data}
+
+\subsection{A unit error that inverted the conclusion}
+
+\begin{corrected}[title={``The aircraft was never rotated.''}]
+An initial analysis reported that the aircraft had never been rotated, because
+the peak gyro values appeared to be around \SI{2.4}{deg/s}.
+\end{corrected}
+
+\texttt{GYR2.GyrX/Y/Z} in an ArduPilot DataFlash log are in \textbf{rad/s}, not
+degrees per second. The same numbers read correctly:
+
+\begin{table}[htbp]
+\centering
+\caption{Logs examined, with gyro peaks converted to degrees per second.}
+\label{tab:logs}
+\begin{tabular}{@{}lrrll@{}}
+\toprule
+\textbf{Log} & \textbf{Samples} & \textbf{Peak $|\text{GyrX}|$} & \textbf{Verdict} \\
+\midrule
+150 & 212\,974 & \SI{3.3}{deg/s} & stationary \\
+\textbf{247} & \textbf{722\,013} & \textbf{\SI{137.9}{deg/s}} & \textbf{rotation -- usable} \\
+283 & 750\,548 & \SI{3.4}{deg/s} & stationary (later power-up) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Confirmation came from the accelerometer: \texttt{ACC2} reads approximately
+\SI{-9.9}{m/s^2}, which only makes sense if the values are SI.
+
+\begin{finding}[title={One unit error cost the project a working dataset}]
+Log 247 was set aside as unusable on the strength of a number misread by a
+factor of \SI{57}{}. The error was plausible -- \SI{2.4}{} is a believable
+noise floor in \si{deg/s} -- and it required an independent check (the
+accelerometer reading $g$) to detect. Any log analysis should include such a
+check before drawing a conclusion from magnitudes.
+\end{finding}
+
+\subsection{The window used}
+
+Log 247 contains two rotation episodes. The one used is $t = 1522$--$1586$\,s:
+\SI{64}{s} of sustained hand rotation, 11\,351 samples, with \SI{40}{\%} of
+samples exceeding \SI{25}{deg/s} and all three axes active (X rms
+\SI{39}{deg/s}, Y rms \SI{26}{deg/s}, Z rms \SI{21}{deg/s}).
+
+Because the motion is not pure roll, a roll-only controller cannot track it
+exactly. That makes the test harsher than a clean single-axis rotation, which is
+appropriate: the point is to find out how the law behaves under realistic
+disturbance, not to make it look good.
+
+\subsection{Resampling}
+
+Raw \texttt{GYR2} sampling is not uniform. Across the whole log it averages
+about \SI{430}{\hertz}, but inside the active window it runs at about
+\SI{838}{\hertz} -- samples are dropped when the logger is busy. The median
+interval inside the window is \SI{1.19}{ms}, not \SI{2.5}{ms}.
+
+Feeding those samples directly to a \SI{400}{\hertz} controller would integrate
+at the wrong step size and bias every gain. The replay therefore resamples onto
+an exact \SI{400}{\hertz} grid by linear interpolation.
+
+One sample in 722\,013 was corrupt (\texttt{GyrZ} near \SI{770}{rad/s}, far
+beyond the sensor's full scale, almost certainly a knock). It is rejected by a
+full-scale filter in the replay input preparation.
+
+\section{The replay harness}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  n/.style={draw, rounded corners, minimum height=0.9cm, align=center,
+            font=\footnotesize, inner sep=3pt},
+  a/.style={-{Stealth[length=2.0mm]}, thick}
+]
+\node[n, fill=gray!8, minimum width=2.5cm] (log) at (0,0)
+  {\texttt{log247.bin}\\1680\,s};
+\node[n, fill=blue!8, minimum width=2.7cm] (prep) at (3.6,0)
+  {\texttt{replay\_prepare.py}\\\scriptsize filter $\cdot$ resample};
+\node[n, fill=green!8, minimum width=2.4cm] (txt) at (7.1,0)
+  {\texttt{.txt}\\400\,Hz grid};
+\node[n, fill=orange!10, minimum width=2.3cm] (pico) at (10.6,1.15)
+  {\textbf{Pico}\\MRAC};
+\node[n, fill=orange!10, minimum width=2.3cm] (ref)  at (10.6,-1.15)
+  {\textbf{Reference}\\\texttt{UserCode.cpp}};
+\draw[a] (log) -- (prep);
+\draw[a] (prep) -- (txt);
+\draw[a] (txt.east) -- ++(0.45,0) |- (pico.west);
+\draw[a] (txt.east) -- ++(0.45,0) |- (ref.west);
+\node[font=\scriptsize, align=center, anchor=west] at (11.9,0) {compare\\every step};
+\end{tikzpicture}
+\caption{Replay path. The same \SI{400}{\hertz} sample stream drives both
+implementations in lockstep.}
+\label{fig:replay}
+\end{figure}
+
+The harness reports two different things, which must not be confused:
+
+\begin{itemize}[itemsep=2pt]
+  \item \textbf{Parity on real data} -- are the two implementations still
+        identical? This is the gate.
+  \item \textbf{Controller behaviour} -- does the law do something reasonable?
+        This is the finding.
+\end{itemize}
+
+A run can pass the first and fail the second, and that is exactly what happened.
+
+\section{Result: parity holds on real data}
+
+\begin{lstlisting}[style=sh]
+$ ./test/run_mrac_replay.sh gyr2_replay_400hz.txt
+=== MRAC replay on real GYR2 data ===
+samples   : 25548  (63.87 s at 400 Hz)
+
+-- Pico vs reference (must all be 0) --
+  max |u|        diff = 0
+  max |theta_x|  diff = 0
+  max |theta_r|  diff = 0
+  max |xm|       diff = 0
+\end{lstlisting}
+
+\SI{25548}{} steps, bit-identical, no non-finite state. The port is faithful on
+real data and not only on synthetic inputs.
+
+\section{Result: the controller misbehaves}
+
+The same run reported:
+
+\begin{lstlisting}[style=sh]
+-- controller behaviour on real motion --
+  theta_x range : -5.0000 .. -0.0014
+  u range       : -10.1550 .. +13.8548
+  theta_x railed: 12283 / 25548
+  theta_r railed: 18775 / 25548
+\end{lstlisting}
+
+The gain $\theta_x$ sits at its $-5$ clamp for \SI{48}{\%} of the run.
+
+\subsection{The adaptation law is a one-way ratchet}
+
+With the roll-rate command at zero -- the normal state unless a stick is
+deflected -- the reference model stays at $x_m = 0$, so the error is $e = r$ and
+the update becomes
+
+\begin{equation}
+\theta_x \leftarrow \theta_x - \gamma_x P \underbrace{e}_{=r}\, r\,\Delta t
+= \theta_x - \gamma_x P r^2 \Delta t .
+\label{eq:ratchet}
+\end{equation}
+
+Since $r^2 \ge 0$, \textbf{every update is non-positive}. The gain can only
+decrease. It is a one-way ratchet with no recovery path, because the term that
+would pull it back requires $e$ and $r$ to have opposite signs, and with $c=0$
+they are the same number.
+
+\begin{finding}[title={The gain cannot recover}]
+The product $e\cdot r$ in the MIT update is a square whenever the command is
+zero. Standard MIT is $\theta \mathrel{+}= -\gamma e \phi$, where $\phi$ is the
+\emph{regressor} -- the signal the gain multiplies. This implementation
+multiplies the error by the measured rate \emph{again}, which is not the
+regressor. That substitution is what creates the square.
+\end{finding}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=0.82\linewidth, height=6.2cm,
+  xmode=log, ymode=log,
+  xlabel={gyro amplitude (deg/s)},
+  ylabel={time to reach the clamp (s)},
+  grid=major, grid style={gray!25},
+  legend pos=north east, legend style={font=\scriptsize},
+  ymin=0.05, ymax=5e5,
+]
+\addplot[thick, red!70!black] table[x index=0, y index=1]
+  {data/fig_rail_time.dat};
+\addlegendentry{time to rail}
+\draw[dashed, gray] (axis cs:1.1,0.05) -- (axis cs:1.1,5e5)
+  node[pos=0.12, right, font=\scriptsize]{1.1 deg/s = gyro bias};
+\draw[dashed, gray] (axis cs:137.9,0.05) -- (axis cs:137.9,5e5)
+  node[pos=0.12, right, font=\scriptsize]{138 deg/s = log 247 peak};
+\end{axis}
+\end{tikzpicture}
+\caption{Time for $\theta_x$ to travel from $0$ to its clamp under the original
+law, as a function of gyro amplitude. The curve is the analytic result
+$t = 5/\left(\tfrac12\gamma_x A^2\right)$: the average of $\sin^2$ is
+$\tfrac12$. A stationary but noisy aircraft reaches the clamp in about
+\SI{42}{minute}.}
+\label{fig:railtime}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\caption{Time for $\theta_x$ to travel from 0 to its $-5$ clamp, by motion
+amplitude.}
+\label{tab:railtimes}
+\begin{tabular}{@{}lrl@{}}
+\toprule
+\textbf{Motion} & \textbf{Amplitude} & \textbf{Time to rail} \\
+\midrule
+gyro bias noise    & \SI{1.1}{deg/s}  & \SI{2500}{s} (\SI{42}{min}) \\
+hand-held handling & \SI{11.5}{deg/s} & \SI{25}{s} \\
+brisk roll         & \SI{57}{deg/s}   & \SI{1.0}{s} \\
+log 247 peak       & \SI{138}{deg/s}  & \SI{0.3}{s} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Operational consequence}
+
+An aircraft powered on and carried to the flight line, or set down on a bench
+and bumped, accumulates gyro noise. After roughly \SI{42}{minute} the gain is at
+its limit, and with $\theta_x = -5$ a \SI{1}{rad/s} disturbance commands
+\SI{5}{rad/s} of correction. Measured peaks reached \SI{14}{rad/s} on a
+\SIrange{1}{3}{rad/s} disturbance.
+
+Put directly: \textbf{the aircraft can be fully wound up before it takes off.}
+
+\section{First attempted fix: anti-windup, and why it failed}
+
+\subsection{The change}
+
+The standard treatment for an integrator pinned at a limit is conditional
+integration: stop integrating while saturated and the update points outward.
+
+\begin{lstlisting}[style=cpp]
+if (!(theta_x_ >= max_theta_ && dx > 0.0f) &&
+    !(theta_x_ <= -max_theta_ && dx < 0.0f)) {
+  theta_x_ += dx;
+}
+\end{lstlisting}
+
+\subsection{Measured result}
+
+\begin{lstlisting}[style=sh]
+bench cmd:
+  steps where |u| differs      : 0 / 25548 (0.0%)
+  theta_x railed  raw / guarded: 12283 (48%) / 12283 (48%)
+  peak |u|        raw / guarded : 13.855 / 13.855
+\end{lstlisting}
+
+\textbf{Exactly zero of \SI{25548}{} samples changed.}
+
+\begin{finding}[title={The no-op was the diagnostic}]
+Being pinned and being railed are different faults. A guard stops an integrator
+from \emph{pushing further} past a limit. But here the update points outward on
+100\,\% of saturated steps -- measured -- so a one-sided guard can only refuse
+every update, and refusing is indistinguishable from the clamp. The gain does
+not recover; it merely stops trying. A clamp cannot fix a ratchet.
+\end{finding}
+
+This change was reverted rather than committed.
+
+\section{Second attempt: the regressor}
+
+\subsection{The change}
+
+Use the reference-model state as the regressor, which is the standard MIT form:
+
+\begin{equation}
+\theta_x \leftarrow \theta_x - \gamma_x P e\, x_{m,\text{prev}}\,\Delta t
+\end{equation}
+
+\begin{lstlisting}[style=cpp]
+const float xm_prev = xm_;          // captured before xm advances
+...
+theta_x_ += (-gamma_x_ * P_ * e * xm_prev) * dt;
+\end{lstlisting}
+
+\subsection{It fixes the stated problem}
+
+The parity test confirms the $\text{cmd}=0$ ratchet is gone:
+
+\begin{lstlisting}[style=sh]
+[6] theta_x ratchet: old law rails, new law does not
+  old law theta_x = -5.000000 (railed at the -5 clamp)
+  new law theta_x = 0.000000
+\end{lstlisting}
+
+On the real log with a zero command, the gain sits at exactly \num{0.0000} for
+the entire window.
+
+\subsection{It creates a different one}
+
+With the bench command enabled on the same real data:
+
+\begin{lstlisting}[style=sh]
+theta_x range : -0.0015 .. +5.0000
+theta_x railed: 18614 / 25548 samples      (73%)
+\end{lstlisting}
+
+The gain is now pinned at $+5$ instead of $-5$.
+
+\begin{finding}[title={The ratchet moved; it did not disappear}]
+When the plant cannot follow the command, $e = -x_m$, so the product
+$e\cdot x_m = -x_m^2 \le 0$ and the update is $+\gamma x_m^2 \ge 0$ -- still
+one-way, now pointing the other way. A ratchet that changes direction is not a
+fix.
+\end{finding}
+
+The first attempt at the fix would have been shipped as a regression. It was
+caught only because the replay harness measures behaviour, not just parity.
+
+\section{The fix: a sigma-modification}
+
+\subsection{The change}
+
+Both gains carry a leak term pulling them toward their nominal values:
+
+\begin{align}
+\theta_x &\leftarrow \theta_x
+  + \left(-\gamma_x P e\, x_{m,\text{prev}} - \sigma \theta_x\right)\Delta t \\
+\theta_r &\leftarrow \theta_r
+  + \left(-\gamma_r P e\, c - \sigma (\theta_r - 1)\right)\Delta t
+\end{align}
+
+\begin{lstlisting}[style=cpp, caption={The final adaptation step in
+mrac\_math.cpp.}]
+theta_x_ += (-gamma_x_ * P_ * e * xm_prev - sigma_ * theta_x_) * dt;
+theta_r_ += (-gamma_r_ * P_ * e * cmd_rate - sigma_ * (theta_r_ - 1.0f)) * dt;
+\end{lstlisting}
+
+This is the standard \emph{sigma-modification} (Ioannou and Sun). The
+$-\sigma\theta$ term always acts toward the origin, so it bounds the gain for any
+plant and any input by construction. It does not depend on the sign of the
+error, which is precisely what the two previous attempts lacked.
+
+\subsection{Choosing \texorpdfstring{$\sigma$}{sigma} by measurement}
+
+The value cannot be picked by argument alone: too small and it does not bound,
+too large and it swamps the adaptation. It was swept, with the controller
+driving a modelled plant of DC gain $k$, where the ideal steady gain is
+$\theta_x^{\star} = 1/k - 1$.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=0.82\linewidth, height=6.2cm,
+  xlabel={leak gain $\sigma$ (/s)},
+  ylabel={settled $\theta_x$},
+  grid=major, grid style={gray!25},
+  legend pos=south east, legend style={font=\scriptsize},
+  xmin=-0.2, xmax=5.3,
+]
+\addplot[only marks, mark=*, mark size=1.8pt, orange]
+  table[x index=0, y index=2] {data/fig_sigma_k050.dat};
+\addlegendentry{$k=0.5$ (ideal $+1.00$)}
+\addplot[only marks, mark=*, mark size=1.8pt, teal]
+  table[x index=0, y index=2] {data/fig_sigma_k080.dat};
+\addlegendentry{$k=0.8$ (ideal $+0.25$)}
+\addplot[only marks, mark=*, mark size=1.8pt, purple]
+  table[x index=0, y index=2] {data/fig_sigma_k125.dat};
+\addlegendentry{$k=1.25$ (ideal $-0.20$)}
+\addplot[only marks, mark=*, mark size=1.8pt, blue]
+  table[x index=0, y index=2] {data/fig_sigma_k200.dat};
+\addlegendentry{$k=2.0$ (ideal $-0.50$)}
+\addplot[dashed, gray, domain=-0.2:5.3] {1.0};
+\addplot[dashed, gray, domain=-0.2:5.3] {0.25};
+\addplot[dashed, gray, domain=-0.2:5.3] {-0.20};
+\addplot[dashed, gray, domain=-0.2:5.3] {-0.50};
+\end{axis}
+\end{tikzpicture}
+\caption{Effect of the leak on adaptation accuracy. Dashed lines are the ideal
+gains. At $\sigma = 0$ the adaptation is accurate but, as
+Section~\ref{sec:sigmares} shows, unbounded. At $\sigma = 1$ all four plant
+gains are still separated in the correct direction.}
+\label{fig:sigma}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\caption{Choice of $\sigma$: does it still adapt, and does it stay bounded?}
+\label{tab:sigma}
+\begin{tabular}{@{}ccl@{}}
+\toprule
+$\sigma$ (\si{1/s}) & \textbf{Still adapts in the right direction?} & \textbf{Rails on log 247?} \\
+\midrule
+0.0 & yes & \textbf{yes} (73\,\%) \\
+0.5 & yes & no \\
+\textbf{1.0} & \textbf{yes} & \textbf{no} \\
+5.0 & barely (over-damped) & no \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+$\sigma = 1.0$ was selected: it keeps the sign and approximate magnitude of the
+adaptation while never railing in any tested condition.
+
+\subsection{The cost, stated plainly}
+
+The leak biases the steady-state gain low. A plant that genuinely needs a large
+$\theta$ is under-compensated. This is a deliberate trade: for a controller that
+has never flown, \emph{bounded and slightly weak} is preferable to \emph{accurate
+and unbounded}. It should be retuned once closed-loop flight data exists.
+
+\section{Results on real data}\label{sec:sigmares}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{groupplot}[
+  group style={group size=1 by 2, vertical sep=0.55cm, x descriptions at=edge bottom},
+  width=\linewidth, height=5.6cm,
+  grid=major, grid style={gray!18},
+  xmin=0, xmax=64,
+  legend style={font=\scriptsize, fill=white, fill opacity=0.9,
+                text opacity=1, draw=gray!50},
+]
+\nextgroupplot[
+  ylabel={roll rate (rad/s)},
+  ymin=-2.9, ymax=2.4,
+  legend pos=north east,
+]
+\addplot[orange!75!black, very thin, opacity=0.55]
+  table[x index=0, y index=8] {data/fig_replay.dat};
+\addlegendentry{bench command (swept)}
+\addplot[black!70, thin] table[x index=0, y index=1] {data/fig_replay.dat};
+\addlegendentry{measured rate, log 247}
+\nextgroupplot[
+  xlabel={time (s)},
+  ylabel={$\theta_x$},
+  ymin=-5.8, ymax=5.8,
+  legend pos=south west,
+]
+\addplot[red!70!black, thick] table[x index=0, y index=2] {data/fig_replay.dat};
+\addlegendentry{original law: pinned at $-5$, 48\,\%}
+\addplot[purple!80!black, thick] table[x index=0, y index=4] {data/fig_replay.dat};
+\addlegendentry{regressor only: pinned at $+5$, 73\,\%}
+\addplot[blue!70!black, thick] table[x index=0, y index=3] {data/fig_replay.dat};
+\addlegendentry{regressor + leak: bounded}
+\end{groupplot}
+\end{tikzpicture}
+\caption{The three laws on the same \SI{64}{s} of real rotation. The upper panel
+is the data; the lower panel is what each law does with it. Both earlier laws
+reach a clamp and stay there. The final law oscillates between $0$ and $+2.2$ and
+never reaches either limit.}
+\label{fig:laws}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\caption{The same window, summarised. \emph{Peak} $u$ is the largest control
+demand produced by a \SIrange{1}{3}{rad/s} disturbance.}
+\label{tab:laws}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+\textbf{Law} & \textbf{$\theta_x$ range} & \textbf{Railed} & \textbf{Peak $|u|$} \\
+\midrule
+Original (\texttt{UserCode.cpp}) & $-5.00\ldots-0.001$ & \SI{48}{\%} & \SI{13.9}{rad/s} \\
+Regressor only                   & $-0.001\ldots+5.00$ & \SI{73}{\%} & \SI{13.6}{rad/s} \\
+\textbf{Regressor + leak}        & $\mathbf{-0.0002\ldots+2.19}$ & $\mathbf{0\,\%}$ & \textbf{\SI{5.6}{rad/s}} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+With the command held at zero, the final law leaves $\theta_x$ at exactly
+\num{0.0000} and $u$ at \num{0.0000} for the entire window, against $-5$ and
+\SI{12.0}{rad/s} for the original.
+
+\subsection{A residual, reported rather than hidden}
+
+$\theta_r$ touches $+5$ for \textbf{50 of \SI{25548}{} steps (\SI{0.2}{\%})}
+when a \SI{0.6}{rad/s} sweep is demanded that the board is not actually
+following, then recovers to \SI{3.15}{}. This is a bounded transient rather than
+windup: at \SI{0.3}{rad/s} demand it does not rail at all.
+
+\section{Stability of the original law}
+
+The replay showed the gain winding up. A separate question is whether the law is
+even stable, because using the measured rate as the regressor closes a loop
+through the plant.
+
+\subsection{An analytic pole}
+
+Take the update as continuous, $\dot\theta = -\gamma e r$, model the plant as a
+first-order rate loop of gain $k$, and write the residual $E = r - c$. Expanding
+around the equilibrium gives
+
+\begin{equation}
+\dot E \approx \underbrace{-\frac{1}{\tau}\left(1 + k\theta^{\star}\right)}_{\text{plant}}
+E \;+\; \underbrace{\frac{k}{\tau}\, c}_{\text{forcing}}
+\;+\; \underbrace{\gamma P k c}_{\text{adaptation}}E .
+\label{eq:full}
+\end{equation}
+
+Whether $E$ decays or grows is decided by the sum of two coefficients. The
+equilibrium satisfies $k\theta^{\star} = -\tfrac12(1+\sqrt{1+4k})$, so the first
+coefficient is always negative:
+\begin{equation}
+\frac{1 + k\theta^{\star}}{\tau}
+= \frac{1}{2\tau}\left(1 - \sqrt{1+4k}\right) < 0 .
+\end{equation}
+Adding the adaptation's positive contribution:
+
+\begin{equation}
+\underbrace{-\frac{1}{2\tau}\left(\sqrt{1+4k}-1\right)}_{\text{stabilising}}
++ \underbrace{\gamma P k c}_{\text{destabilising}}
+> 0 \quad\Longleftrightarrow\quad
+k \gtrsim \frac{1}{2\tau\gamma P c}
+\;\text{ (small } k\text{)} .
+\end{equation}
+
+Two features are worth noting. The sign of $c$ does not matter -- the boundary is
+symmetric in $\pm c$ -- and the bound scales as $1/c$: \emph{a larger command
+makes the original law less stable, not more.}
+
+\subsection{Numerical confirmation}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=0.82\linewidth, height=6.4cm,
+  xmode=log, ymode=log,
+  xlabel={plant DC gain $k$},
+  ylabel={steady-state rate amplitude (rad/s)},
+  grid=major, grid style={gray!25},
+  legend pos=south east, legend style={font=\scriptsize},
+  ymin=0.3, ymax=2e3,
+]
+\addplot[red!70!black, thick] table[x index=0, y index=1] {data/fig_stability.dat};
+\addlegendentry{original law}
+\addplot[blue!70!black, thick] table[x index=0, y index=2] {data/fig_stability.dat};
+\addlegendentry{regressor + leak}
+\addplot[dashed, gray] coordinates {(1,1000) (62.7,1000)};
+\node[font=\scriptsize, anchor=south] at (axis cs:10, 1e3) {orig.\ diverges above $k\approx63$};
+\end{axis}
+\end{tikzpicture}
+\caption{Response to a \SI{2}{\hertz}, \SI{0.5}{rad/s} command as the plant gain
+is swept. Both laws are bounded for low gain. The original law diverges above
+$k \approx 63$; the final law does not diverge until $k \approx 103$. The shift
+is the stabilising effect of the leak.}
+\label{fig:stability}
+\end{figure}
+
+This analysis uses a model, not the airframe, and $\tau$ is assumed. It shows
+that the original law has a finite stability margin that \emph{narrows as the
+command grows}. It does not prove what will happen in flight. It does show that
+the margin is not infinite, which is reason enough to fix the windup before using
+the law.

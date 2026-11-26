@@ -1,0 +1,352 @@
+\chapter{The SERIAL2 link to the Pi Zero 2W}\label{ch:pizerolink}
+
+The Pico link (SERIAL4) was finished and verified. The second link, from the
+Pixhawk to the Raspberry Pi Zero 2W that carries the autonomy stack, was recorded
+as \emph{outstanding}. This chapter closes it -- and in doing so retracts a
+stronger claim than "outstanding". The link had been reported as working. It was
+not, and nothing in the record had ever tested it.
+
+Figure~\ref{fig:linkmap}, at the end of this chapter, is the reference for
+the rest of the document: every MAVLink link on the vehicle, its rate, its
+system id, and -- the part that matters -- whether it has been observed working
+or merely configured.
+
+
+
+\section{Which connector is SERIAL2?}
+
+The most basic question asked during this work was whether \texttt{SERIAL2} and
+the connector silkscreened \textsc{telem 2} are the same thing. They are, and the
+answer is in the firmware rather than in a datasheet. In
+\texttt{AP\_SerialManager.cpp} the port table is written out explicitly:
+
+\begin{lstlisting}[style=cpp, caption={The serial port table in
+AP\_SerialManager.cpp, which is the authority on which parameter drives which
+physical connector.}]
+void AP_SerialManager::init()
+{
+    // initialise pointers to serial ports
+    state[1].uart = hal.uartC;  // serial1, uartC, normally telem1
+    state[2].uart = hal.uartD;  // serial2, uartD, normally telem2
+    state[3].uart = hal.uartB;  // serial3, uartB, normally 1st GPS
+    state[4].uart = hal.uartE;  // serial4, uartE, normally 2nd GPS
+    state[5].uart = hal.uartF;  // serial5
+    state[6].uart = hal.uartG;  // serial6
+}
+\end{lstlisting}
+
+\begin{table}[htbp]
+\centering
+\caption{ArduPilot serial parameter to physical connector, transcribed from the
+port table above.}
+\label{tab:serialmap}
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Parameter} & \textbf{UART} & \textbf{Connector} & \textbf{Typically} \\
+\midrule
+\texttt{SERIAL0} & \texttt{uartA} & USB console & console, always \\
+\texttt{SERIAL1} & \texttt{uartC} & TELEM 1     & telemetry radio or rangefinder \\
+\textbf{\texttt{SERIAL2}} & \textbf{\texttt{uartD}} & \textbf{TELEM 2} & \textbf{Pi Zero 2W} \\
+\texttt{SERIAL3} & \texttt{uartB} & GPS 1       & primary GPS \\
+\texttt{SERIAL4} & \texttt{uartE} & SERIAL 4/5  & Pico 2W \\
+\texttt{SERIAL5} & \texttt{uartF} & SERIAL 4/5  & spare (disabled) \\
+\texttt{SERIAL6} & \texttt{uartG} & SERIAL 6    & spare \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The internal UART letters are \emph{not} in alphabetical order with the port
+numbers, so only the number is stable, and only the number appears in the
+parameters.
+
+The word "normally" in each comment is load-bearing. It is a \emph{default}
+table, and a custom build may reassign it -- which matters here, because the
+aircraft emits messages that stock ArduCopter 3.6.12 does not produce
+(Chapter~\ref{ch:notready}). The mapping was therefore confirmed the only way
+that is robust to that: by reading the parameters back and then proving the
+physical link end to end.
+
+\section{TELEM 2 pinout}
+
+TELEM 2 is a 6-pin connector in two rows of three, on the right-hand edge of the
+board, immediately below TELEM 1. Pin~1 carries a square pad and the connector is
+keyed.
+
+\begin{table}[htbp]
+\centering
+\caption{TELEM 2 (= SERIAL2) to Raspberry Pi Zero 2W. Only pins 2, 3 and 6 are
+used. Data wires are \textbf{crossed}.}
+\label{tab:pins2}
+\begin{tabular}{@{}cllll@{}}
+\toprule
+\textbf{TELEM 2 pin} & \textbf{Signal} & \textbf{Pi Zero pin} & \textbf{Pi GPIO} & \textbf{Note} \\
+\midrule
+1 & $+5$\,V & -- & -- & \textbf{leave open} \\
+2 & TX \#2 (FC out) & physical 10 & GPIO15 (RXD) & data to the Pi \\
+3 & RX \#2 (FC in)  & physical 8  & GPIO14 (TXD) & data from the Pi \\
+4 & CTS & -- & -- & unused \\
+5 & RTS & -- & -- & unused \\
+6 & GND & physical 6 & GND & \textbf{required} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The three wiring rules of Chapter~\ref{ch:pico} apply unchanged: do not connect
+$+5$\,V, do connect ground, and never insert a \SI{5}{V} TTL adapter into a
+\SI{3.3}{V} UART.
+
+\section{The link was reported working. It was not.}
+
+\begin{corrected}[title={``The Pi bridge is running and connected.''}]
+The companion computer's bridge logged \texttt{MAVLink connection ready}, and
+this was carried forward as evidence that the link functioned. It was not
+evidence of anything.
+\end{corrected}
+
+The log on the Pi read:
+
+\begin{lstlisting}[style=sh]
+[*] Opening Pico UART /dev/ttyS0 @ 57600
+[*] MAVLink connection ready
+[!] CLOUD_GCS not set - cloud forwarder disabled
+[*] Bridge running. Ctrl+C to stop.
+\end{lstlisting}
+
+The second line is produced by this code:
+
+\begin{lstlisting}[style=py, caption={The original bridge, as found on the card.
+The ``ready'' line follows the constructor unconditionally.}]
+print(f"[*] Opening Pico UART {PICO_UART} @ {PICO_BAUD}")
+mav = mavutil.mavlink_connection(PICO_UART, baud=PICO_BAUD)
+print("[*] MAVLink connection ready")
+\end{lstlisting}
+
+\texttt{mavutil.mavlink\_connection()} \emph{constructs an object}. It does not
+open the port and does not receive anything. The message was printed immediately
+after construction, with no condition attached. It proved that the Python
+interpreter got that far -- nothing more.
+
+Behind that one line, three independent faults were hidden:
+
+\begin{table}[htbp]
+\centering
+\caption{Three faults concealed by one unconditional log line.}
+\label{tab:pifaults}
+\begin{tabular}{@{}clll@{}}
+\toprule
+\textbf{\#} & \textbf{Fault} & \textbf{What was there} & \textbf{What it should be} \\
+\midrule
+1 & port     & \texttt{/dev/ttyS0} (mini-UART) & \texttt{/dev/serial0} (PL011) \\
+2 & baud     & 57\,600  & 921\,600 (Pixhawk \texttt{921}) \\
+3 & evidence & none     & a received \texttt{HEARTBEAT} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Fault~1 is the subtle one. On a Pi Zero 2W, \texttt{/dev/ttyS0} is the
+\emph{mini-UART}, whose baud rate is derived from the core clock; under dynamic
+voltage and frequency scaling that clock moves and the baud drifts with it. The
+card carries \texttt{core\_freq=250} and \texttt{core\_freq\_min=250}
+specifically to pin the clock, but that is a workaround for a port that should
+not have been used. The reliable route is the PL011, which
+\texttt{dtoverlay=disable-bt} makes exclusively available as
+\texttt{/dev/ttyAMA0}, aliased by \texttt{/dev/serial0}.
+
+\begin{finding}[title={A dead wire and a live wire produced identical output}]
+With the original bridge, an unplugged RX wire, a wrong baud, the wrong UART and
+a perfectly working link all logged the same four lines. The log could not
+distinguish between them, so it could not support the conclusion drawn from it.
+\end{finding}
+
+\section{The fix}
+
+\subsection{The bridge waits for a heartbeat}
+
+The rewritten bridge does not report success until a message has actually
+arrived, and it refuses to accept a heartbeat from the wrong device:
+
+\begin{lstlisting}[style=py, caption={wait\_for\_autopilot() in
+mavlink\_bridge.py. The Pico (system~250) is a separate MAVLink node on SERIAL4
+and its heartbeat must not be mistaken for the autopilot's.}]
+def wait_for_autopilot(mav, timeout_s):
+    """Block until a heartbeat from something other than the Pico arrives."""
+    deadline = time.time() + timeout_s
+    while time.time() < deadline:
+        msg = mav.recv_match(type="HEARTBEAT", blocking=True, timeout=1)
+        if msg is None:
+            continue
+        if msg.get_srcSystem() == PICO_SYSID:
+            continue                     # the Pico, not the flight controller
+        return msg
+    return None
+\end{lstlisting}
+
+and, on success, reports the sender's identity rather than a bare ``ready'':
+
+\begin{lstlisting}[style=py]
+if hb is None:
+    print("[!] No heartbeat. The link is NOT working.")
+    return 1
+print(f"[+] Heartbeat from sysid {hb.get_srcSystem()} - link is up")
+\end{lstlisting}
+
+The defaults changed from \texttt{/dev/ttyS0} at 57\,600 to
+\texttt{/dev/serial0} at 921\,600, both overridable by environment variable. The
+dialect is pinned to \texttt{ardupilotmega}; the \texttt{common} dialect causes
+constant CRC failures that look exactly like a bad cable.
+
+\subsection{A verification tool that proves both directions}
+
+Receiving proves one wire. The check that matters is that the Pixhawk
+\emph{parsed something we sent}:
+
+\begin{lstlisting}[style=py, caption={The transmit test. A parameter reply is
+proof that the Pi's TX wire is connected \emph{and} that the frames survive the
+round trip at this baud.}]
+m.mav.param_request_read_send(sysid, compid, b"PARAM2_BAUD"[:9], -1)
+while time.time() < end and not got:
+    msg = m.recv_match(type="PARAM_VALUE", blocking=True, timeout=2)
+    ...
+check(any(p == "SERIAL2_BAUD" for p, _ in got),
+      "Pixhawk answered on the Pi's TX")
+\end{lstlisting}
+
+\begin{table}[htbp]
+\centering
+\caption{The four checks in \texttt{verify\_serial2\_pi.py}.}
+\label{tab:pi4checks}
+\small
+\begin{tabular}{@{}c>{\raggedright\arraybackslash}p{0.30\linewidth}>{\raggedright\arraybackslash}p{0.58\linewidth}@{}}
+\toprule
+\textbf{\#} & \textbf{Check} & \textbf{What a failure means} \\
+\midrule
+1 & heartbeat received & no link at all: wiring, power, or baud \\
+2 & sender is system 1 & something is connected, but not the autopilot \\
+3 & telemetry flows steadily & link marginal: baud mismatch or bad ground \\
+4 & Pixhawk answers a parameter request & RX works but TX does not \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{The check runs on every boot}
+
+A manual check is a check that will be skipped. A service runs the verification
+once per boot and writes the verdict to the journal:
+
+\begin{lstlisting}[style=sh, caption={serial2-link-check.service}]
+[Service]
+Type=oneshot
+User=pi
+Group=dialout
+ExecStart=/home/pi/pymavlink-venv/bin/python \
+          /home/pi/verify_serial2_pi.py /dev/serial0 --baud 921600
+\end{lstlisting}
+
+Because the root filesystem was mounted read-only for editing, the unit and a
+one-shot installer were placed on the FAT boot partition; the installer copies
+the unit into place, enables it, runs it immediately, prints the journal, and
+then deletes itself and the unit from the boot partition.
+
+\section{Setting the parameter, and a protocol quirk}
+
+\texttt{SERIAL2\_BAUD} was moved from \texttt{57} to \texttt{921}, but the first
+attempt appeared to fail: no reply, no echo, no error.
+
+\begin{finding}[title={\texttt{PARAM\_SET} is only honoured as INT32}]
+On this aircraft's firmware, a parameter write is acted upon only when the value
+is sent as \texttt{MAV\_PARAM\_TYPE\_INT32} (6). Sent as \texttt{REAL32} (9), the
+write is \textbf{accepted with no error and silently ignored}: the parameter
+keeps its old value and no \texttt{PARAM\_VALUE} echo is transmitted. Reads work
+normally, which is why the port looked healthy while being impossible to
+configure.
+\end{finding}
+
+The rule that follows: \textbf{never trust a parameter write without reading the
+value back.} The confirmation was a fresh \texttt{PARAM\_REQUEST\_READ}:
+
+\begin{lstlisting}[style=sh]
+VERIFIED:
+  SERIAL2_PROTOCOL   = 2.0
+  SERIAL2_BAUD       = 921.0     <- was 57.0
+  SERIAL4_PROTOCOL   = 2.0
+  SERIAL4_BAUD       = 115.0
+\end{lstlisting}
+
+\section{Why the link had been misreported}
+
+Three properties combined to make a non-working link look working:
+
+\begin{enumerate}[itemsep=2pt]
+  \item \textbf{The success message was unconditional.} It depended on nothing
+        that had been measured.
+  \item \textbf{The failure was silent.} A missing heartbeat produces no
+        exception, no warning, and no output; the process simply idles.
+  \item \textbf{The port name was plausible.} \texttt{/dev/ttyS0} exists on the
+        Pi and does open successfully. The port was real; it was the wrong one.
+\end{enumerate}
+
+Each is individually easy to overlook. Together they defeat any review that reads
+the code without executing it against known-good data -- the same lesson as
+Chapter~\ref{ch:validation}, arrived at independently and on a different layer of
+the system.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[scale=0.82, transform shape,
+  n/.style={draw, rounded corners, align=center, font=\footnotesize,
+            fill=#1, minimum width=2.6cm, minimum height=1.0cm, inner sep=4pt},
+  ok/.style={-{Stealth[length=2mm]}, very thick, green!45!black},
+  cfg/.style={-{Stealth[length=2mm]}, thick, orange!85!black, dashed},
+  lbl/.style={font=\scriptsize, fill=white, inner sep=1.5pt, align=center}]
+\node[n=blue!8]   (fc)   at (0,0)      {Pixhawk\\sysid 1};
+\node[n=orange!10](pico) at (-4.6,-3.0){Pico 2W\\sysid 250};
+\node[n=green!8]  (pi)   at (4.6,-3.0) {Pi Zero 2W\\sysid 251};
+\node[n=gray!10]  (gcs)  at (0,3.2)    {Ground station\\sysid 255};
+\draw[ok]  (fc) -- node[lbl]{SERIAL4\\115200\\\textbf{verified}} (pico);
+\draw[cfg] (fc) -- node[lbl]{SERIAL2 (TELEM 2)\\921600\\\textbf{configured}} (pi);
+\draw[ok]  (fc) -- node[lbl,right]{USB console\\57600\\verified} (gcs);
+\draw[cfg] (pi.east) -- ++(1.6,0) -- ++(0,6.2) -- node[lbl,left,align=right,pos=0.75]{UDP 14550 via bridge\\\textbf{unproven}} (gcs.east);
+\end{tikzpicture}
+\caption{Link topology on the vehicle. Green solid: frames observed in both
+directions. Orange dashed: parameters set and a test installed, but no
+end-to-end exchange recorded. The system ids are chosen so that no two nodes
+collide -- 255 is the ground station, never a flight node.}
+\label{fig:linkmap}
+\end{figure}
+
+\section{State of the link}
+
+\begin{table}[htbp]
+\centering
+\caption{SERIAL2 link status.}
+\label{tab:s2status}
+\small
+\begin{tabular}{@{}p{0.44\linewidth}p{0.50\linewidth}@{}}
+\toprule
+\textbf{Item} & \textbf{Status} \\
+\midrule
+\texttt{SERIAL2\_PROTOCOL} = 2 & verified by read-back \\
+\texttt{SERIAL2\_BAUD} = 921 & verified by read-back; active on next boot \\
+bridge uses \texttt{/dev/serial0} at 921\,600 & fixed on the card \\
+bridge requires a real heartbeat & fixed on the card \\
+both-direction verification tool & installed on the card \\
+boot-time check & self-installing, enabled on next boot \\
+card contents & archived before modification; not reimaged \\
+physical wiring & \textbf{awaiting connection} \\
+end-to-end proof & \textbf{not yet obtained} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Two actions remain, and both are physical. The Pixhawk must be power-cycled,
+because a port parameter takes effect at boot and not at the moment it is
+written. The Pico must then be restarted, because reinitialising the Pixhawk's
+UARTs discards the link state the Pico built against them.
+
+\begin{finding}[title={The link is still not proved}]
+This chapter removes three faults and installs a test that cannot pass silently.
+It does not demonstrate a working SERIAL2. That happens the first time the Pi
+boots with the board connected and the journal shows a heartbeat from system~1
+followed by a parameter reply. Until that line is printed, the correct
+description of this link is \emph{configured and unemployed}, not \emph{verified}.
+\end{finding}

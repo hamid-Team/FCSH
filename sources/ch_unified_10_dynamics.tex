@@ -1,0 +1,202 @@
+\chapter{Python 6-DOF flight dynamics}\label{ch:dynamics}
+
+\section{Why not Simulink}
+
+The reference text (\emph{Multicopter Design and Control Practice}) builds its
+simulator as a Simulink block diagram, and the software-in-the-loop workflow it
+describes assumes MATLAB/Simulink throughout. That workflow was not used here,
+for practical reasons: it needs a licence, it commits the project to a
+proprietary toolchain, and a block diagram is difficult to diff and review.
+
+The alternative is a single Python file that states the equations directly.
+That choice has a cost -- no graphical block editor, no scope windows -- and a
+benefit that matters more for this project: every line can be read, versioned
+and re-run on a machine that has only Python.
+
+\begin{table}[htbp]
+\centering
+\caption{Comparison of the book's Simulink workflow with the Python one.}
+\label{tab:simcompare}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}p{0.30\linewidth}>{\raggedright\arraybackslash}p{0.34\linewidth}@{}}
+\toprule
+\textbf{Function} & \textbf{MATLAB/Simulink (book)} & \textbf{Python (this chapter)} \\
+\midrule
+Model definition  & block diagram       & class with an ODE method \\
+Integration       & Simulink solver     & \texttt{scipy.integrate.solve\_ivp} \\
+Software-in-the-loop & yes              & yes \\
+Visualisation     & FlightGear, scopes  & matplotlib (3D via pyvista) \\
+Hardware-in-the-loop & CopterSim, PSP toolbox & pymavlink bridge (not built) \\
+Firmware upload   & PSP + PX4 chain     & not applicable: ArduPilot unchanged \\
+Reproducibility   & \texttt{Init.m} + \texttt{.slx} & one \texttt{.py} plus constants \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{note}[title={What this model is not}]
+It runs on a PC. It does not generate firmware, and it does not interact with
+the Pixhawk. ArduPilot remains the flight controller throughout. The model is
+for verifying parameters before the propellers go on, predicting hover throttle
+and current, and testing gains without hardware.
+\end{note}
+
+\section{State and structure}
+
+The state vector has seventeen elements:
+
+\begin{center}
+\begin{tabular}{@{}clll@{}}
+\toprule
+\textbf{Index} & \textbf{Symbol} & \textbf{Quantity} & \textbf{Unit} \\
+\midrule
+0--2   & $p_e$   & position, earth frame & \si{m} \\
+3--5   & $v_e$   & velocity, earth frame & \si{m/s} \\
+6--9   & $q$     & attitude quaternion & -- \\
+10--12 & $\omega_b$ & angular velocity, body frame & \si{rad/s} \\
+13--16 & $w_{\text{rot}}$ & propeller angular speeds & \si{rad/s} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Four blocks make up the module: atmosphere, component models
+(propeller, motor-ESC), the rigid-body class, and a driver that solves for
+hover throttle, integrates, and plots.
+
+\section{The simulator}
+
+\lstinputlisting[style=py, caption={quadcopter\_sim.py: the complete
+simulator.}, label={lst:quadsim}]
+  {code/quadcopter_sim.py}
+
+\section{Points worth noting in the implementation}
+
+\subsection{Quaternion propagation}
+
+The attitude is carried as a quaternion rather than Euler angles, which
+removes the gimbal lock at pitch $\pm\SI{90}{\degree}$ and the singularity in
+the kinematics. The propagation is
+
+\begin{equation}
+\dot q_0 = -\tfrac12\,q_v^{\!\top}\omega,
+\qquad
+\dot q_v = \tfrac12\left(q_0 I + \mathrm{skew}(q_v)\right)\omega,
+\end{equation}
+
+which is written directly in the code rather than through a library, so that
+the convention -- Hamilton, body to earth -- is explicit.
+
+\subsection{The control effectiveness matrix}
+
+The map from squared rotor speeds to thrust and moments is a single $4\times 4$
+matrix:
+
+\begin{equation}
+M_4 =
+\begin{bmatrix}
+c_T & c_T & c_T & c_T \\
+-s d\,c_T & s d\,c_T & s d\,c_T & -s d\,c_T \\
+s d\,c_T & -s d\,c_T & s d\,c_T & -s d\,c_T \\
+c_M & c_M & -c_M & -c_M
+\end{bmatrix},
+\qquad s = \tfrac{\sqrt2}{2}.
+\end{equation}
+
+Its first row produces thrust; the next three produce roll, pitch and yaw
+moments. This is the whole of the mixer's model, and it is where a wrong motor
+direction or a wrong frame copy would show up as a sign error.
+
+\subsection{Motor lag}
+
+The propellers do not reach a commanded speed instantly. Each is modelled as a
+first-order lag with a \SI{50}{ms} time constant:
+
+\begin{equation}
+\dot w = \frac{w_{\text{ss}}(\sigma) - w}{T_m}, \qquad
+w_{\text{ss}}(\sigma) = C_R\sigma + w_b,
+\end{equation}
+
+with $C_R$ the throttle-to-speed slope and $w_b$ the zero-throttle intercept
+produced by the ESC's deadband. That \SI{50}{ms} is the same order as the
+reference model's \SI{6}{ms} time constant discussed in
+Chapter~\ref{ch:validation}, and the mismatch between them is one of the open
+issues listed in Chapter~\ref{ch:notready}.
+
+\section{Expected output}
+
+The driver prints:
+
+\begin{lstlisting}[style=sh]
+Hover throttle sigma = 0.2861 (28.61 %)
+Saved hover_simulation.png
+\end{lstlisting}
+
+and the plots should show altitude flat at \SI{10}{m}, all four propeller speeds
+settling at $w_h \approx \SI{662.5}{rad/s}$, body rates at zero, and velocities
+at zero.
+
+\begin{note}[title={The hover throttle here is not the propulsion model's}]
+This model gives \SI{28.6}{\%} where Chapter~\ref{ch:propulsion}'s power model
+gives \SI{22.7}{\%}. They are different models: this one maps throttle to
+speed linearly and then speed to thrust via $c_T$, using a $c_T$ chosen for this
+aircraft; the propulsion model works from the propeller's $C_T$ and the
+motor's $K_V$ through the voltage and current equations. An agreement to a few
+percent would be a coincidence; the useful comparison is the \emph{shape} of
+the response and the order of magnitude.
+\end{note}
+
+\section{Mapping back to ArduPilot}
+
+The reason to build this at all is that it lets gains be tested without
+hardware. For that, each model input must correspond to something the vehicle
+reports or accepts:
+
+\begin{table}[htbp]
+\centering
+\caption{Correspondence between ArduPilot and the Python model.}
+\label{tab:apmap}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.26\linewidth}>{\raggedright\arraybackslash}p{0.26\linewidth}>{\raggedright\arraybackslash}p{0.36\linewidth}@{}}
+\toprule
+\textbf{ArduPilot concept} & \textbf{Python analogue} & \textbf{Note} \\
+\midrule
+\texttt{RC\_CHANNELS.chan3} & \texttt{sigma[i]} & normalise \SIrange{1000}{2000}{\micro\second} to 0--1 \\
+\texttt{SERVO\_OUTPUT\_RAW} & \texttt{motor.w\_steady(sigma)} & $C_R$ and $w_b$ replace the PWM mapping \\
+\texttt{ATTITUDE} & \texttt{quat\_to\_rot(q)} & convert quaternion to Euler \\
+\texttt{VIBRATION} & $\lvert v_b\rvert$ term & added to $F_d$ if vibrations are modelled \\
+\texttt{BATTERY\_STATUS.voltage} & \texttt{MotorESC.Ub} & update from the log before each run \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Running it}
+
+\begin{lstlisting}[style=sh]
+python3 -m venv venv
+source venv/bin/activate
+pip install numpy scipy matplotlib
+python quadcopter_sim.py
+xdg-open hover_simulation.png
+\end{lstlisting}
+
+\section{Next steps, as originally listed}
+
+The document ended with four steps, and they are reproduced here because they
+describe the intended bridge to hardware:
+
+\begin{enumerate}[itemsep=2pt]
+  \item Run it and confirm the hover throttle is near \SI{0.29}{}.
+  \item Compare that with \texttt{MOT\_SPIN\_ARM} and \texttt{MOT\_SPIN\_MIN}
+        from the bench. They should be close.
+  \item Extend the derivative with a PID class to test altitude gains before
+        hardware-in-the-loop.
+  \item Stream \texttt{HIL\_SENSOR} packets to the Pixhawk with
+        \texttt{pymavlink} and close the loop with ArduPilot's own controller.
+\end{enumerate}
+
+\begin{note}[title={Only step 1 was completed}]
+The model runs and produces its figures. Steps 2--4 were not done: the
+propulsion work moved to the sizing analysis of Chapter~\ref{ch:propulsion}, the
+control work moved to the Pico (Chapter~\ref{ch:pico}), and the HIL bridge was
+never built. The model therefore stands as a verified piece of software with an
+unverified correspondence to the aircraft.
+\end{note}

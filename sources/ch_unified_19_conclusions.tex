@@ -1,0 +1,437 @@
+\chapter{Conclusions}\label{ch:conclusions}
+
+\section*{On the vehicle}
+
+\begin{enumerate}[itemsep=3pt]
+  \item \textbf{The propulsion system is adequate, and the report said it was
+        not.} The hover analysis was recomputed from its own equations: the duty
+        ratio is \SI{22.7}{\%} not \SI{19}{\%}, the motor efficiency
+        \SI{75}{\%} not \SI{34}{\%}, and the endurance about \SI{11}{minute} not
+        \SI{3.17}{}. The reported ESC current violated $I_e = \sigma I_m$, and
+        the reported ESC efficiency corresponded to a step-\emph{up}
+        converter. The recommendation to enlarge the propeller was a
+        recommendation to fix a bug.
+
+  \item \textbf{The indoor reconfiguration worked.} With the internal compass
+        disabled, GPS inhibited, and the LiDAR as the altitude source, the
+        estimator reports a relative altitude of \SI{21}{cm} that agrees with a
+        \SI{14}{cm} rangefinder reading through the mounting offset. The
+        \SI{9818}{\metre} glitch is gone.
+
+  \item \textbf{The gimbal is a pass-through, proven by rotation.} Across more
+        than \SI{110}{\degree} of rotation on three axes with the sticks fixed,
+        the AUX outputs did not move by a single microsecond.
+
+  \item \textbf{Two compasses work; one is disabled anyway.} The "permanently
+        failed" internal compass reports a valid field. The parameter still
+        selects only the external one, which is the conservative choice and
+        the right one.
+\end{enumerate}
+
+\section*{On the port}
+
+\begin{enumerate}[itemsep=3pt, start=5]
+  \item \textbf{The port is faithful.} The Pico reproduces the Pixhawk reference
+        bit-identically over 10\,000 synthetic steps and 25\,548 steps of real
+        flight data.
+
+  \item \textbf{Faithfulness alone was not enough.} The reference law contains a
+        one-way ratchet in its gain adaptation. It reaches its clamp after about
+        \SI{42}{minute} of ordinary gyro bias, or \SI{0.3}{s} at the peak
+        rotation in log 247, and stays there.
+
+  \item \textbf{The obvious fix did nothing.} Conditional-integration anti-windup
+        changed exactly zero of 25\,548 samples. A clamp does not fix a ratchet.
+
+  \item \textbf{The principled fix alone made it worse.} The textbook regressor
+        removed the original ratchet and introduced a mirror image, pinning the
+        gain at $+5$ for \SI{73}{\%} of the same run.
+
+  \item \textbf{A sigma-modification bounds it.} A leak ($-\sigma\theta$,
+        $\sigma = 1$/s) keeps the adaptation pointing the right way, never rails
+        on the tested data, and roughly halves the peak control demand. Its cost
+        -- a bias toward lower gain -- is stated and accepted.
+\end{enumerate}
+
+\section*{On method}
+
+\begin{enumerate}[itemsep=3pt, start=10]
+  \item \textbf{The measurement made the difference.} No finding in this
+        document came from reasoning about an algorithm. Each came from running
+        real code on real data and reading the number that came out. The replay
+        harness is the most valuable artefact in the project, because it turned
+        every later design question into a measurement.
+
+  \item \textbf{Unverified links get reported as working.} The companion
+        computer's bridge logged \texttt{MAVLink connection ready} from a line
+        that could not fail, while using the wrong UART at the wrong baud. A
+        dead wire and a live one produced identical output. The same pattern
+        recurs at every layer: \texttt{SERVO\_OUTPUT\_RAW} reporting zeros for
+        channels it does not populate, a range of values clamped to a plausible
+        number, gyro data read in the wrong unit. The remedy is uniform --
+        make the check able to fail, and prove each half of a link separately.
+
+  \item \textbf{Errors belong in the record.} Fifteen statements in this thesis
+        were wrong when first written, and each is retained and corrected in
+        place. A record that deletes its own errors cannot be audited, and
+        every one of them was found by a later measurement -- never by
+        reviewing the earlier text.
+\end{enumerate}
+
+\section*{The honest summary}
+
+A small quadcopter flies on ArduCopter, with a working LiDAR, a working gimbal,
+a working receiver and failsafe, an indoor estimator that no longer tries to
+descend from orbit, and a companion computer whose link to it is configured but
+not yet proved. A second controller exists, runs at the right rate, computes the
+same numbers as the flight controller's, and has been shown to be safer than the
+original -- and it has never touched a motor.
+
+That last point is the result, not a limitation of it.
+
+\parttitle{Appendices}
+\clearpage
+\appendix
+
+\chapter{Reproducing the results}\label{app:reproduce}
+
+\section*{Parity and replay (no hardware needed)}
+
+\begin{lstlisting}[style=sh]
+# 1. Parity: Pico law vs reference law, no hardware needed
+cd 03_pico_mrac_controller
+./test/run_mrac_parity.sh
+#    -> 22 checks, 0 failures
+
+# 2. Build the replay input from a Pixhawk log
+replay_prepare.py log247.bin gyr2_replay_400hz.txt --start 1522 --end 1586
+#    -> 25548 samples at 400 Hz, peak 137.4 deg/s
+
+# 3. Replay real motion through both implementations
+./test/run_mrac_replay.sh gyr2_replay_400hz.txt
+#    -> 7 checks, 0 failures, all diffs exactly 0
+\end{lstlisting}
+
+\section*{Firmware}
+
+\begin{lstlisting}[style=sh]
+# 4. Build the Pico firmware
+cmake -S . -B build -DPICO_BOARD=pico2_w -DPICO_PLATFORM=rp2350-arm-s
+cmake --build build -j4
+
+# 5. Flash and watch the console
+picotool load -f -x build/pico_mrac_controller.uf2
+#    -> DT: mean=2497.9 us -> 400.3 Hz
+\end{lstlisting}
+
+\section*{Propulsion}
+
+\begin{lstlisting}[style=sh]
+python3 code/propulsion_sizing.py    # original figures
+python3 code/hover_analysis.py       # independent recomputation
+\end{lstlisting}
+
+\section*{Building this document}
+
+The full source appendix exceeds pdfTeX's default main memory, so LuaLaTeX is
+required:
+
+\begin{lstlisting}[style=sh]
+latexmk -lualatex thesis_unified.tex
+\end{lstlisting}
+
+\chapter{Errata}\label{app:errata}
+
+Every statement below appeared in an earlier document of this project and is
+wrong. Each is retained in the body of this thesis, marked, and corrected.
+
+\begin{longtable}{@{}p{0.42\linewidth}p{0.52\linewidth}@{}}
+\caption{Retracted conclusions.}\label{tab:errata}\\
+\toprule
+\textbf{Statement} & \textbf{Correction} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Statement} & \textbf{Correction} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+``Hover endurance is \SI{3.17}{minute} at \SI{19}{\%} duty with \SI{34}{\%}
+motor efficiency.'' &
+The ESC current violated $I_e = \sigma I_m$, and the ESC efficiency was the
+reciprocal of the correct value. Recomputed: \SI{22.7}{\%}, \SI{75}{\%},
+\SI{11.1}{minute}. Ch.~\ref{ch:propulsion}. \\
+\addlinespace
+``The platform is too under-propellered and needs a larger propeller and lower-KV
+motor to reach \SIrange{8}{12}{minute}.'' &
+That conclusion followed from the above error. On the corrected numbers the
+propulsion is already matched. Ch.~\ref{ch:propulsion}. \\
+\addlinespace
+``The aircraft was never rotated.'' &
+Gyro values are in \si{rad/s} and were misread as \si{deg/s}. Log 247 contains
+\SI{138}{deg/s} rotation. Ch.~\ref{ch:validation}. \\
+\addlinespace
+``The internal compass is permanently failed.'' &
+Both compasses report valid fields (\SI{535}{} and \SI{573}{mG}); the failure
+was most likely a loose I2C connection. It remains disabled by parameter.
+Ch.~\ref{ch:panel}. \\
+\addlinespace
+``The gain windup is anti-windup and a guard will fix it.'' &
+The guard changed 0 of 25\,548 samples; the update points outward on 100\,\% of
+saturated steps. Ch.~\ref{ch:validation}. \\
+\addlinespace
+``Switching to the regressor fixes the ratchet.'' &
+It moves the ratchet from $-5$ to $+5$. A leak is also required.
+Ch.~\ref{ch:validation}. \\
+\addlinespace
+``The loop runs at \SI{400}{\hertz}.'' &
+It ran at \SI{500}{\hertz} (\SI{2000.5}{\micro\second} per step) until
+\texttt{configTICK\_RATE\_HZ} was still 1000 and one period was five ticks. The
+tick rate is now \SI{2000}{\hertz} with five ticks per period.
+Ch.~\ref{ch:rate}. \\
+\addlinespace
+``Firmware 3.6.12 on SERIAL1 needs \texttt{SERIAL1\_BAUD = 57}.'' &
+The short form means \SI{57600}{bit/s}, but the link needed \SI{115200}{bit/s}.
+It is now \texttt{SERIAL1\_BAUD = 115}, and TX/RX must be crossed.
+Ch.~\ref{ch:lidar}. \\
+\addlinespace
+``List the Pico's sysid with \texttt{0xFD} and \texttt{0xFE} header bytes.'' &
+MAVLink~v2 headers start with \texttt{0xFD} and v1 with \texttt{0xFE}; finding
+either proves only that some MAVLink is present, not which node sent it. The
+Pico identifies itself by its \texttt{HEARTBEAT} source system~250.
+Ch.~\ref{ch:pico}. \\
+\addlinespace
+``\texttt{motors->get\_spool\_state()} and
+\texttt{batt.remaining()} are available on 3.6.12.'' &
+Neither is reachable through the pointers used on this firmware; the panel
+reports arm state and voltage only. Ch.~\ref{ch:vehicleapi}. \\
+\addlinespace
+``\texttt{SERIAL5\_PROTOCOL = $-1$} gives a NuttX console.'' &
+It does not. The console is reached over USB. Ch.~\ref{ch:pico}. \\
+\addlinespace
+``The compiled listing in the Pico chapter is a 500\,Hz, \texttt{dt = 0.002}
+loop.'' &
+That listing predates the rate fix. The code that is flashed is the 400\,Hz,
+\texttt{dt = 0.0025} build. Ch.~\ref{ch:rate}. \\
+\addlinespace
+``The test plant adapts to different gains.'' &
+The plant was mis-scaled (DC gain $k/20$); it needed $|\theta| \approx 10$--$40$
+and could not be tracked under a $\pm5$ clamp. Ch.~\ref{ch:validation}. \\
+\addlinespace
+``The Pi Zero bridge is connected and running.'' &
+It printed \texttt{MAVLink connection ready} unconditionally after constructing an
+object, using \texttt{/dev/ttyS0} at 57\,600. No message was ever verified to
+arrive. Ch.~\ref{ch:pizerolink}. \\
+\addlinespace
+``A parameter write succeeded because no error was returned.'' &
+\texttt{PARAM\_SET} is honoured only as \texttt{INT32} (6); as \texttt{REAL32} it
+is accepted and silently ignored with no echo. Always read back.
+Ch.~\ref{ch:pizerolink}. \\
+\addlinespace
+``\texttt{SERVO\_OUTPUT\_RAW} shows AUX outputs moving.'' &
+It transmits only the first eight servo outputs on 3.6.12;
+\texttt{servo9\_raw} and \texttt{servo10\_raw} are always zero. Ch.~\ref{ch:panel}. \\
+\addlinespace
+``An EKF flags value of 997 is the highest possible health score.'' &
+\texttt{flags} is a bitmask, not a score. 997 and 229 are different sets of
+conditions. Ch.~\ref{ch:ekf}. \\
+\addlinespace
+``A fresh 32-bit SD card image is needed for the Pi Zero.'' &
+The card already held the project's 64-bit companion image, with the venvs and
+scripts in place. Ch.~\ref{ch:pi}. \\
+\addlinespace
+``GP4/GP5 on the Pico are LoRa backup telemetry.'' &
+They are the MAVLink link to the Pixhawk's SERIAL4. Ch.~\ref{ch:pi}. \\
+\addlinespace
+``The reference adaptive law is sound; a faithful port is a validated
+controller.'' &
+The port was faithful and the law contained a one-way ratchet, railing in
+\SI{42}{minute} of bias. Ch.~\ref{ch:validation}, \ref{ch:hw:pico}. \\
+\addlinespace
+``The STM32 bridge sends an arm command that the Pixhawk accepts.'' &
+The frame's CRC is computed over the wrong byte range and the node uses
+system~255, a GCS identity. Ch.~\ref{ch:hw:stm32}. \\
+\addlinespace
+``Telemetry over LTE is demonstrated by a ground station heartbeat.'' &
+What was sent was a text string beginning \texttt{HEARTBEAT}, not a MAVLink
+frame. The only latency recorded is a single \SI{34.7}{ms} ICMP ping, not a
+MAVLink round trip. Ch.~\ref{ch:hw:links}. \\
+\addlinespace
+``The PCB routes the Pixhawk and the Pi to separate RP2350 UARTs.'' &
+The schematic routes both to GP0/GP1 and labels \texttt{UART0 TX} twice; the
+firmware actually uses UART1 on GP4/GP5. Ch.~\ref{ch:hw:schematic}. \\
+\addlinespace
+``SITL testing validates the control law.'' &
+It validates message flow and logic. The ratchet is driven by real gyro bias
+and cannot appear in simulated data. Ch.~\ref{ch:hw:sitl}. \\
+\end{longtable}
+
+\section*{Pending corrections}
+
+The following were found while this document was being consolidated from the
+second batch of source reports. They are recorded here as pending: they are
+not yet reflected in the chapters above.
+
+\begin{table}[htbp]
+\centering
+\caption{Issues found in the second source batch and their recommended
+resolution.}
+\label{tab:pending}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.44\linewidth}>{\raggedright\arraybackslash}p{0.44\linewidth}@{}}
+\toprule
+\textbf{Reported} & \textbf{Recommended} \\
+\midrule
+STM32 node heartbeats as system~255 and its parser drops
+\texttt{sysid == 255} & choose a distinct id (250/251 are taken); delete the
+filter. Ch.~\ref{ch:hw:stm32}. \\
+\texttt{COMMAND\_LONG} CRC over \texttt{\&packet[1]}, \texttt{len-1} & compute
+the CRC from the header after STX through the extra-CRC byte. \\
+ArduCopter 4.6.2 / 4.6.3 / 4.7.2 cited in different reports & the vehicle in
+this record is V3.6.12; label the newer reports as a different machine until
+a version string from that machine is recorded. \\
+LTE document switches from STM32F429I-DISC1 to STM32F303RE without a note &
+state which board carried which result; no result in that series was
+produced on both. \\
+SITL \texttt{locations.txt} edited inside the ArduPilot tree & pass the
+location on the command line instead. Ch.~\ref{ch:hw:sitl}. \\
+\texttt{lsusb} never showed the Pi Zero; card reader reports no medium &
+the Pi's USB device mode is unproven; record it as such. \\
+srsRAN eNodeB given as EARFCN 2685 & corrected to 1200 (\SI{1805}{MHz}) in
+Table~\ref{tab:hw:links:lte}; the scan peak and \texttt{enb.conf} agree. Ch.~\ref{ch:hw:links}. \\
+The MME ``rejected the attach'' while the configs agree on PLMN 001/01 &
+state the fault and the fix, and say which version produced the working
+attach is unrecoverable. Ch.~\ref{ch:hw:links}. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\chapter{The LTE stack, as configured}\label{app:lte}
+
+The files below are reproduced from the June documents with line noise,
+hyphenation and wrapped output undone; the values are unaltered. They are the
+configuration that produced the results in
+Section~\ref{sec:hw:lte:built}. Nothing here was re-run for this thesis, so
+treat them as a record of one working state, not as a verified build.
+
+\section*{A7670 PPP peers file, \texttt{/etc/ppp/peers/a7670}}
+
+\begin{lstlisting}[style=sh]
+/dev/ttyUSB2 115200
+noauth
+defaultroute
+replacedefaultroute
+usepeerdns
+persist
+connect "/usr/sbin/chat -v -f /etc/ppp/chat-a7670"
+\end{lstlisting}
+
+\section*{A7670 chat script, \texttt{/etc/ppp/chat-a7670}}
+
+\begin{lstlisting}[style=sh]
+ABORT 'BUSY'
+ABORT 'ERROR'
+ABORT 'NO CARRIER'
+ABORT 'NO DIALTONE'
+TIMEOUT 10
+'' AT
+OK ATE0
+OK AT+CGDCONT=1,"IP","ltemobile.apn"
+OK ATD*99#
+CONNECT ''
+\end{lstlisting}
+
+The APN is the operator's. For Rogers the document also names
+\texttt{rogers-core-apn} and \texttt{internet.com}; a wrong APN fails at the
+\texttt{CONNECT} line, not at the dial, which is what makes the \texttt{ABORT}
+set worth keeping.
+
+\section*{srsRAN eNodeB, \texttt{/etc/srsran/enb.conf}}
+
+\begin{lstlisting}[style=sh]
+[enb]
+enb_id = 0x19b
+cell_id = 0x01
+mcc = 001
+mnc = 01
+tac = 1
+
+[rf]
+dl_earfcn = 1200
+ul_earfcn = 19500
+device_name = soapy
+device_args = driver=hackrf
+tx_gain = 80
+rx_gain = 40
+\end{lstlisting}
+
+\section*{Open5GS MME, \texttt{/etc/open5gs/mme.yaml} (excerpt)}
+
+\begin{lstlisting}[style=sh]
+mme:
+  sctp:
+      server_addr: 127.0.0.5
+      client_addr: 127.0.0.5
+      port: 36412
+  gummei:
+      plmn_id:
+        mcc: 001
+        mnc: 01
+      mme_gid: 2
+      mme_code: 1
+  tai:
+      plmn_id:
+        mcc: 001
+        mnc: 01
+      tac: 1
+  security:
+      integrity_order: [EIA2, EIA1, EIA0]
+      ciphering_order: [EEA2, EEA1, EEA0]
+  mme_name: "srsMME"
+\end{lstlisting}
+
+\section*{MAVLink router, \texttt{/etc/mavlink-router/main.conf}}
+
+\begin{lstlisting}[style=sh]
+[General]
+TcpServerPort = 0
+UdpEndpointPort = 14550
+
+[UartEndpoint stm32]
+Device = /dev/ttyACM0
+Baud = 57600
+
+[UdpEndpoint ground]
+Mode = Normal
+Address = 192.168.3.153
+Port = 14550
+\end{lstlisting}
+
+An earlier revision of the same file used \texttt{[SerialEndpoint 0]} with
+\texttt{Baud = 115200}, and a \texttt{[UdpEndpoint 0]} addressed to
+\texttt{192.168.2.1}. The two revisions differ in the endpoint keyword, the
+baud rate and the ground address; the working one is the one above, addressed to
+the PC on the OpenHD network at \texttt{192.168.3.153}.
+
+\section*{Bring-up commands}
+
+\begin{lstlisting}[style=sh]
+# on the Pi, before PPP
+sudo pkill pppd
+sudo systemctl stop ModemManager
+
+# dial
+sudo pppd call a7670
+
+# verify
+ping -I ppp0 8.8.8.8 -c 4
+ip addr show ppp0
+
+# capture user-plane traffic and move it to the ground station
+sudo tcpdump -i ppp0 -w lte_traffic.pcap
+scp openhd@192.168.3.1:~/lte_traffic.pcap .
+
+# spectrum scan of the Band 3 downlink
+rtl_power -f 1805M:1880M:1M -i 1 -g 40 -1 > lte_scan.csv
+\end{lstlisting}

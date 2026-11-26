@@ -1,0 +1,119 @@
+\chapter{Indoor configuration and the \texorpdfstring{\SI{9818}{\metre}}{9818 m} altitude glitch}\label{ch:ekf}
+
+\section{What went wrong}
+
+Two hardware faults conspired. The Pixhawk's internal AK09916 compass reported
+a reset failure and stopped producing data. Separately, indoors, the GPS
+receiver produced a partial lock that the estimator accepted as valid.
+
+The result was a position estimate that placed the aircraft at
+\SI{9818}{\metre} -- about \SI{32000}{feet}. ArduCopter, believing it was at
+that altitude, attempted to descend to the commanded altitude. On the bench the
+motors were commanded downward; in flight this is a crash.
+
+\begin{finding}[title={The estimator was doing exactly what it was told}]
+No component failed at the moment of the glitch. The compass had failed earlier
+and was still selected. The GPS was reporting a position it could not support.
+The EKF fused both because the parameters told it to. A state estimator is only
+as good as its inputs and its configuration, and a plausible-looking number at
+the wrong magnitude is the hardest kind of error to notice.
+\end{finding}
+
+\section{The reconfiguration}
+
+The decision was to stop trusting GPS for this platform entirely and derive
+altitude from the LiDAR. That is a deliberate constraint, not a workaround: the
+aircraft is an indoor testbed, and an estimator that depends on a signal the
+building does not provide cannot be validated there.
+
+\begin{table}[htbp]
+\centering
+\caption{Parameters changed to disable GPS and use the rangefinder.}
+\label{tab:indoorparams}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Parameter} & \textbf{Value} & \textbf{Effect} \\
+\midrule
+\texttt{COMPASS\_USE}   & 0 & disable the failed internal compass \\
+\texttt{COMPASS\_USE2}  & 1 & use the external compass \\
+\texttt{AHRS\_EKF\_TYPE}& 2 & force EKF2 as the estimator \\
+\texttt{EK2\_GPS\_TYPE} & 3 & inhibit GPS usage \\
+\texttt{EK2\_ALT\_SOURCE} & 1 & use the rangefinder for altitude \\
+\texttt{EK3\_ENABLE}    & 0 & disable EKF3, stopping its background GPS queries \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{note}[title={Disabling EKF3 is a decision with consequences}]
+EKF3 was not merely slowed, it was switched off. On a Pixhawk 2.4.8 there is no
+redundant estimator afterwards: if EKF2 diverges there is nothing to fall back
+to. For a bench and indoor testbed whose estimator inputs are all local sensors
+this is defensible. It must be re-examined before any outdoor flight, and it is
+listed again in Chapter~\ref{ch:notready}.
+\end{note}
+
+\section{Verification}
+
+After a reboot the telemetry showed:
+
+\begin{lstlisting}[style=sh]
+VFR_HUD        { alt : 96.53 }
+GLOBAL_POSITION_INT { relative_alt : 21 }
+RANGEFINDER    { distance : 0.140 }
+EKF_STATUS_REPORT { flags : 997, pos_vert_variance : 0.0016 }
+\end{lstlisting}
+
+Interpreting these: the absolute altitude of \SI{96.5}{m} is the site's
+elevation above sea level, not the aircraft's height. The relative altitude of
+\SI{21}{cm} is the aircraft's actual height off the floor, and it agrees with
+the rangefinder's \SI{14}{cm} to the sensor's mounting offset. The estimator is
+using the LiDAR, not the GPS.
+
+\section{A caution about the flag value}
+
+The telemetry reports an EKF status flag of 997 here, and 229 in a later
+session (Chapter~\ref{ch:panel}). A \emph{higher} flags value is often read as
+better, and 997 appears to be near the maximum possible.
+
+\begin{note}[title={The flags field is a bitmask, not a score}]
+\texttt{flags} in \texttt{EKF\_STATUS\_REPORT} is a bitfield whose individual
+bits indicate specific conditions -- attitude, horizontal and vertical position,
+horizontal and vertical velocity, terrain, and various \emph{warning} states.
+Several bits are active when something is \emph{wrong}. Summing them into a
+"health score" is meaningless, and comparing 997 with 229 is comparing two
+different sets of conditions, not a better estimator with a worse one. The
+variance fields are the interpretable numbers.
+\end{note}
+
+That is why the same document that calls 997 "the highest possible health
+score" still lists an open EKF variance warning: the two statements come from
+different bits of the same field, and only the variances can be compared across
+sessions.
+
+\section{Vibration}
+
+\begin{lstlisting}[style=sh]
+VIBRATION { vibration_x : 0.023, vibration_y : 0.026, vibration_z : 0.034 }
+HWSTATUS  { Vcc : 4563 }
+\end{lstlisting}
+
+Vibration of \SI{0.02}{}--\SI{0.03}{} is well within limits; ArduPilot's
+guidance treats values above roughly 30 as a problem. The frame and propellers
+are balanced.
+
+Vcc at \SI{4.56}{V} is low. It is above the \SI{3.3}{V} seen in earlier logs,
+but below the ideal \SI{5.0}{V}, and it matters because the same rail feeds the
+Pixhawk's own logic and the RC receiver. A marginal rail produces intermittent,
+unreproducible faults -- which is exactly the class of fault that consumes
+weeks.
+
+\section{The state reached}
+
+At the end of this work the aircraft had a healthy indoor estimator, a working
+rangefinder used as the altitude source, a confirmed gimbal pass-through, a
+calibrated receiver, and vibration levels that would not corrupt the IMU.
+
+What it did not have was permission to arm, because the arming checks -- once
+restored -- found the estimator variance. That story belongs to
+Chapter~\ref{ch:panel}, because it was the custom \texttt{UserCode} panel that
+made the variance visible in real time.

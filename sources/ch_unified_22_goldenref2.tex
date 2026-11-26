@@ -1,0 +1,199 @@
+\chapter{Phase A: the Golden Reference}\label{ch:goldenref2}
+
+\begin{note}[title={What ``golden reference'' means in this thesis}]
+Earlier documents use the phrase for two different things: a ROS~2 bag recorded
+from the aircraft (Chapter~\ref{ch:goldenref}), and the general idea of a phase
+of the project in which the Pixhawk is the authority and everything else
+observes. This chapter is the second meaning, and it is the one the project
+roadmap uses. Where a statement refers to the recorded bag it says so
+explicitly.
+\end{note}
+
+\section{Why the phase exists}
+
+Three processors are planned: the Pixhawk flies, the Pi Zero decides, the Pico
+adapts. Introducing all three at once would make any failure ambiguous. Phase~A
+exists so that there is at least one configuration in which the aircraft is
+controlled by software that is known to work, and against which everything later
+can be compared.
+
+The phase has one product: a reference implementation of an evaluation that
+reproduces the numbers the thesis later quotes. If the numbers in
+Chapter~\ref{ch:validation} could not be regenerated from a script, they would be
+assertions.
+
+\section{The evaluation script}
+
+\lstinputlisting[style=py, caption={\texttt{golden\_ref.py}: the Phase-A
+reference. Three laws, two defects, one feasibility sweep.}, label={lst:goldenref}]
+  {code/golden_ref.py}
+
+\subsection{Phase A, case 1: the stationary ratchet}
+
+With the transmitter at rest the command is zero and the reference model stays
+at the origin. Then $e = r$, and the legacy update reduces to
+
+\begin{equation}
+\theta_x \leftarrow \theta_x - \gamma_x P\, r^2 \,\Delta t,
+\end{equation}
+
+which is always non-positive. The script reports the smallest gain reached over
+ten seconds of \SI{0.02}{rad/s} bias:
+
+\begin{lstlisting}[style=sh]
+$ python3 golden_ref.py --evaluate
+case 1: stationary, zero command
+  law               theta_x min  theta_x max   railed
+  legacy                -0.0200       0.0000     0.0%
+  regressor              0.0000       0.0000     0.0%
+  regressor-leak         0.0000       0.0000     0.0%
+\end{lstlisting}
+
+\SI{-0.02}{} in ten seconds is a slow ratchet, and that is the point: at bias
+level it takes the \SI{42}{minute} predicted in Chapter~\ref{ch:validation}
+before the clamp is reached. The defect is real but invisible on a short bench
+run, which is why it survived until the replay harness saw \SI{138}{deg/s} of
+real motion.
+
+\subsection{Phase A, case 2: the mirror ratchet}
+
+Now demand a \SI{4}{\hertz}, \SI{0.6}{rad/s} command that the plant does not
+follow, so the measured rate stays at zero and $e = -x_m$. The regressor law's
+update then reduces to $+\gamma_x x_m^2 \Delta t$, a ratchet in the opposite
+direction:
+
+\begin{lstlisting}[style=sh]
+case 2: 4 Hz command, plant does not follow
+  law               theta_x min  theta_x max   railed
+  legacy                 0.0000       0.0000     0.0%
+  regressor              0.0000       5.0000    70.4%
+  regressor-leak         0.0000       1.8082     0.0%
+\end{lstlisting}
+
+\begin{finding}[title={An independent implementation reproduces the defect}]
+This script was written from the equations, not from the replay harness, and it
+lands at \SI{70.4}{\%} railed for the regressor-only law where the harness
+reported \SI{73}{\%} on real data (Table~\ref{tab:laws}). The two disagree only
+because one drives a synthetic \SI{4}{\hertz} sinusoid and the other drives
+recorded rotation. The \emph{conclusion} --- that the regressor alone replaces
+one ratchet with its mirror image, and that a leak bounds it --- does not depend
+on the data.
+
+That is the value of Phase~A. A single implementation making a claim about
+itself is a tautology; two implementations that agree on a defect are a
+measurement.
+\end{finding}
+
+\subsection{Phase A, case 3: the feasibility map}
+
+The closed-loop sweep closes the plant around the controller, so that the
+effective loop gain is $k(1 + \theta_x)$, and reports where the adapted gain
+settles for each leak value. At $k = 0.8$ the ideal gain is $1/k - 1 = +0.25$:
+
+\begin{lstlisting}[style=sh]
+$ python3 golden_ref.py --sweep --k 0.8
+plant DC gain k = 0.8   ideal theta_x = +0.250
+   sigma     theta_x  railed %  peak |u|
+    0.00     -0.2216      0.0%      0.88
+    0.25      0.0150      0.0%      0.88
+    0.50      0.0723      0.0%      0.86
+    1.00      0.0985      0.0%      0.83
+    2.00      0.0930      0.0%      0.78
+    5.00      0.0589      0.0%      0.71
+\end{lstlisting}
+
+Three things follow, and they are worth separating.
+
+\textbf{Without a leak the adaptation goes the wrong way.} $\sigma = 0$ settles
+at $-0.22$ where the ideal is $+0.25$: the sign is wrong, not merely the
+magnitude. The loop still tracks --- the plant is stable at this gain --- but
+the gain is no longer doing what it is there to do.
+
+\textbf{The leak restores the sign and most of the magnitude.} At $\sigma = 1$
+the gain settles at $+0.10$, the right sign and about $40\,\%$ of the ideal.
+
+\textbf{The peak control demand falls with the leak}, from \SI{0.88}{} to
+\SI{0.71}{} at $\sigma = 5$, because a lower gain produces a softer response.
+This is the trade recorded in Chapter~\ref{ch:validation}: the leak buys
+boundedness and calmness at the cost of accuracy, and $\sigma = 1$ is where the
+script shows the cost is moderate.
+
+\begin{note}[title={What the sweep does not show}]
+The sweep uses a first-order plant with a \SI{20}{ms} time constant guessed from
+the motor model, not measured on the airframe. Its absolute gains are therefore
+not predictions. What it does show is the \emph{shape}: the sign flip at
+$\sigma = 0$, the recovery, and the monotonic reduction in control demand. Those
+features follow from the structure of the update and would survive a different
+time constant.
+\end{note}
+
+\section{The three-tier architecture}
+
+Phase~A also fixed the architecture that the rest of the thesis assumes.
+
+
+
+The separation is by \emph{determinism}, not by capability. The Pixhawk keeps the
+inner loop because it is the only tier with a hard real-time guarantee that
+already works. The Pi Zero takes the outer loop because a Linux user-space
+process is adequate for decisions at \SI{1}{Hz}. The Pico takes the adaptive law
+because it can guarantee a \SI{400}{\hertz} period with no operating system
+between the timer and the computation -- as long as nobody makes the mistake of
+Chapter~\ref{ch:rate}.
+
+\section{The state of Phase A}
+
+\begin{table}[htbp]
+\centering
+\caption{Phase A checklist.}
+\label{tab:phaseA}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.38\linewidth}>{\raggedright\arraybackslash}p{0.50\linewidth}@{}}
+\toprule
+\textbf{Item} & \textbf{State} \\
+\midrule
+Pixhawk flies in a stock configuration & not flown; all work is bench and bench-armed \\
+Sensors verified                        & LiDAR, GPS, both compasses (Ch.~\ref{ch:lidar}, \ref{ch:panel}) \\
+Reference evaluation script             & written and run (this chapter) \\
+Reference numbers reproducible           & yes; agree with the harness (Table~\ref{tab:laws}) \\
+Fixed-frame reference for later stages  & the 25\,548-sample replay of Ch.~\ref{ch:validation} \\
+Flight log archived                     & log 247, \SI{208}{MB}, \SI{1680}{s} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Phase~A is complete as a \emph{measurement} phase, with the aircraft flown only
+as far as the bench allows. The distinction matters for what follows: every
+controller result in Part~\ref{part:control} is judged against a reference that
+was itself never validated in the air.
+
+\section{Revised roadmap, with what actually happened}
+
+The original roadmap had three phases, A through C. The project completed A, the
+first half of B and the first half of C simultaneously, in the order the
+measurements were available rather than the order the phases were drawn.
+
+\begin{table}[htbp]
+\centering
+\caption{The roadmap as written, and the outcome.}
+\label{tab:roadmap}
+\small
+\begin{tabular}{@{}cl>{\raggedright\arraybackslash}p{0.50\linewidth}@{}}
+\toprule
+\textbf{Phase} & \textbf{Intended} & \textbf{Outcome} \\
+\midrule
+A & golden reference, manual flight & evaluation script and log archive done; no flight \\
+B & Pi Zero high-level autonomy     & link configured, bridge fixed, takeoff script written; not proved end to end \\
+C & Pico 2W custom controller       & MRAC ported, validated, and \emph{corrected}; shadow mode only \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{finding}[title={The phases ranked by risk were the wrong ranking}]
+The roadmap put the Pico at ``risk: high'' and the Pi Zero at ``risk: low''. In
+practice the Pi Zero's link was the one that had been silently broken for weeks
+(Chapter~\ref{ch:pizerolink}), while the Pico's port was provably correct within
+days (Chapter~\ref{ch:rate}). Risk in this project was not proportional to how
+novel a component was; it was proportional to how little its interface had been
+tested.
+\end{finding}

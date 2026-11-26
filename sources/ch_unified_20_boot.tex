@@ -1,0 +1,158 @@
+\chapter{The Pixhawk 2.4.8 boot sequence}\label{ch:boot}
+
+Every controller modification in this thesis lives inside a running system that
+has already made a series of decisions about whether it is safe to fly. Before
+arguing about the control law it is worth knowing what happens between the
+battery being connected and the first call to \texttt{userhook\_FastLoop()},
+because that window is where the project's safety properties actually come from.
+
+\section{Layered architecture: the ``where''}
+
+\begin{table}[htbp]
+\centering
+\caption{The layers a custom control law passes through at boot.}
+\label{tab:bootlayers}
+\small
+\begin{tabular}{@{}cl>{\raggedright\arraybackslash}p{0.55\linewidth}@{}}
+\toprule
+\textbf{Layer} & \textbf{Name} & \textbf{Contents} \\
+\midrule
+6 & Application and user code & \texttt{AP\_Arming}, arming logic, \texttt{UserCode.cpp} (400\,Hz hooks) \\
+5 & ArduPilot flight stack      & EKF2, flight modes, MAVLink telemetry, \texttt{SRV\_Channels} \\
+4 & Hardware abstraction (HAL)  & sensor drivers, RC input, \texttt{AP\_SerialManager} \\
+3 & NuttX RTOS                  & scheduler, SPI/I2C/UART drivers, watchdog \\
+2 & PX4 FMUv2 bootloader        & hardware init, firmware CRC validation \\
+1 & Hardware                    & STM32F427, sensors, power rails \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The layering is the safety property. A defect in layer~6 can misinterpret data,
+compute nonsense, or overflow a calculation, and it cannot corrupt the CRC the
+bootloader checked, the scheduler in layer~3, or the driver in layer~4 --
+because it does not run in that address space and is not scheduled by that code.
+This is the fundamental difference between the {\tt UserCode.cpp} integration
+point and the standalone sketch of the reference text's Appendix~4, which runs
+its own \texttt{main()} and its own \texttt{delay()} loop (Chapter~\ref{ch:vehicleapi}).
+
+\section{Chronological timeline: the ``when''}
+
+\begin{table}[htbp]
+\centering
+\caption{Approximate boot timeline from battery connection. Timings are the
+figures quoted in the original document; the order is what matters here.}
+\label{tab:boottimeline}
+\small
+\begin{tabular}{@{}ll>{\raggedright\arraybackslash}p{0.46\linewidth}@{}}
+\toprule
+\textbf{Time} & \textbf{Phase} & \textbf{What it establishes} \\
+\midrule
+0.000\,s & power rails stabilise & the FMU is out of reset \\
+0.001\,s & bootloader            & CRC of the firmware; a bad flash is refused \\
+0.100\,s & NuttX                 & scheduler starts, watchdog armed \\
+0.300\,s & HAL and drivers       & SPI/I2C up, IMU/baro/compass init, RC input \\
+0.500\,s & ArduPilot core        & MAVLink up, EKF2 begins fusing \\
+1--10\,s & EKF convergence       & gyro bias learned, GPS waits for a fix \\
+user     & pre-arm and arming    & 30+ checks evaluated \\
+armed    & user code             & \texttt{userhook\_FastLoop()} (400\,Hz) and \texttt{userhook\_50Hz()} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Phase 1: bootloader integrity}
+
+The bootloader checksums the firmware before transferring control. A bit flipped
+in flash -- by an interrupted write, a failing die, or a brown-out during
+programming -- is refused rather than executed.
+
+\begin{finding}[title={This is why a half-finished flash bricks nothing}]
+During this project's many flash cycles, one upload was interrupted by the USB
+cable being disturbed. The board came back on the previous image. That is the
+bootloader doing its job, and it is worth knowing before debugging a build that
+``did not take''.
+\end{finding}
+
+\subsection{Phase 2: the NuttX watchdog}
+
+NuttX arms a hardware watchdog. If the main loop stalls for longer than the
+timeout, the processor is reset rather than continuing in an unknown state.
+
+\begin{finding}[title={A blocking wait in the fast loop is a reboot, not a stutter}]
+The watchdog does not distinguish between ``busy'' and ``hung''. Any call in a
+user hook that can block -- an SD write, a synchronous serial transaction, a
+\texttt{printf} to a console that is not draining -- is a potential reset. This
+is the mechanism behind the rule that no \texttt{send\_text()} belongs in the
+400\,Hz hook (Chapter~\ref{ch:vehicleapi}).
+\end{finding}
+
+\subsection{Phase 3: HAL and sensor isolation}
+
+Sensor drivers initialise and, critically, each reports \emph{health}
+independently of whether it reports \emph{data}. A compass with a cut wire is
+flagged unhealthy at this stage and the aircraft still boots -- which is exactly
+what happened with the internal AK09916, and why a failed compass did not
+prevent flight until the estimator was told to trust it
+(Chapter~\ref{ch:params}).
+
+\subsection{Phase 4: EKF convergence}
+
+The estimator learns gyro biases and waits for position sources. It checks its
+own variances, and a large variance is reported rather than suppressed.
+
+\subsection{Phase 5: the pre-arm gatekeeper}
+
+\texttt{AP\_Arming\_Copter} evaluates its check set -- safety switch, GPS
+suitability for the requested mode, EKF variance, battery voltage, RC
+presence. Only if all pass does an arm request succeed.
+
+\subsection{Phase 6: arming and failsafe monitors}
+
+Once armed, the scheduler begins calling the user hooks and the failsafes
+become active. RC loss, battery threshold and the fence can each override the
+pilot's input.
+
+\section{What this means for a custom control law}
+
+\begin{finding}[title={Custom code is a guest, and it is checked before it is admitted}]
+The boot sequence means a controller injected at layer~6 cannot be the reason
+an aircraft flies on bad sensor data: if the EKF variance is raised or the RC
+link is down, the arming check refuses before the hook is ever called. The
+safety of the vehicle does not depend on the control law being correct; it
+depends on the arming checks working and on the law not being trusted until it
+has been validated.
+
+That second half is the project's problem, not the flight stack's. The boot
+sequence protects against bad \emph{data}. It does not protect against a law
+that is numerically stable but adapts to the wrong signal -- which is precisely
+the defect found in Chapter~\ref{ch:validation}.
+\end{finding}
+
+\begin{corrected}[title={``A 7\,ms time delay makes the MRAC unsafe.''}]
+An earlier note, referring to a delay figure from the adaptive-control
+literature, treated a 7\,ms loop delay as a hazard specific to this firmware.
+The delay that matters here is the one measured on this vehicle: the
+propeller and ESC lag modelled at \SI{50}{ms} (Chapter~\ref{ch:dynamics}), and
+the \SI{2.5}{ms} sampling period. Both are large compared with 7\,ms, so the
+figure was not describing this loop. What the boot sequence does say is that a
+stall longer than the watchdog timeout is a reset -- which is a different
+failure and is what the fast-loop discipline above addresses.
+\end{corrected}
+
+\begin{note}[title={What the boot sequence means for this project}]
+Three consequences follow, and all three are visible in the rest of the thesis.
+
+First, the firmware is only safe because it starts in a state with no outputs and
+requires an arming event to leave it. The panel of Chapter~\ref{ch:panel} and the
+MRAC law of Chapter~\ref{ch:pico} both run inside that state machine; neither
+creates an actuator path of its own.
+
+Second, the watchdog is real. A hook that blocks -- by writing to flash, by
+waiting on a lock, by calling \texttt{delay()} -- invites a reset in flight. That
+is the reason the mixing snippet of Chapter~\ref{ch:vehicleapi} is recorded and
+not used.
+
+Third, every safety property in this thesis is a property of a layer that was
+already there. The project added sensors, a panel and a logging format; it did
+not add (and could not have added) a boot sequence.
+\end{note}
+

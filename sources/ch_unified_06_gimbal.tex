@@ -1,0 +1,218 @@
+\chapter{The two-axis brushless gimbal}\label{ch:gimbal}
+
+\section{What it is for}
+
+A camera bolted to a multirotor frame moves with every attitude change and
+shakes with every rotation of the propellers. A gimbal isolates the payload
+mechanically and, with its own inertial sensor, actively counter-rotates to hold
+the camera level. The unit here is a \SI{2}{}-axis CNC gimbal carrying a Dengg
+EK7000 action camera, controlled by a KCF board and commanded from the
+Pixhawk's auxiliary PWM outputs.
+
+Only two axes exist: roll and pitch. Yaw is not stabilised, so the camera's
+heading follows the airframe's.
+
+\section{Theory}
+
+\subsection{Direct-drive brushless motors and PID}
+
+A gimbal motor is a gimbal motor because it has no gearbox. Without gears there
+is no backlash, which is what makes sub-degree pointing possible; the cost is
+that the motor must produce its holding torque directly, which is why gimbal
+motors are large-diameter and low-KV.
+
+The controller board carries its own IMU. It measures angular rate and
+orientation, runs a PID loop at \SI{1}{\kilo\hertz} or more, and energises the
+motor phases to produce a magnetic field that holds the camera still. It does
+not know or care what the airframe is doing: it measures its own disturbance
+and rejects it.
+
+\begin{equation}
+\tau(s) = \left(K_p + \frac{K_i}{s} + K_d s\right) \theta_{\text{err}}(s)
+\end{equation}
+
+The derivative term acts on the rate, which is why the gimbal's IMU rate output
+is the primary feedback.
+
+\subsection{Balance}
+
+The camera's centre of gravity must lie on the motor axis. If it does not, the
+loop is fighting gravity with a constant torque, which produces heat, drains
+the battery, and -- crucially -- consumes authority that should have been
+available for disturbance rejection. Balancing is done with the gimbal
+unpowered, adjusting the arms until the camera stays where it is put.
+
+\subsection{Vibration isolation}
+
+The silicone dampeners under the gimbal mount act as a mechanical low-pass
+filter. Without them the gimbal's IMU sees propeller vibration, interprets it as
+motion, and drives the motors to compensate -- producing the characteristic
+high-frequency buzz. This is a closed-loop effect: the gimbal amplifies what it
+was supposed to reject.
+
+\section{Mechanical assembly}
+
+\begin{enumerate}[itemsep=2pt]
+  \item Install the rubber dampeners between the airframe and the gimbal
+        frame.
+  \item Mount the camera on the standard GoPro three-prong interface and secure
+        it with the supplied strap.
+  \item With the gimbal \emph{unpowered}, adjust the camera on the pitch and
+        roll arms until it stays level on its own.
+\end{enumerate}
+
+\section{Wiring}
+
+\subsection{Power}
+
+The KCF board is powered from the power distribution board, not from the
+Pixhawk.
+
+\begin{table}[htbp]
+\centering
+\caption{Gimbal power connections.}
+\label{tab:gimbalpower}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{KCF pin} & \textbf{Connect to} & \textbf{Note} \\
+\midrule
+VCC $+5$\,V & PDB \SI{5}{V} & not the Pixhawk AUX 5\,V \\
+GND         & PDB GND       & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{finding}[title={The AUX 5\,V rail cannot power a gimbal}]
+The Pixhawk's internal BEC is sized for the flight controller and the RC
+receiver. A gimbal's stall current exceeds it, and the failure mode is not
+local: a browning-out Pixhawk resets or misbehaves. Any load above roughly
+\SI{100}{mA} belongs on a separate supply.
+\end{finding}
+
+\subsection{Signals}
+
+Three wires only. The signal pin is the outermost on each AUX header.
+
+\begin{table}[htbp]
+\centering
+\caption{KCF controller to Pixhawk 2.4.8 AUX OUT. Only one ground is needed.}
+\label{tab:gimbalsignal}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{KCF pin} & \textbf{Pixhawk pin} & \textbf{Function} \\
+\midrule
+PITCH & AUX OUT 1 (signal) & pitch PWM \\
+ROLL  & AUX OUT 2 (signal) & roll PWM \\
+GND   & AUX OUT 1 (ground) & common reference \\
+VCC $+5$\,V & \textbf{do not connect} & powered from PDB \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Two configurations, both correct for their purpose}
+
+The gimbal was configured twice, in opposite directions, and both are in this
+record because they are different functions of the same hardware.
+
+\subsection{Configuration 1: the Pixhawk stabilises}
+
+The first configuration lets the flight controller point the camera.
+
+\begin{table}[htbp]
+\centering
+\caption{Gimbal configuration 1: Pixhawk-driven angles. Legacy \texttt{MNT}
+parameters, which are the only ones ArduCopter 3.6.12 has.}
+\label{tab:gimbalcfg1}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Parameter} & \textbf{Value} & \textbf{Meaning} \\
+\midrule
+\texttt{MNT\_TYPE}        & 1     & standard servo/PWM gimbal \\
+\texttt{MNT\_STAB\_ROLL}  & 1     & stabilise roll \\
+\texttt{MNT\_STAB\_TILT}  & 1     & stabilise pitch \\
+\texttt{SERVO9\_FUNCTION} & 8     & AUX 1 $\rightarrow$ gimbal roll \\
+\texttt{SERVO10\_FUNCTION}& 7     & AUX 2 $\rightarrow$ gimbal pitch \\
+\texttt{MNT\_ANGMIN\_TIL} & $-9000$ & \SI{-90}{\degree} pitch \\
+\texttt{MNT\_ANGMAX\_TIL} & 2500  & \SI{+25}{\degree} pitch \\
+\texttt{MNT\_ANGMIN\_ROL} & $-3000$ & \SI{-30}{\degree} roll \\
+\texttt{MNT\_ANGMAX\_ROL} & 3000  & \SI{+30}{\degree} roll \\
+\texttt{MNT\_RC\_IN\_TILT}& 6     & pitch knob on RC channel 6 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Verification, from \texttt{MAVProxy} \texttt{status}:
+
+\begin{lstlisting}[style=sh]
+198: SERVO_OUTPUT_RAW { time_usec : 214578790 , port : 0 ,
+  servo1_raw : 1000 , servo2_raw : 1000 , servo3_raw : 1000 , servo4_raw : 1000 ,
+  servo9_raw : 1506 , servo10_raw : 1721 , ...}
+
+197: MOUNT_STATUS { target_system : 0 , target_component : 0 ,
+  pointing_a : 150 , pointing_b : -26 , pointing_c : 0 , mount_mode : 0}
+\end{lstlisting}
+
+\texttt{servo9\_raw} and \texttt{servo10\_raw} are moving, so the mapping and
+wiring are correct, and \texttt{MOUNT\_STATUS} shows the autopilot computing
+gimbal angles.
+
+\subsection{Configuration 2: the Pixhawk is a dumb wire}
+
+Later the stabilisation was moved \emph{into} the KCF board, with the Pixhawk
+reduced to a pass-through so that the KCF's own IMU and loop do all the work.
+
+\begin{table}[htbp]
+\centering
+\caption{Gimbal configuration 2: pass-through.}
+\label{tab:gimbalcfg2}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Parameter} & \textbf{Value} & \textbf{Meaning} \\
+\midrule
+\texttt{MNT\_TYPE}         & \textbf{0} & disable the Pixhawk's internal stabilisation \\
+\texttt{SERVO9\_FUNCTION}  & 57 & AUX 1 $\rightarrow$ RC channel 7 (roll) \\
+\texttt{SERVO10\_FUNCTION} & 56 & AUX 2 $\rightarrow$ RC channel 6 (pitch) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Why pass-through instead of letting the Pixhawk stabilise: two PID loops
+sharing one actuator fight each other. The original symptom was exactly that --
+PWM jumping violently between \SI{1100}{\micro\second} and
+\SI{1899}{\micro\second} -- because the Pixhawk was trying to stabilise a gimbal
+whose own controller was already regulating.
+
+\section{Verifying pass-through, and why \texttt{SERVO\_OUTPUT\_RAW} could not}
+
+The obvious check is to read \texttt{SERVO\_OUTPUT\_RAW}. On ArduCopter 3.6.12
+it does not work:
+
+\begin{finding}[title={\texttt{SERVO\_OUTPUT\_RAW} does not carry AUX channels on 3.6.12}]
+The message transmits only the first eight servo outputs. \texttt{servo9\_raw}
+and \texttt{servo10\_raw} are always reported as zero regardless of the actual
+PWM, and regardless of MAVLink version. This is why an earlier configuration
+appeared to show outputs of 1506 and 1721 in one log and zeros in another: the
+first log was a different firmware build.
+\end{finding}
+
+The only way to observe AUX PWM on this firmware is from \emph{inside} it, by
+calling \texttt{SRV\_Channels::get\_output\_pwm()} and reporting the result over
+the console. That is the origin of the \texttt{UserCode} panel of
+Chapter~\ref{ch:panel}.
+
+\section{Tuning faults}
+
+\subsection{Oscillation without a payload}
+
+With the camera removed, the gimbal buzzed. The cause is not a fault: the
+gains were tuned for a camera's inertia. With the arms nearly massless, the
+same gains over-correct. The fix is to fit the payload and re-balance, or lower
+$K_p$ and $K_d$ from the SimpleBGC software over USB.
+
+\subsection{Parameter rejection}
+
+All \texttt{MNT1\_*} names produce \emph{unable to find parameter} on 3.6.12.
+The legacy \texttt{MNT\_} prefix and explicit \texttt{SERVO9\_FUNCTION} /
+\texttt{SERVO10\_FUNCTION} assignment are required. This is the same class of
+fault as \texttt{RNGFND1\_TYPE} in Chapter~\ref{ch:lidar}: a document written
+for a newer firmware read against an older one.

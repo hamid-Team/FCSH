@@ -1,0 +1,16 @@
+[Unit]
+Description=Pixhawk SERIAL2 MAVLink link check
+After=network.target
+
+[Service]
+Type=oneshot
+User=pi
+Group=dialout
+WorkingDirectory=/home/pi
+ExecStart=/home/pi/pymavlink-venv/bin/python /home/pi/verify_serial2_pi.py /dev/serial0 --baud 921600
+StandardOutput=journal
+StandardError=journal
+TimeoutStartSec=60
+
+[Install]
+WantedBy=multi-user.target

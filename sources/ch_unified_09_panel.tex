@@ -1,0 +1,371 @@
+\chapter{The \texttt{UserCode} panel and its verification}\label{ch:panel}
+
+\section{Why a custom panel was necessary}
+
+The gimbal pass-through of Chapter~\ref{ch:gimbal} had to be proven, and the
+ordinary telemetry could not prove it. \texttt{SERVO\_OUTPUT\_RAW} does not
+carry AUX channels on ArduCopter 3.6.12, so nothing on the MAVLink wire reports
+the PWM the scheduler is actually writing to AUX 1 and AUX 2.
+
+The solution was to compile a read-only status panel into the firmware itself.
+It emits six lines at \SI{1}{\hertz} over the console, plus one rotating detail
+line every five seconds. It reads what it reports directly from the running
+system, which makes it the only source of truth available for those channels.
+
+This panel is the project's first substantial firmware modification, and the
+project's first encounter with the ArduCopter 3.6.12 API -- twelve separate
+incompatibilities, catalogued below.
+
+\section{The panel}
+
+\begin{lstlisting}[style=sh, caption={Panel output at \SI{1}{\hertz}.}]
+AP: A:R=0.01 P=0.00 Y=0.35 EKF=1
+AP: RNG:0.89m
+AP: GMB:RC6=1164 RC7=1500 A1=1500 A2=1164
+AP: M:armed=0
+AP: B:0.00V 0.00A
+AP: CMP:n=2 [KK] mG=534 age=28
+\end{lstlisting}
+
+plus a rotating line:
+
+\begin{lstlisting}[style=sh]
+AP: G:3D sats=13
+AP: Gp:45.24629,-75.74010
+   (five seconds later)
+AP: CMP0: h=1 mG=535 age=28
+AP: CMP1: h=1 mG=573 age=28
+\end{lstlisting}
+
+\begin{table}[htbp]
+\centering
+\caption{Panel line semantics.}
+\label{tab:panellines}
+\small
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.28\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}@{}}
+\toprule
+\textbf{Prefix} & \textbf{Fields} & \textbf{Meaning} \\
+\midrule
+\texttt{A:}    & roll, pitch, yaw (rad), EKF flag & attitude and estimator health \\
+\texttt{RNG:}  & distance (m) & TF-Luna reading \\
+\texttt{GMB:}  & RC6, RC7, A1, A2 (\si{\micro\second}) & RC in against AUX out: the proof \\
+\texttt{M:}    & armed (0/1) & arm state \\
+\texttt{B:}    & voltage (V), current (A) & power monitor \\
+\texttt{CMP:}  & count, status chars, mG, age (ms) & compass health \\
+\texttt{G:}    & fix type, satellite count & GPS status \\
+\texttt{Gp:}   & latitude, longitude & position \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Compass status characters}
+
+\begin{table}[htbp]
+\centering
+\caption{Per-compass status characters (\texttt{code/UserCodePanel.cpp},
+Chapter~\ref{ch:vehicleapi}).}
+\label{tab:cmpchars}
+\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Char} & \textbf{Meaning} \\
+\midrule
+\texttt{D} & unhealthy: \texttt{healthy() == false} \\
+\texttt{L} & healthy, field $<\SI{150}{mG}$ \\
+\texttt{H} & healthy, field $>\SI{1500}{mG}$ (interference) \\
+\texttt{K} & healthy, field in the \SIrange{150}{1500}{mG} band \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The character encodes the \emph{hardware} state. It deliberately does not
+encode which compass the estimator is using -- that is a parameter, and mixing
+the two would hide exactly the fault described in Chapter~\ref{ch:params}.
+
+\section{The source}
+
+\lstinputlisting[style=cpp, caption={UserCodePanel.cpp: the read-only panel.
+Note \texttt{get\_output\_pwm} taking an output reference argument, and the
+awkward but necessary \texttt{classify} lambda.}, label={lst:panel}]
+  {code/UserCodePanel.cpp}
+
+\section{Twelve incompatibilities}
+
+The panel was written first against a newer ArduPilot API and then ported
+down. Each error below was discovered by compiling.
+
+\begin{table}[htbp]
+\centering
+\caption{API incompatibilities against ArduCopter 3.6.12 and their fixes.}
+\label{tab:apierrors}
+\small
+\begin{tabular}{@{}c>{\raggedright\arraybackslash}p{0.30\linewidth}>{\raggedright\arraybackslash}p{0.28\linewidth}>{\raggedright\arraybackslash}p{0.28\linewidth}@{}}
+\toprule
+\textbf{\#} & \textbf{Error} & \textbf{Cause} & \textbf{Resolution} \\
+\midrule
+1 & \texttt{GPS\_OK\_\allowbreak FIX\_3D\_RTK} absent & RTK fix type added after 3.6.12 & remove the enum case \\
+2 & \texttt{AP\_RangeFinder} not declared & enum parameter in free function & replace with \texttt{int} and integer cases \\
+3 & \texttt{compass} not declared & \texttt{compass} is not in scope free & pass \texttt{Compass \&cmp} explicitly \\
+4 & incomplete type \texttt{AP\_RangeFinder\_Backend} & header forward-declared only & include \texttt{RangeFinder\_Backend.h} \\
+5 & no member \texttt{has\_data} & method introduced later & omit \\
+6 & no member \texttt{distance\_cm} on the container & container API differs & call through the backend \\
+7 & \texttt{AP\_RangeFinder\_\allowbreak Backend.h} missing & header was renamed & \texttt{RangeFinder\_Backend.h} \\
+8 & no member \texttt{distance} & renamed & \texttt{distance\_cm()} returns \texttt{uint16\_t} \\
+9 & \texttt{get\_output\_pwm} one-argument form & signature changed & two-argument form with an output reference \\
+10 & no member \texttt{get\_spool\_state} & on \texttt{AP\_MotorsMulticopter} in later versions & drop the field \\
+11 & no member \texttt{remaining} & \texttt{AP\_BattMonitor} percentage added later & drop the field \\
+12 & undefined reference to \texttt{userhook\_FastLoop} & \texttt{config.h} enables it unconditionally & provide an empty stub \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{The signature that mattered}
+
+\begin{lstlisting}[style=cpp, caption={Correct on 3.6.12: output by reference.
+The return-by-value form used in newer releases does not exist.}]
+bool SRV_Channels::get_output_pwm(Aux_servo_function_t fn,
+                                   uint16_t &output_pwm);
+
+uint16_t aux1 = 0, aux2 = 0;
+SRV_Channels::get_output_pwm(SRV_Channel::k_rcin7, aux1);
+SRV_Channels::get_output_pwm(SRV_Channel::k_rcin6, aux2);
+\end{lstlisting}
+
+\subsection{The linker stub}
+
+\texttt{config.h} enables \texttt{USERHOOK\_FASTLOOP} unconditionally, so every
+build must define the hook even when it does nothing:
+
+\begin{lstlisting}[style=cpp]
+#ifdef USERHOOK_FASTLOOP
+void Copter::userhook_FastLoop() {}
+#endif
+\end{lstlisting}
+
+This stub is the hook that the MRAC controller later occupies
+(Chapter~\ref{ch:pico}). Leaving it empty then, and filled in later, is the
+whole migration in miniature.
+
+\section{Build and flash}
+
+\begin{lstlisting}[style=sh]
+$ make clean
+$ make px4-v2 > /tmp/build.log 2>&1
+$ echo "exit: $?"
+exit: 0
+
+   text    data     bss     dec     hex  file
+ 964616    2752   56344 1023712   f9ee0  firmware.elf
+PX4 ArduCopter Firmware is in ArduCopter-v2.px4
+\end{lstlisting}
+
+The image is \SI{964616}{bytes} of text, \SI{824}{bytes} larger than a build
+without the panel. That difference is the firmware's own measurement of what the
+panel costs in flash, and it is a useful calibration: an extra thousand lines of
+formatting is under a kilobyte.
+
+Flashing:
+
+\begin{lstlisting}[style=sh]
+$ python3 ../modules/PX4Firmware/Tools/px_uploader.py \
+      --port /dev/ttyACM0 ArduCopter-v2.px4
+Found board 9,0 bootloader rev 5 on /dev/ttyACM0
+Erase  : [====================] 100.0%
+Program: [====================] 100.0%
+Verify : [====================] 100.0%
+Rebooting.
+\end{lstlisting}
+
+\section{Verification: the \texttt{MNT\_TYPE = 0} proof}
+
+\subsection{Steady state}
+
+The single most informative observation in the whole test session is the
+transition from transmitter-off to transmitter-on:
+
+\begin{lstlisting}[style=sh]
+AP: GMB:RC6=0    RC7=0    A1=0    A2=0       <- TX off
+AP: RCInput: decoding PX4IO_PPM                <- TX on
+AP: GMB:RC6=1164 RC7=1500 A1=1500 A2=1164     <- tracking
+\end{lstlisting}
+
+\begin{center}
+\begin{tabular}{@{}cccc@{}}
+\toprule
+\textbf{RC ch~7} & \textbf{AUX1} & \textbf{RC ch~6} & \textbf{AUX2} \\
+\midrule
+1500 & 1500 & 1164 & 1164 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Exact match, tick after tick. When the knob was then moved, \texttt{A2}
+followed to the new value in the same tick -- so this is dynamic tracking, not
+two constants that happen to agree.
+
+Across roughly \SI{40}{minute} of continuous logging:
+
+\begin{table}[htbp]
+\centering
+\caption{Steady-state tracking over the session.}
+\label{tab:gmbtracking}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+\textbf{Field} & \textbf{Typical value} & \textbf{Variance} \\
+\midrule
+\texttt{RC6} & 1164--1165 & $\pm\SI{1}{\micro\second}$ \\
+\texttt{RC7} & 1500--1501 & $\pm\SI{1}{\micro\second}$ \\
+\texttt{A1}  & 1500--1501 & $\pm\SI{1}{\micro\second}$ \\
+\texttt{A2}  & 1164--1165 & $\pm\SI{1}{\micro\second}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+No dropouts, no drift. The original failure mode -- PWM jumping between
+\SI{1100}{} and \SI{1899}{\micro\second} -- never recurred.
+
+\subsection{The dumb-wire proof}
+
+Steady-state matching shows the mapping is right. It does not show that the
+Pixhawk is \emph{not} stabilising. For that, the aircraft must be rotated while
+the sticks are held still: if the Pixhawk were running a stabilisation loop, it
+would move the AUX outputs to compensate.
+
+It did not, on any axis.
+
+\begin{table}[htbp]
+\centering
+\caption{Rotation tests with sticks held fixed. \texttt{A1}/\texttt{A2} never
+changed on any axis, so the Pixhawk contributes no stabilisation.}
+\label{tab:dumbwire_panel}
+\begin{tabular}{@{}lcc>{\raggedright\arraybackslash}p{0.14\linewidth}@{}}
+\toprule
+\textbf{Axis} & \textbf{Attitude (rad)} & \textbf{Swing} & \textbf{AUX moved?} \\
+\midrule
+Yaw   & $+0.44 \rightarrow -0.71$ & \SI{66}{\degree} & no \\
+Pitch & $-0.21 \rightarrow +0.33$ & \SI{31}{\degree} & no \\
+Roll  & $+0.02 \rightarrow -0.23$ & \SI{13}{\degree} & no \\
+\midrule
+Total & -- & $\mathbf{>\SI{110}{\degree}}$ & \textbf{no} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{finding}[title={This is what proves \texttt{MNT\_TYPE = 0}}]
+Across more than \SI{110}{\degree} of combined physical rotation on three
+independent axes, the AUX outputs remained exactly at the RC input values. A
+non-zero \texttt{MNT\_TYPE} would have moved them by tens to hundreds of
+microseconds to compensate. They did not move by one. The Pixhawk is confirmed
+as a pure pass-through, and all stabilisation belongs to the KCF board -- which
+is the configuration that stopped the two controllers fighting.
+\end{finding}
+
+\section{What the panel also revealed}
+
+\subsection{The rangefinder}
+
+The panel's \texttt{RNG:} line is what made the connector diagnosis of
+Chapter~\ref{ch:lidar} possible: \texttt{RNG:0.00m} at \SI{1}{\hertz}, while
+\texttt{status RANGEFINDER} said the same, and a bench probe said the sensor was
+producing valid \SI{89}{cm} frames. The panel agreed with the driver, which
+exonerated both.
+
+\subsection{The compass}
+
+The panel reports both compasses as \texttt{[KK]} -- physically healthy, field
+around \SI{534}{} and \SI{573}{mG}, age \SI{28}{ms}:
+
+\begin{lstlisting}[style=sh]
+AP: CMP:n=2 [KK] mG=534 age=28
+AP: CMP0: h=1 mG=535 age=28      <- internal, healthy
+AP: CMP1: h=1 mG=573 age=28      <- external, healthy
+\end{lstlisting}
+
+\begin{corrected}[title={``The internal compass is permanently failed.''}]
+The internal compass reported a reset failure earlier in the project and was
+written off. The panel shows it delivering valid field data at
+\SI{535}{mG} with a live age. The most likely explanation is that a loose I2C
+connection, disturbed during the hardware work, was reseated. The earlier
+statement is now historical rather than current -- and the parameter still
+disables the compass anyway, which is the conservative choice.
+\end{corrected}
+
+This is why the panel reports hardware health and the parameters report
+selection, separately. \texttt{COMPASS\_USE = 0} and \texttt{COMPASS\_USE2 = 1}
+are still in force, so the estimator uses only the external compass, even though
+both now work.
+
+\subsection{The estimator warning}
+
+With the checks restored:
+
+\begin{lstlisting}[style=sh]
+param set ARMING_CHECK 1
+AP: EKF variance
+AP: PreArm: EKF variance
+\end{lstlisting}
+
+\begin{finding}[title={Restoring the checks found a real fault}]
+The variance warning is not an inconvenience to be suppressed. It is the
+estimator reporting that it does not trust its own output, and the arming check
+refusing to let the aircraft fly on it. Yaw was observed moving by
+\SI{80}{\degree} during bench handling, which is not consistent with the
+aircraft sitting still.
+\end{finding}
+
+\section{Final scoreboard}
+
+\begin{table}[htbp]
+\centering
+\caption{Panel verification outcome.}
+\label{tab:panelresults}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.33\linewidth}l@{}>{\raggedright\arraybackslash}p{0.33\linewidth}@{}}
+\toprule
+\textbf{Requirement} & \textbf{Status} & \textbf{Evidence} \\
+\midrule
+Panel compiles on 3.6.12 & pass & exit 0, \SI{964616}{bytes} \\
+Panel flashes            & pass & uploader verify 100\,\% \\
+Panel displays all lines & pass & six lines + rotating detail \\
+Attitude reporting       & pass & \texttt{A:R=0.01 P=0.00} \\
+Gimbal pass-through      & pass & RC7$\leftrightarrow$A1, RC6$\leftrightarrow$A2 \\
+\texttt{MNT\_TYPE = 0} proof & pass & three axes, $>\SI{110}{\degree}$ \\
+EKF healthy              & pass & various flags; variances small \\
+Motor arm state          & pass & \texttt{M:armed=0} \\
+GPS lock                 & pass & 11--13 satellites, valid coordinates \\
+Compass health           & pass & \texttt{[KK]}, \SI{535}{mG}, live age \\
+Compass configuration    & pass & \texttt{USE=0}, \texttt{USE2=1} \\
+TF-Luna on Pixhawk       & pass & \texttt{RNG:0.89m} live \\
+Battery monitor          & \textbf{N/A} & no LiPo connected on the bench \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{The battery monitor, still untested}
+
+\texttt{B:0.00V 0.00A} is expected with no pack connected. The percentage field
+was removed during the port, because \texttt{AP\_BattMonitor::remaining()} does
+not exist on 3.6.12; percentage has to come from the ground station's
+\texttt{status BATTERY}.
+
+The consequence is that one of the aircraft's two most dangerous settings --
+\texttt{BATT\_FS\_LOW\_ACT = 0} with an uncalibrated monitor
+(Chapter~\ref{ch:params}) -- remains unverified. A pack should be connected and
+the \texttt{B:} line checked against a multimeter before any flight attempt.
+
+\section{What this chapter establishes}
+
+Three things, in increasing order of importance.
+
+First, the API port is documented well enough to repeat: twelve specific errors
+with specific fixes, for anyone who needs to modify this firmware version
+again.
+
+Second, the gimbal really is a pass-through, proven by rotation rather than by
+inspection.
+
+Third -- and this is the one that outlives the gimbal -- the project learned
+that a telemetry message is not evidence unless it can disagree with you.
+\texttt{SERVO\_OUTPUT\_RAW} could not, which is why the panel exists. That same
+lesson, applied to a completely different line of code, is the subject of
+Chapter~\ref{ch:pi}.

@@ -1,0 +1,287 @@
+\chapter{HIL and the X-in-the-Loop ladder}\label{ch:hil}
+
+This chapter covers the one document in the set that is not a report on this
+aircraft at all. It is a standalone methodological paper (O.~Tymashov, Glushkov
+Institute of Cybernetics, 2026) on how the configuration of a
+hardware-in-the-loop rig should change with the life-cycle stage of an embedded
+system. It is included because the project's own test ladder -- model only,
+then replay, then bench, then flight -- is an informal version of the same idea,
+and because the paper supplies the vocabulary this thesis uses to say precisely
+which level each result sits at.
+
+\section{The argument of the paper}
+
+Twenty-three studies from 1999 to 2026 are compared by life-cycle stage,
+industry, role of HIL, degree of automation, and support for fault injection.
+Three patterns emerge:
+
+\begin{enumerate}[itemsep=2pt]
+  \item Verification and integration HIL is the most mature area.
+  \item Combination with automatic testing, fault injection, digital twins and
+        MBSE is growing rapidly.
+  \item Maintenance and post-deployment HIL is markedly under-served.
+\end{enumerate}
+
+The claimed gap is that \emph{none} of the approaches specifies a universal
+formal mapping from life-cycle stage to a HIL configuration. The paper's
+contribution is a method -- the \textbf{Stage-Adaptive HIL} method -- that
+proposes to supply that mapping.
+
+\section{The X-in-the-Loop levels}
+
+\begin{table}[htbp]
+\centering
+\caption{The four levels, and what is real in each.}
+\label{tab:xil}
+\small
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.30\linewidth}>{\raggedright\arraybackslash}p{0.44\linewidth}@{}}
+\toprule
+\textbf{Level} & \textbf{Real} & \textbf{Modelled} \\
+\midrule
+MIL & nothing           & controller and plant \\
+SIL & the compiled controller & plant \\
+PIL & compiled code on target or near-target processor & plant \\
+HIL & controller, its I/O and interfaces & plant, environment, faults \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The paper argues the transition is cyclic rather than linear:
+
+\begin{equation}
+\text{MIL} \rightarrow \text{SIL} \rightarrow \text{PIL} \rightarrow \text{HIL}
+\rightarrow \text{change} \rightarrow \text{SIL/HIL},
+\end{equation}
+
+because a software modification invalidates the previous validation and the
+system must re-run regression. This is stated as a correction to the common
+assumption of a one-time gate.
+
+\section{Fidelity as a vector, not a number}
+
+The most reusable idea in the paper is that HIL fidelity is not a scalar:
+
+\begin{equation}
+F_{\text{HIL}} = f\left(F_{\text{physical}}, F_{\text{temporal}},
+F_{\text{interface}}\right),
+\label{eq:fidelity}
+\end{equation}
+
+attributed to Schnierle and R\"ock, who showed that a physically accurate model
+can still produce a wrong result if the end-to-end latency is significant. The
+``minimum-sufficient-fidelity'' criterion follows: no more model than the
+current verification goal requires.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners, align=center, font=\footnotesize,
+              minimum height=1.0cm, inner sep=3pt},
+  arr/.style={-{Stealth[length=2mm]}, thick}
+]
+\node[box, fill=blue!7, minimum width=3.4cm] (f) at (0,0)
+  {$F_{\text{HIL}}$};
+\node[box, fill=green!8, minimum width=2.8cm] (p) at (-4.2,1.6)
+  {physical};
+\node[box, fill=orange!10, minimum width=2.8cm] (t) at (0,2.4)
+  {temporal};
+\node[box, fill=purple!8, minimum width=2.8cm] (i) at (4.2,1.6)
+  {interface};
+\draw[arr] (p) -- (f);
+\draw[arr] (t) -- (f);
+\draw[arr] (i) -- (f);
+\node[font=\scriptsize, anchor=north, text width=8cm, align=center] at (0,-1.1)
+  {a model can be excellent in one component and useless overall if another
+   is poor --- latency, for instance};
+\end{tikzpicture}
+\caption{Fidelity as a three-component vector. The thesis's own replay harness
+scores high on temporal and interface fidelity (fixed \SI{400}{\hertz} grid,
+bit-exact protocol) and deliberately low on physical fidelity (no airframe).}
+\label{fig:fidelity}
+\end{figure}
+
+\section{The stage-to-configuration matrix}
+
+The paper's central table assigns, for each life-cycle stage, a verification
+goal, a degree of physicalisation, a dominant fidelity component, a scenario
+class and an output artefact. Its substance, reduced to the stages this project
+touched:
+
+\begin{table}[htbp]
+\centering
+\caption{Stage-dependent HIL characteristics (condensed from the paper's
+Table~2), with this project's position marked.}
+\label{tab:hilstages}
+\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Stage} & \textbf{Physical.} & \textbf{Fidelity} & \textbf{Output} \\
+\midrule
+Concept / requirements & low           & functional & testable requirements \\
+Architecture           & low--medium   & interface  & architecture decision \\
+Algorithm design       & low           & physical   & validated algorithm \\
+Software impl.         & processor     & computation& compiled code correctness \\
+HW/SW integration      & high          & temporal   & integration validity \\
+System verification    & high          & balanced   & compliance evidence \\
+Safety validation      & high          & + fault    & safety evidence \\
+Commissioning          & very high     & field      & readiness \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{The same stages against this project's artefacts.}
+\label{tab:hilmap}
+\small
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.56\linewidth}@{}}
+\toprule
+\textbf{Stage} & \textbf{This project} \\
+\midrule
+Algorithm design        & \textbf{replay harness} (Ch.~\ref{ch:validation}); \textbf{reference evaluation} (Ch.~\ref{ch:goldenref2}) \\
+Software implementation & \textbf{parity test} (Ch.~\ref{ch:rate}) \\
+HW/SW integration       & bench links on SERIAL4 and SERIAL2 (Ch.~\ref{ch:pico}, \ref{ch:pizerolink}) \\
+System verification     & \emph{not reached} \\
+Safety validation       & \emph{not reached} \\
+Commissioning           & \emph{not reached} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Where this project actually sits}
+
+Figure~\ref{fig:ladder} places the project on the five rungs the rest of this
+thesis refers to by name, so that the following finding can be read as a
+position rather than an argument.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[scale=0.92, transform shape,
+  rung/.style={draw, rounded corners, font=\footnotesize,
+               fill=#1, minimum width=3.0cm, minimum height=0.8cm},
+  here/.style={-{Stealth[length=2mm]}, thick, red!70!black},
+  arr/.style={-{Stealth[length=2mm]}, thick}]
+\node[rung=gray!12]  (mil) at (0,0)    {MIL -- Python 6-DOF};
+\node[rung=gray!12]  (sil) at (2.2,1.1){SIL -- ArduPilot SITL};
+\node[rung=gray!12]  (pil) at (4.4,2.2){PIL -- replay on Pico};
+\node[rung=green!14] (hil) at (6.6,3.3){HIL -- model + board};
+\node[rung=gray!12]  (flt) at (8.8,4.4){Flight -- closed loop};
+\foreach \a/\b in {mil/sil,sil/pil,pil/hil,hil/flt} \draw[arr] (\a) -- (\b);
+\node[font=\scriptsize, align=right, anchor=east] at (-1.6,0)    {Ch.~12};
+\node[font=\scriptsize, align=right, anchor=east] at (-0.2,1.1)  {Ch.~28};
+\node[font=\scriptsize, align=right, anchor=east] at (1.8,2.2)   {Ch.~20, complete};
+\node[font=\scriptsize, align=right, anchor=east] at (3.8,3.3)   {Ch.~23, partial};
+\node[font=\scriptsize, align=right, anchor=east] at (6.0,4.4)   {\emph{not reached}};
+\draw[here] (3.0,3.9) -- (6.0,3.3);
+\end{tikzpicture}
+\caption{The X-in-the-loop ladder with this project's furthest point marked.
+The Pico work reaches the replay rung completely and the HIL rung partially;
+closed-loop flight is not reached by any board in a distributed configuration.}
+\label{fig:ladder}
+\end{figure}
+
+\begin{finding}[title={The project has done algorithm-design and software-implementation HIL, and stopped there}]
+Applying the paper's matrix to Chapters~\ref{ch:rate}--\ref{ch:validation}:
+
+\begin{itemize}[itemsep=2pt,topsep=2pt]
+  \item The \textbf{replay harness} is an algorithm-design HIL rig. The
+        controller runs as real compiled code (not a model), the signal is real
+        recorded sensor data, and the plant is absent. By the paper's
+        definition that is PIL with the plant replaced by a data stream, and
+        its correct output is a \emph{validated algorithm} -- which is what
+        Table~\ref{tab:laws} provides.
+  \item The \textbf{parity test} is software-implementation HIL: two
+        implementations of the same algorithm compared bit for bit.
+  \item The \textbf{SERIAL4 link test} is HW/SW-integration HIL at the lowest
+        possible scale -- one interface, no plant.
+\end{itemize}
+
+What has \emph{not} been done is the row the paper calls system verification:
+a real-time plant with a real controller, scenarios drawn from a requirement
+set, and an acceptance criterion. Every number in this thesis that could be
+called a flight result is a model result. The paper's framework makes that
+distinction precise rather than rhetorical.
+\end{finding}
+
+\subsection{What a HIL rig for this aircraft would require}
+
+The paper's ``transition procedure'' between levels, applied here, gives a
+concrete shopping list rather than a vague intention:
+
+\begin{table}[htbp]
+\centering
+\caption{Requirements for taking the next step up the ladder.}
+\label{tab:hilneeds}
+\small
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.60\linewidth}@{}}
+\toprule
+\textbf{Component} & \textbf{Requirement} \\
+\midrule
+Plant model & rigid-body model with identified $k$ and $\tau$ (Ch.~\ref{ch:notready}, item~2) \\
+Real-time host & a PC or SBC running the plant at a fixed \SI{400}{\hertz} with bounded jitter \\
+Interface & \texttt{HIL\_SENSOR} / \texttt{HIL\_ACTUATOR} MAVLink, or SPI, to the flight controller \\
+Fault injection & gyro dropout, compass bias, RC loss, latency \\
+Acceptance & overshoot, settling time, and a bound on $\theta_x$ under each fault \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The fourth row is the one that matters most for MRAC and is the one the paper's
+fault-coverage criterion insists on: an adaptive law's response to a sensor
+dropout is not an edge case, it is the reason to adapt at all.
+
+\begin{note}[title={The paper's own status}]
+The Stage-Adaptive method is a proposal with an experimental validation
+\emph{planned}, not performed: the paper ends with the protocol for comparing
+conventional, fixed and adaptive HIL strategies rather than the results of that
+comparison. It is cited here as a framework, not as evidence.
+\end{note}
+
+\section{What the paper adds to this thesis}
+
+Two things, both methodological.
+
+\textbf{First, vocabulary.} ``Shadow mode'' in Chapter~\ref{ch:pico} and
+``replay'' in Chapter~\ref{ch:validation} are precise positions on the
+MIL--SIL--PIL--HIL ladder, and the ladder is what makes it possible to say that
+a result is valid without saying that the aircraft has flown.
+
+\textbf{Second, a warning about fidelity.} Equation~\eqref{eq:fidelity} says
+that the replay harness's excellent temporal fidelity says nothing about its
+physical fidelity. The harness will catch a sign error, a NaN, or a numerical
+divergence. It will not catch a \SI{50}{ms} actuator lag that the real airframe
+has and the model does not -- and that is exactly the kind of error the next
+stage, system verification, exists to find.
+
+\section{A cheap rig this project could actually build}
+
+The shopping list above assumes a PC and a dedicated HIL interface. The
+project's own hardware is most of what is needed for a first step that the
+paper's own matrix calls ``software implementation'' rather than HIL:
+
+\begin{table}[htbp]
+\centering
+\caption{A staged rig built from hardware the project already has.}
+\label{tab:hilcheap}
+\small
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.32\linewidth}>{\raggedright\arraybackslash}p{0.34\linewidth}@{}}
+\toprule
+\textbf{Stage} & \textbf{What runs it} & \textbf{What it can and cannot show} \\
+\midrule
+MIL & \texttt{quadcopter\_sim.py} (Ch.~\ref{ch:dynamics}) & plant behaviour, no timing \\
+Replay & log 247 records through the Pico (Ch.~\ref{ch:validation}) & the law's numbers on real data, open loop \\
+PIL & parity test, same binary, host vs.\ Pico (Ch.~\ref{ch:rate}) & arithmetic and timing identical \\
+HIL & Pixhawk + Pico, Pico discards its output & the link, the rates, the shadow publication \\
+HIL, closed & needs a simulated plant or a tethered aircraft & the only stage that tests stability \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{finding}[title={The gap between the fourth and fifth rows is the project}]
+Everything this thesis measures is in the first four rows. The fifth row is
+where a controller becomes a claim about flight, and it is unreached because it
+needs either an identified plant model and a real-time host, or an aircraft on a
+tether. The adaptive-control literature calls the fourth row ``validation''; the
+HIL literature calls it ``integration''. Keeping the two words apart is what
+stops a shadow-mode result being mistaken for a closed-loop one.
+\end{finding}

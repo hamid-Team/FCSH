@@ -1,0 +1,4 @@
+LL_APB1_GRP1_EnableClock(LL_APB1_GRP1_PERIPH_USART2);
+LL_USART_Enable(USART2);
+LL_USART_EnableDirectionRx(USART2);
+LL_USART_EnableDirectionTx(USART2);

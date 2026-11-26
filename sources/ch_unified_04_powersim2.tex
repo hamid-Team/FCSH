@@ -1,0 +1,150 @@
+\chapter{Propulsion simulation (continued)}\label{ch:powersim2}
+
+Chapter~\ref{ch:powersim} reproduced the sizing scripts and reconciled their
+output against the equations. This chapter finishes the propulsion work: the
+power flow at hover, the RC integration that made the ESCs respond at all, and
+what still has to be measured.
+
+\section{Power flow at hover}
+
+\begin{table}[htbp]
+\centering
+\caption{Power flow at hover, per motor, recomputed from
+Table~\ref{tab:hovercorrect}.}
+\label{tab:powerflow}
+\begin{tabular}{@{}lrl@{}}
+\toprule
+\textbf{Stage} & \textbf{Value} & \textbf{Derivation} \\
+\midrule
+Mechanical output (shaft)          & 11.2 \si{W} & $M\omega$ at \SI{5163}{RPM}, \SI{0.0207}{N.m} \\
+Electrical input (motor terminals) & 15.0 \si{W} & $U_m I_m = 2.49 \times 6.03$ \\
+Battery input (ESC)                & 15.2 \si{W} & $U_b I_e = 11.1 \times 1.37$ \\
+\midrule
+Motor losses & 3.8 \si{W} & \SI{25}{\%} of terminal power \\
+ESC losses   & 0.2 \si{W} & \SI{1.2}{\%} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Four motors draw \SI{60.8}{W}; with \SI{0.5}{A} of avionics at \SI{11.1}{V}
+the total is about \SI{66}{W}. Any endurance measurement should be reconciled
+against that number.
+
+\section{RC integration}\label{sec:rcintegration}
+
+The propulsion system is useless until the flight controller can command it,
+and that requires the receiver. The receiver is a FlySky FS-iA6B connected to
+the Pixhawk over PPM, with an FS-i6 transmitter.
+
+\subsection{Channel mapping}
+
+The mapping was verified by watching the MAVLink \texttt{RC\_CHANNELS} message
+while moving sticks, rather than by assuming the AETR convention.
+
+\begin{table}[htbp]
+\centering
+\caption{RC channel mapping, verified over MAVLink.}
+\label{tab:rcmap}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Field} & \textbf{Function} & \textbf{Control} \\
+\midrule
+\texttt{chan1\_raw} & roll (aileron)       & right stick, left/right \\
+\texttt{chan2\_raw} & pitch (elevator)     & right stick, up/down \\
+\texttt{chan3\_raw} & throttle             & left stick, up/down \\
+\texttt{chan4\_raw} & yaw (rudder)         & left stick, left/right \\
+\texttt{chan5\_raw}--\texttt{chan8\_raw} & auxiliary 1--4 & switches and knobs \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+During the first test, moving the right stick correctly changed
+\texttt{chan1} and \texttt{chan2}, while \texttt{chan3} sat at 1990 -- full
+throttle. That is worth pausing on: a receiver that reports near-maximum
+throttle at rest is a safety problem, and it was the first sign that the
+receiver had not been calibrated against the transmitter.
+
+\subsection{Battery failsafe and the 4S misidentification}
+
+On connecting a fully charged 3S pack, the flight controller identified it as a
+4S battery. Six cells' worth of voltage divided by four cells reads low, so the
+controller concluded a cell was at \SI{2.49}{V} and raised a critical warning
+and a failsafe.
+
+The parameters were changed as follows to allow bench arming. These values are
+\emph{temporary} and were later restored.
+
+\begin{table}[htbp]
+\centering
+\caption{Battery parameters during bench testing, and their final values.}
+\label{tab:battparams}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Parameter} & \textbf{Bench value} & \textbf{Restored value} \\
+\midrule
+\texttt{BATT\_ARM\_VOLT} & 8.0 & 10.5 \\
+\texttt{BATT\_LOW\_VOLT} & 8.0 & 10.8 \\
+\texttt{BATT\_CRT\_VOLT} & 7.5 & 10.2 \\
+\texttt{BATT\_CAPACITY}   & --  & 1300 (later 5200, see Ch.~\ref{ch:params}) \\
+\midrule
+\texttt{ARMING\_SKIPCHK} & set to 0, i.e.\ checks re-enabled & -- \\
+\texttt{MOT\_SPIN\_ARM}  & 0.10 (\SI{10}{\%} idle) & -- \\
+\texttt{MOT\_SPIN\_MIN}  & 0.12 (\SI{12}{\%} minimum) & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{finding}[title={Lowering the critical voltage is how a pack gets destroyed}]
+\texttt{BATT\_CRT\_VOLT = 7.5} on a 3S pack is \SI{2.5}{V} per cell. A LiPo
+taken below about \SI{3.0}{V} per cell under load is permanently damaged.
+The value was used only to get past an arming check on the bench with no
+propellers fitted, and was restored before flight. It is recorded here because
+a reader who finds it in an old parameter dump should know why it was there and
+that it must never fly.
+\end{finding}
+
+\subsection{Firmware update and calibration}
+
+After the initial bench work the firmware was updated and three calibrations
+were performed: radio (so stick extremes match the controller's expectation),
+accelerometer (level reference), and compass.
+
+\begin{note}[title={A firmware version change is not a detail}]
+This document later establishes that the aircraft reports ArduCopter
+\texttt{V3.6.12} while emitting console messages that stock 3.6.12 does not
+produce (Chapter~\ref{ch:notready}). A firmware update is therefore not a
+neutral act: after one, every parameter name and every behaviour in this thesis
+must be re-checked against the running image, not against the version number
+in the banner.
+\end{note}
+
+\subsection{Motor test and arming}
+
+With propellers removed, each motor was spun individually from the ground
+station at \SI{5}{\%} throttle for \SI{2}{s}. The first attempt returned
+\texttt{Command was denied by the autopilot} -- the same battery-critical check
+as above, which is why the voltage limits were relaxed. After confirming the
+spin directions (A counter-clockwise, B clockwise, C counter-clockwise, D
+clockwise, for an X frame) the aircraft armed.
+
+\section{What still has to be measured}
+
+\begin{enumerate}[itemsep=3pt]
+  \item \textbf{Hover throttle on the real aircraft.} The model's
+        \SI{22.7}{\%} duty is a prediction. ArduCopter's own hover-throttle
+        estimate should agree within a few percent; a large disagreement means
+        the mass, the air density or the propeller constants are wrong.
+  \item \textbf{Current against throttle.} A bench test with a power meter and
+        a propeller, at several fixed throttle settings, would settle
+        $I_m(\sigma)$ directly and take the model out of the loop for the most
+        heavily loaded region.
+  \item \textbf{Maximum thrust on a stand.} The thrust-to-weight ratio of
+        \SI{21}{} from the linear model is not usable (Chapter~\ref{ch:powersim});
+        a load cell is the only credible source.
+  \item \textbf{Actual pack endurance.} Timed, with
+        \texttt{BATT\_LOW\_VOLT} respected so that the landing is repeatable.
+\end{enumerate}
+
+None of these were completed. The control work took precedence, and the
+recomputation in Chapter~\ref{ch:propulsion} is the substitute -- it is a check
+on the model, not on the aircraft. The thesis states the difference.

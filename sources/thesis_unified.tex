@@ -1,0 +1,2519 @@
+\documentclass[11pt,a4paper,oneside]{report}
+
+% ===========================================================================
+%  DISTRIBUTED DRONE ARCHITECTURE AND FLIGHT CONTROL ENGINEERING
+%
+%  Consolidated thesis. Merges nineteen project documents written between
+%  October and November 2026 into a single ordered record:
+%
+%    Doc_Oct15                     propulsion, simulation, RC integration
+%    lidar_integration             TF-Luna time-of-flight
+%    gimbal_integration            KCF 2-axis gimbal
+%    PixHawk_Config+23Oct          parameter analysis (first pass)
+%    PixHawk_Config+23Oct_v2       telemetry log analysis (final)
+%    UserCodeTemplateNov13         vehicle API template
+%    Pixhawk248_boot_seq           boot sequence and arming gatekeeper
+%    user_code_verification_final  UserCode panel, first verification
+%    test_Nov14                    panel design, twelve API errors
+%    report_Nov14                  hardware restore, parameters
+%    doc_Oct24_v1                  ROS 2, golden reference, system summary
+%    flight_dynamics_python        Python 6-DOF simulation
+%    HIL_ref                       Stage-Adaptive HIL methodology
+%    pix+zero_pico_v2_Nov19        project evaluation and roadmap
+%    distributed_drone_pico_mrac   Pico 2W MRAC port and validation
+%
+%  Two policies govern what follows:
+%
+%    1. Every retracted statement is kept and corrected in place, marked
+%       with a "Corrected earlier statement" box. A record that silently
+%       deletes its own errors cannot be audited.
+%    2. Where a document's numbers do not follow from its own stated
+%       equations, the recomputation is shown. Several do not.
+% ===========================================================================
+
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\renewcommand{\arraystretch}{1.12}
+\usepackage{longtable}
+\usepackage{multirow}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,shapes.geometric,fit,backgrounds}
+\usepackage{pgfplots}
+\usepgfplotslibrary{groupplots}
+\pgfplotsset{compat=1.18}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{tcolorbox}
+\usepackage{siunitx}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+
+\sisetup{detect-all}
+\setlength{\emergencystretch}{2em}
+
+% --- code listings ---------------------------------------------------------
+\definecolor{codebg}{RGB}{247,247,250}
+\definecolor{codekw}{RGB}{0,0,160}
+\definecolor{codestr}{RGB}{150,40,40}
+\definecolor{codecmt}{RGB}{60,120,60}
+\definecolor{rulegray}{RGB}{120,120,120}
+
+\lstdefinestyle{cpp}{
+  language=C++,
+  backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\scriptsize,
+  columns=fullflexible,
+  keepspaces=true,
+  keywordstyle=\color{codekw}\bfseries,
+  stringstyle=\color{codestr},
+  commentstyle=\color{codecmt}\itshape,
+  numbers=left,
+  numberstyle=\tiny\color{rulegray},
+  numbersep=6pt,
+  frame=single,
+  rulecolor=\color{rulegray},
+  breaklines=true,
+  breakatwhitespace=false,
+  postbreak=\mbox{\textcolor{rulegray}{$\hookrightarrow$}\space},
+  showstringspaces=false,
+  tabsize=2,
+  captionpos=b,
+}
+\lstdefinestyle{py}{
+  language=Python,
+  backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\scriptsize,
+  columns=fullflexible,
+  keepspaces=true,
+  keywordstyle=\color{codekw}\bfseries,
+  stringstyle=\color{codestr},
+  commentstyle=\color{codecmt}\itshape,
+  numbers=left,
+  numberstyle=\tiny\color{rulegray},
+  numbersep=6pt,
+  frame=single,
+  rulecolor=\color{rulegray},
+  breaklines=true,
+  postbreak=\mbox{\textcolor{rulegray}{$\hookrightarrow$}\space},
+  showstringspaces=false,
+  tabsize=4,
+  captionpos=b,
+}
+\lstdefinestyle{sh}{
+  language=bash,
+  backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\scriptsize,
+  commentstyle=\color{codecmt}\itshape,
+  frame=single,
+  rulecolor=\color{rulegray},
+  breaklines=true,
+  showstringspaces=false,
+  captionpos=b,
+}
+
+% Running header and footer: short title above, place and page below.
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\itshape\nouppercase{\leftmark}}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\fancypagestyle{plain}{%
+  \fancyhf{}%
+  \fancyfoot[C]{\small\thepage}%
+  \renewcommand{\headrulewidth}{0pt}}
+\renewcommand{\chaptermark}[1]{\markboth{\thechapter.\ #1}{}}
+\newcounter{partno}
+\renewcommand{\thepartno}{\Roman{partno}}
+\newcommand{\parttitle}[1]{%
+  \phantomsection
+  \stepcounter{partno}%
+  \edef\theapartlabel{\protect\partname\ \protect\thepartno}%
+  \thispagestyle{plain}%
+  \vspace*{0.22\textheight}%
+  {\centering\Large\bfseries \partname\ \thepartno\par\vspace{1em}%
+   \Large\bfseries #1\par}%
+  \addcontentsline{toc}{part}{\texorpdfstring{\theapartlabel\quad #1}{\theapartlabel: #1}}%
+  \markboth{\texorpdfstring{\partname\ \thepartno. #1}{\partname\ \thepartno. #1}}{}%
+  \clearpage}
+
+% --- callout boxes ---------------------------------------------------------
+\newtcolorbox{finding}[1][]{
+  colback=red!4, colframe=red!55!black, boxrule=0.6pt,
+  fonttitle=\bfseries, title=Finding, #1}
+\newtcolorbox{corrected}[1][]{
+  colback=orange!6, colframe=orange!60!black, boxrule=0.6pt,
+  fonttitle=\bfseries, title=Corrected earlier statement, #1}
+\newtcolorbox{note}[1][]{
+  colback=blue!3, colframe=blue!50!black, boxrule=0.6pt,
+  fonttitle=\bfseries, title=Note, #1}
+\newtcolorbox{recomputed}[1][]{
+  colback=green!3, colframe=green!45!black, boxrule=0.6pt,
+  fonttitle=\bfseries, title=Recomputed, #1}
+
+\title{\bfseries Distributed Drone Architecture\\
+  and Flight Control Engineering\\[0.6em]
+  \large A single record of the propulsion, sensor, and control work\\[0.2em]
+  Pixhawk 2.4.8 $\cdot$ Raspberry Pi Zero 2W $\cdot$ Raspberry Pi Pico 2W}
+\author{Mohammed\\Department of Aerospace Engineering}
+\date{November 2026}
+
+\setlength{\parindent}{0pt}
+
+\begin{document}
+
+\pagenumbering{arabic}
+\maketitle
+\hypersetup{pageanchor=false}
+
+\begin{abstract}
+This document consolidates thirty-four separate reports written over eleven
+months into one ordered account of a quadcopter built around an ArduCopter
+flight controller, a companion computer, and -- eventually -- a custom
+controller of its own.
+
+The work divides into four layers. The \emph{propulsion} layer is a
+\SI{600}{\gram} 3S quadcopter whose hover point, duty cycle and endurance are
+derived from first principles and then measured against a Python model. The
+\emph{sensor and payload} layer adds a time-of-flight LiDAR and a two-axis
+brushless gimbal, and reconfigured the estimator to fly indoors without GPS
+after an internal compass failure produced a \SI{9818}{\metre} altitude
+reading. The \emph{autonomy} layer runs ROS 2 on a Raspberry Pi Zero~2W and
+captures a time-synchronised reference dataset. The \emph{control} layer ports
+a model-reference adaptive roll controller from the flight controller to a
+Raspberry Pi Pico~2W running FreeRTOS, verifies it bit-for-bit against the
+original, and then validates both against a real flight log.
+
+The most significant results are negative or corrective. The reference
+adaptive law contains a one-way ratchet that drives its gain to the clamp after
+about 42 minutes of ordinary ground handling, or 0.3 seconds at the peak
+rotation actually recorded. The two obvious fixes -- anti-windup and a change
+of regressor -- were each measured, and each failed: the first changed exactly
+zero of 25\,548 samples, the second moved the ratchet to the opposite limit.
+A leak term bounds it. Separately, the companion-computer link had been
+recorded as working when it was not: its success message was printed from a
+line that could not fail.
+
+Where a document's reported numbers do not follow from its own equations, the
+recomputation is given and the discrepancy is stated rather than smoothed over.
+The hover analysis is a worked example: its efficiencies and currents are
+internally inconsistent by a factor of three, which inverts its own conclusion.
+
+The controller has never commanded the aircraft. It runs in shadow mode, and
+this document states plainly what must happen before it does.
+\end{abstract}
+
+\tableofcontents
+
+\clearpage
+\listoffigures
+\addcontentsline{toc}{chapter}{List of figures}
+
+\clearpage
+\listoftables
+\addcontentsline{toc}{chapter}{List of tables}
+
+\chapter*{How this document was assembled}
+\addcontentsline{toc}{chapter}{How this document was assembled}
+\thispagestyle{plain}
+
+\section*{Source documents}
+
+The thirty-four reports listed in the header were merged, together with the
+consolidated thesis written from an earlier set of nineteen, itself written
+from a set of eleven. They overlap, and in several places they contradict each
+other outright, because each was written after further work had been done.
+The contradictions are the record of the project's learning and have not been
+removed.
+
+\begin{table}[htbp]
+\centering
+\renewcommand{\thetable}{F1}
+\caption{Source documents and where each is used.}
+\label{tab:sources}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.30\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}p{0.47\linewidth}@{}}
+\toprule
+\textbf{Document} & \textbf{Date} & \textbf{Contribution} \\
+\midrule
+\texttt{UserCodeTemplateNov13} & 13 Nov & Vehicle API template; \texttt{UserCode} vs.\ Appendix~4; AHRS/GPS/motors/battery API \\
+\texttt{Pixhawk248\_boot\_seq} & 16 Nov & Boot sequence, the six layers, watchdog, pre-arm gatekeeper \\
+\texttt{user\_code\_verification\_\allowbreak final} & 14 Nov & Panel build, flash, pass-through proof, failsafe, EKF variance \\
+\texttt{test\_Nov14} & 14 Nov & Panel design, twelve API incompatibilities, complete test session \\
+\texttt{report\_Nov14} & 14 Nov & Hardware restore log: LiDAR, gimbal, indoor EKF, parameter reference \\
+\texttt{HIL\_ref} & 2026 & Stage-adaptive HIL methodology; the MIL--SIL--PIL--HIL ladder \\
+\texttt{pix+zero\_pico\_v2\_Nov19} & 19 Nov & Evaluation, BOM, three-phase roadmap, deployment diagram \\
+\texttt{distributed\_drone\_\allowbreak pico\_mrac} & Nov 2026 & Pico 2W port, parity, log validation, SERIAL2 link \\
+\texttt{project\_summary} & 24 Jun & 60/40 completion split, costed remaining tasks, PLMN fix \\
+\texttt{thesisProject} & 12 Jun & LTE theory chapter: EPC, S1AP/NAS/GTP-U, SDR limits \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{note}[title={Documents present in the earlier merge and not in this table}]
+The propulsion analysis, LiDAR theory, gimbal theory, the October parameter
+audits, the ROS~2 bag, and the Python 6-DOF simulator were contributed by
+documents not among the eight listed here. Their chapters are retained, and
+every numerical claim in them was re-checked against the documents that are
+present wherever the two overlap (see Appendix~\ref{app:errata}).
+\end{note}
+
+\section*{Editorial policy}
+
+\begin{enumerate}[itemsep=3pt]
+  \item \textbf{Errors are retained and marked.} Where a later document
+        contradicts an earlier one, the earlier statement stays in the text
+        inside a box headed \emph{Corrected earlier statement}. The errata
+        table in Appendix~\ref{app:errata} lists them all in one place.
+  \item \textbf{Numbers are checked.} Where a document's results do not follow
+        from the equations it prints, the recomputation is shown in a box
+        headed \emph{Recomputed} and the discrepancy is described. This
+        happens in Chapters~\ref{ch:propulsion} and~\ref{ch:powersim}, and it
+        changes the project's conclusion about its own battery life.
+  \item \textbf{Units are stated once and then trusted.} ArduPilot DataFlash
+        logs store gyro rates in radians per second and accelerations in
+        metres per second squared. Reading them as degrees produced a false
+        conclusion early in the project; see Chapter~\ref{ch:validation}.
+  \item \textbf{Claims of success must name their evidence.} A line of output
+        counts only if it could have failed. Chapter~\ref{ch:pi} is built
+        around a counter-example.
+\end{enumerate}
+
+\section*{Reading order}
+
+The chapters are in dependency order, not chronological order. A reader who
+wants only the control result should start at Chapter~\ref{ch:validation}; a
+reader who wants the vehicle should start at Chapter~\ref{ch:propulsion}.
+Table~\ref{tab:chapters} is a map.
+
+\begin{table}[htbp]
+\centering
+\renewcommand{\thetable}{F2}
+\caption{Chapter map.}
+\label{tab:chapters}
+\footnotesize
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.7cm}>{\raggedright\arraybackslash}p{0.58\linewidth}@{}}
+\toprule
+\textbf{Part} & \textbf{Ch.} & \textbf{Subject} \\
+\midrule
+I. Foundations & 1 & Project scope, architecture, phases, cost \\
+\midrule
+\multirow{6}{*}{II. Vehicle} & 2 & Propulsion theory and the hover analysis \\
+ & 3 & Propulsion simulation and sizing \\
+ & 4 & RC integration and what must be measured \\
+ & 5 & LiDAR: the TF-Luna \\
+ & 6 & The two-axis brushless gimbal \\
+ & 7 & The parameter audit: an unsafe aircraft \\
+\midrule
+\multirow{6}{*}{III. Flight stack} & 8 & Indoor configuration and the 9818\,m glitch \\
+ & 9 & The \texttt{UserCode} panel and its verification \\
+ & 10 & \textbf{The vehicle API and the \texttt{UserCode} template} \\
+ & 11 & \textbf{The Pixhawk 2.4.8 boot sequence} \\
+ & 12 & Python 6-DOF flight dynamics \\
+ & 13 & ROS 2, MAVROS and the recorded golden reference \\
+\midrule
+\multirow{4}{*}{IV. Architecture} & 14 & \textbf{Evaluation of the distributed architecture} \\
+ & 15 & \textbf{Phase A: the Golden Reference} \\
+ & 16 & The Raspberry Pi Zero 2W companion computer \\
+ & 17 & \textbf{HIL and the X-in-the-Loop ladder} \\
+\midrule
+\multirow{4}{*}{V. Custom control} & 18 & The Pico 2W: bring-up and architecture \\
+ & 19 & The rate bug, the NaN bug, and parity \\
+ & 20 & Validation against real flight data \\
+ & 21 & The complete Pico 2W source code \\
+\midrule
+\multirow{2}{*}{VI. Link and limits} & 22 & The SERIAL2 link to the Pi Zero \\
+ & 23 & What is not done \\
+\midrule
+\multirow{9}{*}{VII. The three implementations} & 24 & Pico 2W: what was built, and what it became \\
+ & 25 & STM32F303: three projects wearing one name \\
+ & 26 & Pixhawk 2.4.8: the reference that did the flying \\
+ & 27 & Wireless links: LTE, SiK, OpenHD, spectrum \\
+ & 28 & Simulation: SITL, JSBSim, AutonomySim \\
+ & 29 & The PCB as drawn \\
+ & 30 & Improvements and suggestions \\
+ & 31 & Systematic comparison of the three boards \\
+ & 32 & Conclusion: three boards, one result \\
+\midrule
+\multirow{2}{*}{VIII. Evaluation} & 33 & Evaluation against other open-source projects \\
+ & -- & Recommended diagrams and their sources \\
+\midrule
+\multirow{1}{*}{IX. Conclusions} & 34 & Overall conclusions \\
+\midrule
+\multirow{3}{*}{Appendices} & A & Reproduction commands \\
+ & B & Errata \\
+ & C & The LTE stack, as configured \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\setcounter{table}{0}
+\parttitle{Foundations}
+\input{ch_unified_01_scope}
+
+\parttitle{Vehicle}\label{part:vehicle}
+\input{ch_unified_02_propulsion}
+\input{ch_unified_03_powersim}
+\input{ch_unified_04_powersim2}
+\input{ch_unified_05_lidar}
+\input{ch_unified_06_gimbal}
+\input{ch_unified_07_params}
+
+\parttitle{Flight stack}\label{part:stack}
+\input{ch_unified_08_ekf}
+\input{ch_unified_09_panel}
+\input{ch_unified_21_vehicleapi}
+\input{ch_unified_20_boot}
+\input{ch_unified_10_dynamics}
+\input{ch_unified_11_goldenref}
+
+\parttitle{Architecture}\label{part:architecture}
+\input{ch_unified_24_evaluation}
+\input{ch_unified_22_goldenref2}
+\input{ch_unified_12_pizero}
+\input{ch_unified_23_hil}
+
+\parttitle{Custom control}\label{part:control}
+\input{ch_unified_13_pico}
+\input{ch_unified_14_rate}
+\input{ch_unified_15_validation}
+\input{ch_unified_16_picosrc}
+
+\parttitle{Link and limits}\label{part:limits}
+\input{ch_unified_17_pizerolink}
+\input{ch_unified_18_notready}
+
+\parttitle{The three implementations}\label{part:hw}
+\chapter{Pico 2W (RP2350): what was built, and what it became}
+\label{ch:hw:pico}
+
+The Pico~2W is the only one of the three boards on which a control law was
+written, run, and validated against real data. It is also the only one on which
+the intent stated in the project's own documents was not carried out, because
+the intent -- fly the clean-sheet board as the flight controller -- was
+superseded by a narrower and much more useful objective. This chapter states
+both, in order.
+
+\section{Documented intent}
+
+The August presentation proposed the Pico~2W with the RP2350 as the flight
+controller of a new, PX4-compatible airframe, with the Pixhawk~2.4.8 retained
+as the ``golden reference'' for validation (the August presentation, reproduced in this chapter's pin table). That
+presentation contains the pin map that the PCB schematic later implemented.
+
+\begin{table}[htbp]
+\centering
+\caption{RP2350 pin assignment as published in the August presentation. Ten
+signals, plus the three ADC channels.}
+\label{tab:hw:pico:pins}
+\small
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.30\linewidth}l>{\raggedright\arraybackslash}p{0.30\linewidth}@{}}
+\toprule
+\textbf{GPIO} & \textbf{Function} & \textbf{GPIO} & \textbf{Function} \\
+\midrule
+GP0  & UART0 TX, to Pi Zero   & GP20 & I\textsuperscript{2}C0 SDA \\
+GP1  & UART0 RX, from Pi Zero & GP21 & I\textsuperscript{2}C0 SCL \\
+GP2  & PWM ESC 1              & GP22 & IMU interrupt \\
+GP3  & PWM ESC 2              & GP26 & ADC, battery voltage \\
+GP4  & PWM ESC 3              & GP27 & ADC, battery current \\
+GP5  & PWM ESC 4              & GP28 & ADC, spare \\
+GP8  & UART1 TX, to GPS       & GP29 & SWD debug \\
+GP9  & UART1 RX, from GPS     &      & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The presentation also gives the Pixhawk connection as GPIO~0/1 and states
+plainly that \SI{5}{V} is not connected and that both sides are \SI{3.3}{V}
+logic. Those two rules were carried into the implementation unchanged.
+
+\section{Implemented reality}
+
+What exists, and has been run on hardware, is a Pico~2W that:
+
+\begin{enumerate}[itemsep=3pt]
+  \item runs a FreeRTOS application against the RP2350 ARM non-secure port;
+  \item receives ArduCopter MAVLink v2 on \textbf{UART1, GP4/GP5}, from
+        Pixhawk SERIAL4 at \SI{115200}{bit/s};
+  \item runs the project's model-reference adaptive roll law at a true
+        \SI{400}{\hertz} (\texttt{dt} = \SI{0.0025}{s}), bit-identical to the
+        ArduPilot implementation;
+  \item reports loop timing and controller state on a USB console;
+  \item \textbf{computes a control signal and discards it} -- shadow mode.
+\end{enumerate}
+
+The UART pair differs from the presentation's GP0/GP1 because the boot path
+needed GPIO~0/1 free for other work on the bench; the implementation pins are
+GP4 (TX) and GP5 (RX) on UART1. \texttt{SERIAL4} on the Pixhawk is what makes
+this possible without touching the Pixhawk firmware.
+
+\begin{table}[htbp]
+\centering
+\caption{Pixhawk SERIAL4 to Pico 2W, as wired and verified. TX and RX are
+crossed; only three wires are used.}
+\label{tab:hw:pico:wire}
+\begin{tabular}{@{}cllll@{}}
+\toprule
+\textbf{Pixhawk pin} & \textbf{Signal} & \textbf{Pico pin} & \textbf{Pico GPIO} & \textbf{Note} \\
+\midrule
+1 & $+5$\,V       & --          & --              & \textbf{leave open} \\
+2 & TX \#4        & physical 7  & GP5 (UART1 RX)  & Pixhawk to Pico \\
+3 & RX \#4        & physical 6  & GP4 (UART1 TX)  & Pico to Pixhawk \\
+6 & GND           & physical 38 & GND             & \textbf{required} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Pixhawk parameters for the Pico link. ArduPilot's baud parameter is
+kbps shorthand; 115 means \SI{115200}{bit/s}.}
+\label{tab:hw:pico:params}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Parameter} & \textbf{Value} & \textbf{Meaning} \\
+\midrule
+\texttt{SERIAL4\_PROTOCOL} & 2    & MAVLink v2 \\
+\texttt{SERIAL4\_BAUD}     & 115  & \SI{115200}{bit/s} \\
+\texttt{SERIAL5\_PROTOCOL} & $-1$ & disabled, spare port \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Faults found and fixed on this board}
+
+Each of these stopped the board working, and none produced a message that
+named its cause.
+
+\begin{table}[htbp]
+\centering
+\caption{Defects found on the Pico 2W and their fixes. All five are fixed in
+the committed tree.}
+\label{tab:hw:pico:bugs}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.17\linewidth}>{\raggedright\arraybackslash}p{0.33\linewidth}>{\raggedright\arraybackslash}p{0.42\linewidth}@{}}
+\toprule
+\textbf{Symptom} & \textbf{Cause} & \textbf{Fix} \\
+\midrule
+Board silent after flashing &
+\texttt{configRUN\_\allowbreak FREERTOS\_SECURE\_ONLY} = 0 and
+\texttt{configMAX\_\allowbreak SYSCALL\_INTERRUPT\_PRIORITY} = 0 &
+Both corrected (1 and 16); ARMv8-M port asserts otherwise \\
+No USB console & wrong board/platform on configure &
+\texttt{-DPICO\_BOARD=pico2\_w -DPICO\_PLATFORM=\allowbreak rp2350-arm-s}, fresh configure \\
+Loop ran at half rate &
+\texttt{configTICK\_RATE\_HZ} = 1000 with a \SI{2}{ms} tick step &
+tick rate \SI{2000}{\hertz}, five ticks per \SI{2.5}{ms} step \\
+Controller output went NaN and stayed NaN &
+clamp implemented as a comparison, which propagates NaN &
+clamp transcribed from ArduPilot's \texttt{constrain\_float} \\
+MRAC gain ratcheted to the clamp & one-way adaptation in the reference law &
+regressor uses the reference state, plus a $\sigma$-modification leak \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The fifth row is not a porting defect; it is a defect in the algorithm the
+project had been carrying. It is discussed in Chapter~\ref{ch:validation} and
+is the single most important technical finding in the whole project.
+
+\section{Validation}
+
+\begin{table}[htbp]
+\centering
+\caption{Evidence obtained on the Pico 2W. Each row is a check that could have
+failed.}
+\label{tab:hw:pico:evidence}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.34\linewidth}>{\raggedright\arraybackslash}p{0.58\linewidth}@{}}
+\toprule
+\textbf{Claim} & \textbf{Evidence} \\
+\midrule
+Link works both ways & frames observed in both directions on SERIAL4, sysid 250 \\
+Port is bit-identical & 22 parity checks, 0 failures, against the reference law \\
+Rate is really \SI{400}{\hertz} & measured loop period, not the nominal one \\
+Faithful on real motion & replay of 25\,548 samples from log 247 at \SI{400}{\hertz} \\
+Original law is defective & gain railed after \SI{42}{min} of bias, \SI{0.3}{s} at peak; reproduced by an independent script \\
+Fix is bounded & regressor + leak: $-0.97$ to $+3.51$, 0\,\% railed, versus 48\,\% and 73\,\% for the two alternatives \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{What was not done, and why}
+
+The Pico never actuated. That is a decision, not an omission: the adaptive law
+was found to be unsound on real data, and giving an unsound law authority over
+a motor would have tested the airframe rather than the law. The path to giving
+it authority is a single follow-on: replay the corrected law through a
+HIL harness in which the Pico's output drives the simulated vehicle, not the
+real one. Chapter~\ref{ch:hil} describes that harness; it exists and has not
+been pointed at the Pico.
+
+The PCB shown in the drawings of Chapter~\ref{ch:hw:schematic} was never
+fabricated. Its pin map is consistent with the implemented UART pair only for
+UART0 (GP0/GP1); the implemented link uses UART1. Anyone building the board
+should pick one and record it.
+\chapter{STM32F303: three projects wearing one name}
+\label{ch:hw:stm32}
+
+No other board in this project carries as much documentation with as little
+hardware evidence. Three distinct efforts use an STM32F303 or claim to:
+
+\begin{enumerate}[itemsep=3pt]
+  \item a \textbf{MAVLink bridge} from a Pixhawk to an STM32F3DISCOVERY, which
+        reached a one-way link and a parsed message;
+  \item an \textbf{LTE telemetry command link} in which the STM32 was to be the
+        flight controller behind a Pi Zero and a Quectel~A7670 modem;
+  \item an \textbf{F303 flight-controller firmware} with IMU, PID and PWM
+        motor output, which was written but never completed.
+\end{enumerate}
+
+Because the documents are dated within days of each other and reuse the same
+board, board name and pin names, they are easy to read as one continuous
+project. They are not. This chapter separates them, states what each actually
+achieved, and records the defects that make some of the claims unusable.
+
+\section{What is documented}
+
+\begin{table}[htbp]
+\centering
+\caption{STM32F303-related documents, and the board each one actually
+describes. The F303RE (Nucleo) and F303VCT6 (Discovery) are not the same part.}
+\label{tab:hw:stm32:docs}
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.26\linewidth}>{\raggedright\arraybackslash}p{0.10\linewidth}>{\raggedright\arraybackslash}p{0.14\linewidth}>{\raggedright\arraybackslash}p{0.42\linewidth}@{}}
+\toprule
+\textbf{Document} & \textbf{Date} & \textbf{Board} & \textbf{Subject} \\
+\midrule
+Pixhawk--STM32 integration report & 16 Jul & F303VCT6 Discovery & TELEM1 to USART3, \texttt{ATTITUDE\_TARGET}, PID \\
+\texttt{stm32PixHawk} & Jul & F303 Discovery & TELEM2 to USART2, \texttt{COMMAND\_LONG} arm/disarm \\
+\texttt{project\_\allowbreak documentation\_\allowbreak v4} & 26 Jul & F303 & Bridge thesis; SITL with JSBSim X500 model \\
+STM32F3DISCOVERY tutorial & 7--13 Aug & F303xC Discovery & Zephyr, PID, PWM motor stage \\
+\texttt{stm32f303\allowbreak DroneProject} & Jun & F303RE Nucleo & LTE phases 1--6, Zephyr, PPP \\
+STM32F303 thesis & Jun & F303RE Nucleo & As above, longer version \\
+\texttt{project\_lte\_\allowbreak command\_\allowbreak link} & Jun & F429I-DISC1 & LTE core, eNodeB, OpenHD \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Two things follow immediately. First, the LTE documents name a
+\emph{fourth} board (F429I-DISC1) for the same role. Second, the F303RE and
+F303VCT6 differ in flash, RAM, package and peripheral set; a \texttt{prj.conf}
+or device-tree overlay written for one does not necessarily build for the other.
+
+\section{Project 1: the Pixhawk bridge}
+
+\subsection{What was wired}
+
+Both versions use a \SI{115200}{bit/s} UART at 8N1, with TX and RX crossed
+and Pixhawk \SI{5}{V} left open. Only the pin assignment differs.
+
+\begin{table}[htbp]
+\centering
+\caption{Pixhawk to STM32 bridge wiring as documented. Two documents, two
+ports, two different USARTs.}
+\label{tab:hw:stm32:wire}
+\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Document} & \textbf{Pixhawk port} & \textbf{Pixhawk TX (pin 2)} & \textbf{Pixhawk RX (pin 3)} \\
+\midrule
+Integration report & TELEM1 & PB11 (USART3 RX) & PB10 (USART3 TX, optional) \\
+\texttt{stm32PixHawk} & TELEM2 & PA3 (USART2 RX) & PA2 (USART2 TX) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Pin~6 (GND) is required in both. Pin~1 (\SI{5}{V}) is connected in neither,
+which is correct.
+
+\subsection{What was achieved}
+
+A one-way data path. The Pixhawk's \texttt{ATTITUDE\_TARGET} reaches the STM32,
+the C MAVLink 2 parser decodes it, the quaternion is converted to Euler angles,
+and the values appear on the STM32's serial console with a changing PID output
+and a motor mix.
+
+\begin{lstlisting}[style=sh, caption={STM32 serial output reproduced from the
+July integration report. $R$ changes; the motor mix and the arm flag are
+constant.}]
+ACT,1350,1350,1350,1350
+R: 0.00 P: 0.00 Y: 0.00 | M: 0.35 0.35 0.35 0.35 | A:1
+ACT,1370,1330,1370,1330
+R: 5.00 P: 0.00 Y: 0.00 | M: 0.40 0.30 0.40 0.30 | A:1
+\end{lstlisting}
+
+\begin{finding}[title={What this output proves, and what it does not}]
+It proves receive, parse, quaternion conversion and formatting. It does not
+prove PWM output: the ``motor'' values are the mixer's floating-point result
+written to a console. No ESC was connected, no pulse was measured, and the
+report's own conclusion says the next step is ``calibrate the ESCs, connect
+the motors to the STM32 PWM outputs''.
+\end{finding}
+
+\subsection{Defects in the bridge documentation}
+
+\begin{table}[htbp]
+\centering
+\caption{Defects that make the bridge documents unsafe to copy verbatim.}
+\label{tab:hw:stm32:bridgebugs}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.30\linewidth}>{\raggedright\arraybackslash}p{0.64\linewidth}@{}}
+\toprule
+\textbf{Defect} & \textbf{Why it matters} \\
+\midrule
+STM32 node uses \texttt{sysid = 255} &
+255 is MAVLink's default ground-station identity. ArduPilot treats a
+system~255 as a GCS; a node that sends \texttt{COMMAND\_LONG} should have its
+own id. The Pico and Pi use 250 and 251 for exactly this reason. \\
+\texttt{process\_message()} drops \texttt{sysid == 255} &
+With the bridge's own id set to 255, the filter discards its own frames by
+construction. The filter and the identity contradict each other. \\
+\texttt{COMMAND\_LONG} CRC computed over \texttt{\&packet[1]}, \texttt{len-1} &
+The MAVLink CRC covers length, sequence, system, component, message id, payload
+and the message's extra-CRC byte, beginning after the STX. Starting at index~1
+and taking \texttt{len-1} bytes is neither the header nor the payload. It will
+fail against a real autopilot. \\
+``\texttt{COMMAND\_ACK} result~0'' reported while also reporting
+pre-arm checks blocked arming & Both cannot be true of the same command.
+ArduPilot acknowledges a refused arm with a non-zero result. \\
+Firmware version 4.6.3 cited &
+The vehicle in this project runs ArduCopter 3.6.12. A 4.6-era document does not
+describe it. \\
+\texttt{ARMING\_CHECK = 0} used to get past pre-arm &
+This disables the checks that would catch the wiring faults above. It is the
+opposite of a validation step. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Project 2: the LTE command link}
+
+\subsection{Intended architecture}
+
+STM32 flight controller $\to$ USB CDC ACM $\to$ Pi Zero 2W (\texttt{mavlink-router})
+$\to$ Quectel A7670 (PPP over LTE) $\to$ ZeroTier $\to$ ground PC.
+
+\begin{table}[htbp]
+\centering
+\caption{The link as configured, with the value that actually matters for each
+stage.}
+\label{tab:hw:stm32:lte}
+\small
+\begin{tabular}{@{}ll>{\raggedright\arraybackslash}p{0.44\linewidth}@{}}
+\toprule
+\textbf{Stage} & \textbf{Setting} & \textbf{Note} \\
+\midrule
+STM32 $\to$ Pi & \texttt{/dev/ttyACM0}, \SI{115200}{bit/s} & USB CDC ACM; the STM32 is a USB device, not a UART peer \\
+Pi router & UDP 14550 & \texttt{[SerialEndpoint 0]} to \texttt{[UdpEndpoint]} \\
+A7670 & \texttt{ppp0} & three AT ports, main port \texttt{/dev/ttyUSB2} \\
+Ground & ZeroTier IP, port 14550 & no port forwarding \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{What was achieved}
+
+An LTE \emph{transport}, and a heartbeat carried across it. Not a flight
+controller. The document's own description of the STM32 firmware is
+unambiguous: it ``sends a simple `HEARTBEAT 1' string over USB every second
+(simulated MAVLink heartbeat)'' -- a text string, not a MAVLink frame. A
+\texttt{mavlink-router} can forward a text string; a ground station cannot use
+it.
+
+\begin{corrected}[title={``Telemetry over LTE'' is a transport result}]
+The success criterion in the LTE documents -- ``the ground station shows a
+heartbeat from the flight controller over the LTE link'' -- is met by a string
+that begins with the word HEARTBEAT. It demonstrates the cellular path. It does
+not demonstrate any attitude control, and the same document's phase~2 (PID)
+and phase~3 (motor output) remain unproven.
+\end{corrected}
+
+\subsection{Defects in the LTE documentation}
+
+\begin{table}[htbp]
+\centering
+\caption{LTE-side defects, all of which prevent a build or a measurement.}
+\label{tab:hw:stm32:ltebugs}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.31\linewidth}>{\raggedright\arraybackslash}p{0.63\linewidth}@{}}
+\toprule
+\textbf{Defect} & \textbf{Why it matters} \\
+\midrule
+\texttt{CONFIG\_LSM6DS0} enable for an LSM6DSO &
+Different parts, different drivers. The Kconfig symbol is wrong, so the IMU
+driver is either absent or bound to the wrong device. \\
+\texttt{pwm\_set\_pulse\_dt()} called with raw nanoseconds &
+The period must be set (\texttt{pwm\_set\_period\_ns}); \texttt{PWM\_PERIOD\_NS}
+is defined but never used. ESC pulses will not have a defined frame rate. \\
+Final \texttt{main.c} is a stub &
+``Full code would include\ldots'' is not a listing. Nothing in the document can
+be built from it. \\
+PID mixes motor outputs but adds no throttle &
+An X-quad mix must be added to a throttle base. The mixer as printed commands
+zero throttle at zero error. \\
+Phase 4/5/6 success criteria never demonstrated &
+The document's own structure promises a result for each phase; three have none. \\
+Repositories cited without a commit &
+\texttt{MaroMetelski}'s F303 and PWM work is referenced by name only. The
+overlay in the document cannot be traced to a revision. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Project 3: the F303 flight-controller firmware}
+
+The August tutorials are the most complete of the August set: a Zephyr overlay for
+USART2 (PA2/PA3), an LSM6DSO-class IMU, a PID block, a four-channel PWM stage
+and an X-quad mixer. They report an LED heartbeat and a byte-received toggle,
+which is exactly the right first bring-up instrument. The July HITL tutorial
+described in Section~\ref{sec:hw:hitl} goes further and closes the mixer loop;
+what follows here is the August work, which did not.
+
+\begin{corrected}[title={``The PWM driver never pulsed''}]
+This chapter first stated that the PWM stage produced no measurable pulse and
+that the documents gave no resolution. That is true of the August FreeRTOS-era
+bring-up but not of the board. The July HITL bench
+(Section~\ref{sec:hw:hitl}) runs the same STM32F303 under Zephyr~3.7.0 and
+returns four distinct \SI{1350}{\micro\second} actuator commands to a
+\texttt{ACT,} line. What failed earlier was the pinmux and UART configuration,
+not the timer. The narrowed claim, which stands, is that \emph{no pulse was
+ever measured with a scope}: the HITL output is a logical value read back over
+the same UART. Anyone resuming this board should still scope PA6 (TIM3
+channel~1) with no ESC attached before trusting the mixer.
+\end{corrected}
+
+\section{Project 4: the Zephyr HITL bench}
+\label{sec:hw:hitl}
+
+One document in the July set describes something none of the others do: a
+complete hardware-in-the-loop bench for the STM32F3DISCOVERY under Zephyr
+v3.7.0. It is the only \emph{successfully demonstrated} closed loop in the
+whole STM32 record, and it was found in a five-page tutorial rather than in any
+of the larger reports.
+
+\subsection{What was built}
+
+\begin{table}[htbp]
+\centering
+\caption{The HITL bench, as specified. Every entry is a claim from the July
+document; the ``shown'' column is what the document's own transcript proves.}
+\label{tab:hw:stm32:hitl}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.22\linewidth}>{\raggedright\arraybackslash}p{0.43\linewidth}>{\raggedright\arraybackslash}p{0.27\linewidth}@{}}
+\toprule
+\textbf{Item} & \textbf{Specification} & \textbf{Shown by transcript} \\
+\midrule
+Board & STM32F3DISCOVERY, STM32F303xC, \texttt{stm32f3\_disco@E} & build command named \\
+RTOS & Zephyr v3.7.0, west build & flash step named \\
+Transport & USART2, PA2 (TX) / PA3 (RX), \SI{115200}{bit/s} & echo of sent frame \\
+PC side & Python 3 + \texttt{pyserial} on \texttt{/dev/ttyUSB0} & connection line \\
+Input & \texttt{HITL,roll,pitch,yaw,ax,ay,az,gx,gy,gz} & one frame, $\phi=\ang{5}$ \\
+Output & \texttt{R:..P:..Y:.. | M:.. | A:id} and \texttt{ACT,pwm1..4} & both lines \\
+Loop & PID on attitude, X-quad mixer, 4 PWM channels & \SI{5.00}{\degree} on \texttt{R:} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The transcript in the documentation is the evidence that matters. The bridge
+sends an attitude of \SI{5}{\degree} on roll with the accelerometer at
+\SI{9.81}{m/s^2} on $z$; the board answers with the frame parsed, an attitude
+of exactly \SI{5.00}{\degree}, a mixer output of $0.35$ on all four motors, and
+actuator commands of \SI{1350}{\micro\second}. A \emph{non-zero}, equal-to-all
+mixer output in response to roll-only input is precisely what an X-quad mixer
+must produce for an attitude error with no rate term yet -- and the
+\SI{1350}{\micro\second} is a real pulse width, not a computed number.
+
+\begin{finding}[title={The F303 could pulse a PWM channel after all}]
+Chapter~\ref{ch:hw:stm32} records that the PWM stage never produced a
+measurable pulse on the FreeRTOS-era firmware, and it recommends measuring
+PA6 before trusting any mixer code. The HITL bench contradicts the general
+form of that conclusion: on Zephyr 3.7.0, with the device tree doing the
+pinctrl work, the board returns four distinct \SI{1350}{\micro\second}
+commands. What failed earlier was the \emph{configuration}, not the
+peripheral. The verdict table below is updated accordingly -- the exact pin
+was still never scoped, so this is a logical output, not a measured edge.
+\end{finding}
+
+\subsection{The six faults, and what each one teaches}
+
+The document's value is not the bench; it is the fault log. Six failures, each
+with a cause and a fix, and five of the six are Zephyr-specific mistakes that
+would cost the same time again on any new board.
+
+\begin{table}[htbp]
+\centering
+\caption{Faults on the HITL bench. ``Symptom'' is the observation; ``cause''
+is the diagnosis the document gives.}
+\label{tab:hw:stm32:hitlfaults}
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.16\linewidth}>{\raggedright\arraybackslash}p{0.26\linewidth}>{\raggedright\arraybackslash}p{0.50\linewidth}@{}}
+\toprule
+\textbf{Fault} & \textbf{Symptom} & \textbf{Cause and fix} \\
+\midrule
+Duplicate HAL & \texttt{System\-Init} defined in both \texttt{libzephyr.a} and \texttt{stm32\-cube.a} & HAL included twice; remove Cube sources from \texttt{CMakeLists.txt} and let Zephyr supply it \\
+Missing CMSIS & \texttt{core\_cm4.h} not found & no Kconfig pulling the include path; enabling the I2C, SPI, PWM and sensor options brings it in \\
+Pinctrl & \texttt{GPIOA->MODER} reads \texttt{0x0} after reset & device-tree pinmux not applied; pins forced to AF mode with LL drivers \\
+UART RX & \texttt{USART\_CR1} reads \texttt{0x0} & peripheral not enabled and RX direction not set; \texttt{LL\_USART\_\-Enable} plus \texttt{Enable\-DirectionRx} \\
+Baud & garbage output & \SI{8}{\mega\hertz} assumed where the clock is \SI{72}{\mega\hertz}; stop overriding, let the driver set it \\
+Bridge & \texttt{SerialException}: ready but no data & port contention and no timeout; add exception handling and flush, close \texttt{picocom} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{note}[title={The pattern is the same one as the Pico rate bug}]
+Fault~2.5 in Table~\ref{tab:hw:stm32:hitlfaults} is the second time in this
+project that a wrong clock assumption produced garbage rather than an error.
+The Pico loop-rate defect of Chapter~\ref{ch:rate} was the same shape: a
+nominal number chosen from a datasheet instead of measured on the part. The fix
+here was to \emph{stop overriding} and trust the driver; the fix there was to
+\emph{count ticks}. Both amount to not letting a constant stand in for a
+measurement.
+\end{note}
+
+\subsection{Why this did not close the HIL rung}
+
+The bench is a genuine HIL environment in the sense of
+Table~\ref{tab:xil} -- a real controller with real I/O and a modelled plant --
+but the ``plant'' is a Python script emitting a fixed attitude, not a physics
+model. It proves that the data path, the parser and the mixer are wired
+correctly; it cannot prove that the closed loop is \emph{stable}, because there
+is no dynamics for it to be unstable against. Chapter~\ref{ch:hil} therefore
+keeps the F303 at the same rung: the bench closes the interface question and
+leaves the dynamical one open.
+
+\subsection{Source code}
+
+Only the files the document actually lists are reproduced. The July document
+names \texttt{prj.conf}, \texttt{boards/stm32f3\_disco.overlay} and
+\texttt{src/main.c} but prints none of them in full except two LL-driver
+fragments, which are given below verbatim. The bridge script is described but
+not quoted, so it is not reproduced here -- reproducing it from the description
+would be inventing evidence.
+
+\lstinputlisting[style=cpp, caption={Fault 5.3, verbatim: forcing USART2 pins to alternate function.}]{code/zephyr_hitl_pinctrl.c}
+\lstinputlisting[style=cpp, caption={Fault 5.4, verbatim: enabling the USART2 receiver.}]{code/zephyr_hitl_uart.c}
+\lstinputlisting[style=sh, caption={Build and flash, verbatim from the document.}]{code/zephyr_hitl_build.sh}
+
+\subsection{The build environment, and why it is worth recording}
+\label{sec:hw:stm32:docker}
+
+Every STM32 result in this chapter was built in a container. That fact appears
+nowhere in the earlier chapters and it is the cheapest reproducibility gain in
+the record: Table~\ref{tab:bench:matrix} scores reproducibility low precisely
+because the toolchain behind these binaries was unknown. It need not be. One
+document prints the entire environment, and it is fifteen lines.
+
+\begin{lstlisting}[style=sh, caption={The STM32 development container, verbatim from the document. Line numbers removed; no other change.}]
+FROM ubuntu:22.04
+RUN apt update && apt install -y \
+    git cmake ninja-build gperf \
+    ccache dfu-util device-tree-compiler wget \
+    python3 python3-pip python3-venv \
+    xz-utils file make gcc-multilib
+RUN pip3 install west
+RUN west init ~/zephyrproject
+RUN cd ~/zephyrproject && west update
+RUN cd ~/zephyrproject && west zephyr-export
+RUN pip3 install -r ~/zephyrproject/zephyr/scripts/requirements.txt
+RUN apt install -y gcc-arm-none-eabi
+WORKDIR /workspace
+\end{lstlisting}
+
+Three properties of that file explain failures elsewhere in this chapter. It
+pins the base image to \texttt{ubuntu:22.04} but nothing else, so a rebuild
+today pulls a different Zephyr, a different \texttt{west}, and a different
+\texttt{gcc-arm-none-eabi} than the one that produced the binary in the HITL
+transcript. It installs the toolchain \emph{after} the Zephyr SDK would normally
+be fetched, so the image relied on the host's compiler rather than the SDK --
+the same class of mismatch as fault~5.5, a nominal constant standing in for a
+measured one. And it creates the workspace at \texttt{\textasciitilde/zephyrproject},
+not \texttt{/workspace}, so the \texttt{WORKDIR} line points at a directory
+where the source is not.
+
+\begin{finding}[title={A Dockerfile is not yet a reproducible build}]
+Reproducibility needs three things a container gives you for free -- a named
+base image, a scripted toolchain, and no dependence on the host -- and two it
+does not: pinned \emph{versions} of the dependencies, and a lockfile. This
+Dockerfile has the first three and neither of the last two. To make the STM32
+results reproducible, tag the image, pin \texttt{west} and the SDK version, and
+record the container digest alongside the binary. That converts a
+fifteen-line convenience into an argument, and it is worth doing before any
+STM32 result is presented as verified.
+\end{finding}
+
+\section{Verdict on the STM32F303}
+
+\begin{table}[htbp]
+\centering
+\caption{STM32F303 summary. ``Documented'' means a claim appears in a report;
+``verified'' means the claim was re-checked for this thesis.}
+\label{tab:hw:stm32:verdict}
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.34\linewidth}ll>{\raggedright\arraybackslash}p{0.30\linewidth}@{}}
+\toprule
+\textbf{Claim} & \textbf{Doc.} & \textbf{Ver.} & \textbf{Remark} \\
+\midrule
+Pixhawk $\to$ STM32 receive and parse & yes & yes & integration report output \\
+STM32 $\to$ Pixhawk command accepted   & yes & no  & CRC and sysid wrong \\
+PWM output to ESCs                    & yes & logical & 4 $\times$ \SI{1350}{\micro\second} in HITL transcript; edge never scoped \\
+PID attitude loop closed              & yes & partial & HITL, synthetic plant, no dynamics \\
+IMU integrated                        & yes & no  & wrong Kconfig symbol \\
+USB CDC ACM enumerates                & yes & yes & \texttt{ttyACM0} seen on Pi \\
+Telemetry over LTE                    & yes & partial & transport only, text heartbeat \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The board did its job as a \emph{learning platform}: it is where the project
+learned MAVLink parsing, Zephyr, device trees, and how easily a link can look
+alive when it is not. It never became a flight controller. The Pico~2W inherited
+the one job that mattered -- running a control law at a fixed rate -- and the
+Pixhawk kept the job it was already doing.
+
+\begin{note}[title={A suggestion for anyone resuming this board}]
+Pick \emph{one} board, \emph{one} port and \emph{one} system id, and delete the
+other documents from the build. The chief failure mode of this project's STM32
+work was not one bug but five documents describing three wiring maps for the
+same connector, none of which could be checked against the others.
+\end{note}
+\chapter{Pixhawk 2.4.8: the reference that did the flying}
+\label{ch:hw:pixhawk}
+
+The Pixhawk is the only board on this vehicle that has commanded a motor in the
+air. It is also the board on which the project's most serious \emph{process}
+failure occurred -- twice -- and both failures are instructive because both
+involved the same error of method.
+
+\section{Role assigned to the Pixhawk}
+
+Two roles, in sequence. First, as the \textbf{golden reference}: the vehicle
+that flies while the custom controller is designed, and against whose logs and
+behaviour the custom controller is validated. Second, as the \textbf{guidance
+computer} in the distributed architecture: it keeps attitude, estimation,
+arming and failsafe; a companion computer or a Pico receives its telemetry and
+may, eventually, supply a rate command back.
+
+That division is the correct one for a small project. The Pixhawk 2.4.8 runs
+ArduCopter 3.6.12 on an STM32F427, has redundant IMUs, a barometer, a
+magnetometer, a full estimator and a mature failsafe implementation. Replacing
+any of that is many months of work; extending it is a tail of MAVLink messages.
+
+\section{Configuration performed}
+
+\begin{table}[htbp]
+\centering
+\caption{Pixhawk parameters that carry the project's links. Baud values are
+kbps shorthand. Both extra MAVLink ports are never enabled at once.}
+\label{tab:hw:pixhawk:params}
+\small
+\begin{tabular}{@{}lll>{\raggedright\arraybackslash}p{0.40\linewidth}@{}}
+\toprule
+\textbf{Parameter} & \textbf{Value} & \textbf{Port} & \textbf{Purpose} \\
+\midrule
+\texttt{SERIAL2\_PROTOCOL} & 2   & TELEM 2 (pins 2/3/6) & MAVLink v2 to Pi Zero \\
+\texttt{SERIAL2\_BAUD}     & 921 & TELEM 2 & \SI{921600}{bit/s}; requires a power cycle \\
+\texttt{SERIAL4\_PROTOCOL} & 2   & SERIAL4 & MAVLink v2 to Pico 2W \\
+\texttt{SERIAL4\_BAUD}     & 115 & SERIAL4 & \SI{115200}{bit/s} \\
+\texttt{LOG\_DISARMED}     & 1   & -- & logs attitude while disarmed; needed for replay \\
+\texttt{ARMING\_CHECK}     & 1   & -- & all checks on (was 0, restored) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Which connector is which}
+
+The parameter names and the silkscreen do not agree, and this cost the project
+real time. SERIAL2 is TELEM~2, not TELEM~1. The pin tables in
+Chapters~\ref{ch:hw:pico} and~\ref{ch:hw:schematic} use the
+\emph{signal} numbering (pin~2 = TX out of the Pixhawk, pin~3 = RX into it,
+pin~6 = GND), which is the only numbering that stays true across the 2.4.8's
+variant connectors.
+
+\subsection{Three rules that were learned the hard way}
+
+\begin{enumerate}[itemsep=3pt]
+  \item \textbf{Never connect the Pixhawk \SI{5}{V} pin to a Pico or a Pi.}
+        Both boards are powered separately; the two \SI{5}{V} rails are tied
+        together only by a mistake.
+  \item \textbf{Always connect the grounds.} An intermittent link is worse than
+        a dead one, because it produces partial successes.
+  \item \textbf{\SI{3.3}{V} logic only.} A \SI{5}{V} USB-TTL adapter on a
+        Pixhawk UART is an out-of-spec input. The boards in this project are
+        all \SI{3.3}{V} parts, so a direct connection is both simpler and
+        safer.
+\end{enumerate}
+
+\subsection{Tuning the vehicle in QGroundControl: what the July sheet specified}
+
+A separate five-page sheet, written in July, records the intended QGC
+configuration for the Holybro X500~V2 build. It is the only document in the
+project that states the airframe, the battery and the radio stream rates in one
+place, so the parts that agree with the November dump are worth keeping. Several
+parts do not agree, and two of them would stop the aircraft flying or damage
+it.
+
+\begin{table}[htbp]
+\centering
+\caption{The July QGC configuration, checked against the ArduCopter 3.6.12
+parameter definitions and the 13--14 November dump (\texttt{pixNov13.param}).}
+\label{tab:hw:pixhawk:qgc}
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}@{}}
+\toprule
+\textbf{Parameter} & \textbf{July sheet} & \textbf{Verified} & \textbf{Note} \\
+\midrule
+\texttt{FRAME\_CLASS}      & 1  & 1  & quadcopter; agrees \\
+\texttt{FRAME\_TYPE}       & 10 & 1  & \textbf{10 is Y6B, a six-motor Y}; X is 1 \\
+\texttt{MOT\_PWM\_TYPE}    & 0  & -- & standard PWM; not in dump, plausible default \\
+\texttt{SERIAL3\_PROTOCOL}& 5  & 5  & GPS; agrees \\
+\texttt{SERIAL3\_BAUD}     & 38400 & 38 & kbps shorthand; agrees \\
+\texttt{SERIAL1\_PROTOCOL}& 1  & 9  & \textbf{1 is MAVLink; the aircraft carries the TF-Luna rangefinder on TELEM 1} \\
+\texttt{SERIAL1\_BAUD}     & 57600 & 115 & \textbf{conflicts}; LiDAR runs at \SI{115200}{bit/s} \\
+\texttt{BATT\_CAPACITY}    & 4000 & 5200 & pack differs; failsafe thresholds follow the wrong number \\
+\texttt{BATT\_LOW\_VOLT}   & 14.0 & 10.8 & \textbf{\SI{14.0}{V} on a 3-cell pack is below empty} \\
+\texttt{BATT\_CRT\_VOLT}   & 13.6 & 10.2 & same fault \\
+\texttt{BATT\_AMP\_PERVOLT}& 17.0 & 17.0 & 3DR Power Brick default; correct \\
+\texttt{BATT\_VOLT\_MULT}  & 10.1 & 10.1 & Pixhawk Power Brick; correct \\
+\texttt{ARMING\_CHECK}     & 1  & 0 (then 1) & correct intent; the dump shows it was later 0 \\
+\texttt{FS\_GCS\_ENABLE}   & 1  & 1  & ground-station failsafe on \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{corrected}[title={\texttt{FRAME\_TYPE = 10} is not an X configuration}]
+In ArduCopter 3.6.12 the parameter takes \texttt{0:Plus, 1:X, 2:V, 3:H,
+4:V-Tail, 5:A-Tail, 10:Y6B}. A value of 10 selects the six-motor Y frame, so
+the quad would be mixing four outputs for a six-motor geometry. The aircraft
+flew with \texttt{FRAME\_TYPE = 1}, and that is the correct value. Any reader
+copying the July sheet would set the wrong frame.
+\end{corrected}
+
+\begin{recomputed}[title={The battery thresholds are for the wrong pack}]
+The July sheet sets \texttt{BATT\_LOW\_VOLT = 14.0} and
+\texttt{BATT\_CRT\_VOLT = 13.6}, and states its own pack as ``4S 4000\,mAh
+14.8\,V'' with ``3.5\,V/cell'' and ``3.4\,V/cell'' in the descriptions. Those
+per-cell figures and the voltages do not agree with this aircraft:
+\SI{14.0}{V} is \SI{3.5}{V} per cell only for a \emph{4-cell} pack, whereas the
+propulsion work of Chapters~\ref{ch:propulsion}--\ref{ch:powersim2} is on a
+3-cell \SI{11.1}{V} pack, for which \SI{14.0}{V} is above full charge and the
+low-battery failsafe could never fire.
+
+The November dump does not fix this. Its \texttt{BATT\_LOW\_VOLT} is
+\SI{10.8}{V}, which is \SI{3.6}{V} per cell, and \SI{3.6}{V} is a resting
+voltage, not a reserve: at \SI{3.6}{V} per cell under load the vehicle has
+already left the usable part of the discharge curve. The dump records what the
+aircraft was set to, not what is safe. Neither document contains a correct 3S
+low-voltage threshold; the correct value for this pack is
+\SI{3.5}{V}\,$\times$\,3\,$=$\,\SI{10.5}{V}, with the critical threshold left at
+\SI{3.4}{V} per cell (\SI{10.2}{V}, which the dump does have right).
+\end{recomputed}
+
+\begin{note}[title={The useful part of the sheet}]
+Three things in it are worth keeping. First, the \texttt{SR1\_*} stream-rate
+set (all six groups at 2, or \SI{4}{\hertz}) is a reasonable rate for an
+off-board controller and is the setting to copy if a MAVLink consumer is ever
+attached to TELEM~1. Second, the note that Pixhawk outputs can be zeroed with
+\texttt{SERVO1\_MIN/MAX = 0} before handing the ESCs to another board is a
+sound way to guarantee the autopilot cannot command a motor while a second
+controller is trusted. Third, its closing sentence -- the Pixhawk keeps EKF,
+navigation and RC, while the second board handles low-level motor control -- is
+exactly the division of labour Chapter~\ref{ch:hw:pixhawk} defends. Only the
+parameter values were wrong, not the architecture.
+\end{note}
+
+\subsection{As-built, intended, and safe}
+
+Three different parameter sets exist in this project and they must not be
+confused. The July sheet is what was \emph{intended}; the November dump is what
+the aircraft was actually set to and what produced the logs used throughout
+this thesis; the third column is what the aircraft \emph{should} carry before
+it flies again. The rule for a reader is: copy column~2 if you are reproducing
+the results in this document, copy column~3 if you intend to fly.
+
+\begin{table}[htbp]
+\centering
+\caption{The three states of the same aircraft. ``As-built'' is
+\texttt{pixNov13.param}; ``intended'' is the July QGC sheet; ``safe'' is the
+author's recommendation, with the reason given for every entry that differs
+from as-built.}
+\label{tab:hw:pixhawk:three}
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.19\linewidth}lll>{\raggedright\arraybackslash}p{0.34\linewidth}@{}}
+\toprule
+\textbf{Parameter} & \textbf{As-built} & \textbf{Intended} & \textbf{Safe} & \textbf{Why} \\
+\midrule
+\texttt{FRAME\_TYPE}     & 1  & 10 & 1  & 1 is X; 10 is Y6B, six motors \\
+\texttt{FRAME\_CLASS}    & 1  & 1  & 1  & all three agree \\
+\texttt{ARMING\_CHECK}   & 0  & 1  & 1  & with 0 the aircraft arms with a dead compass \\
+\texttt{COMPASS\_USE}    & 0  & 1  & 1  & 0 was set for indoor flight; restore outdoors \\
+\texttt{SERIAL1\_PROTOCOL} & 9 & 1 & 9  & 9 is the TF-Luna; 1 is MAVLink and evicts it \\
+\texttt{SERIAL1\_BAUD}   & 115 & 57600 & 115 & LiDAR line rate; the sheet's figure is a SiK default \\
+\texttt{SERIAL2\_PROTOCOL} & 2 & -- & 2  & MAVLink to the Pi Zero \\
+\texttt{SERIAL2\_BAUD}   & 57 & -- & 921 & 57 is the SiK seed Chapter~\ref{ch:pi} diagnoses \\
+\texttt{SERIAL4\_PROTOCOL} & 0 & -- & 2 & MAVLink to the Pico, when the Pico is attached \\
+\texttt{BATT\_CAPACITY}  & 5200 & 4000 & by pack & set to the pack actually fitted \\
+\texttt{BATT\_MONITOR}   & 0 & 4 & 4 & 0 disables the battery sensor; the thresholds below then have no effect \\
+\texttt{BATT\_LOW\_VOLT} & 10.8 & 14.0 & 10.5 & \SI{3.5}{V}/cell on 3S; 14.0 is a 4S figure \\
+\texttt{BATT\_CRT\_VOLT} & 10.2 & 13.6 & 10.2 & \SI{3.4}{V}/cell; the dump is already right \\
+\texttt{BATT\_FS\_LOW\_ACT} & absent & 0 & 1 & absent means the default; 0 means the warning does nothing \\
+\texttt{SERVO1--4\_MIN}  & 1100 & 0 & 1100 & 0 only while a second board owns the ESCs \\
+\texttt{SERVO1--4\_MAX}  & 1900 & 0 & 1900 & restore before handing motors back \\
+\texttt{FS\_THR\_VALUE}   & 975 & -- & 1050 & see Chapter~\ref{ch:params}: raised after the audit \\
+\texttt{FS\_GCS\_ENABLE}  & 1 & 1 & 1 & agree \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{finding}[title={The aircraft was never configured in a state that was safe \emph{and} correct}]
+The July sheet has the right safety intent (\texttt{ARMING\_CHECK~=~1}) and the
+wrong airframe, link and battery values. The November dump has the right
+airframe and link values and the wrong safety state: \texttt{ARMING\_CHECK~=~0},
+and \texttt{BATT\_MONITOR~=~0}, which means the battery voltage is not measured
+at all -- so the capacity and threshold parameters below it are inert whatever
+they say. Neither set could have been copied and flown as it stood. This is the
+same defect the rest of this thesis documents, in configuration form: two
+documents each largely right, and no single artefact that is entirely right.
+\end{finding}
+
+\section{What the Pixhawk did well}
+
+\begin{table}[htbp]
+\centering
+\caption{Subsystems confirmed working on the Pixhawk.}
+\label{tab:hw:pixhawk:works}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.30\linewidth}>{\raggedright\arraybackslash}p{0.62\linewidth}@{}}
+\toprule
+\textbf{Subsystem} & \textbf{Evidence} \\
+\midrule
+Attitude and rates logged & log 247, \SI{400}{\hertz} gyro record, 25\,548 usable samples of manoeuvre \\
+LiDAR & TF-Luna at \SI{0.89}{m} live; \SI{0.13}{m} after a connector fix \\
+Gimbal pass-through & RC7/AUX1 and RC6/AUX2, $\pm$\SI{1}{\micro\second} over \SI{110}{\degree} of rotation \\
+Two compasses & external and internal both report a sane field \\
+GPS & 11--19 satellites, valid coordinates \\
+Radio failsafe & FS-i6 channel~3 at $-100\,\%$, \texttt{FS\_THR\_VALUE} 1050 \\
+Indoor estimator & internal compass disabled, GPS inhibited, baro/LiDAR altitude, no 9818\,m glitch \\
+Custom firmware & panel built and flashed; 12 API errors resolved \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{What went wrong, and what the error was}
+
+Two incidents are recorded in the project's own documents and both are the same
+mistake: \emph{a claim of success whose evidence could not fail}.
+
+\begin{corrected}[title={Incident 1: the companion-computer link}]
+The Pi Zero bridge printed \texttt{MAVLink connection ready} on every start.
+The message came from a line that ran unconditionally, after opening the wrong
+UART at the wrong baud. \texttt{SERIAL2\_BAUD} was 57 when the intended value
+was 921, and the Pi was reading its mini-UART. A dead wire and a live wire
+produced identical output. The link is now checked by a tool that proves both
+directions and exits non-zero on silence.
+\end{corrected}
+
+\begin{corrected}[title={Incident 2: the compass}]
+The first parameter audit recorded the internal compass as ``permanently
+failed''. The second audit, on the same airframe, read a valid field from it.
+The first measurement was wrong, and the conclusion built on it -- that only
+one compass was available -- was wrong with it.
+\end{corrected}
+
+\section{What the Pixhawk cannot do, and why the project needed the others}
+
+\begin{table}[htbp]
+\centering
+\caption{Limits of the Pixhawk that motivated the other two boards.}
+\label{tab:hw:pixhawk:limits}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.30\linewidth}>{\raggedright\arraybackslash}p{0.62\linewidth}@{}}
+\toprule
+\textbf{Limit} & \textbf{Consequence} \\
+\midrule
+Inner loop is not user code &
+An adaptive law inside ArduCopter shares timing with a full autopilot; a bug
+there takes the aircraft with it. Hence the Pico. \\
+No camera, no ROS 2, no VPN & Video, telemetry routing and remote access need a
+Linux host. Hence the Pi Zero. \\
+Pre-arm gate is strict &
+Indoors, without GPS and with a radio at the wrong failsafe value, the vehicle
+will not arm. This is correct behaviour and was treated as a fault for a while. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Verdict on the Pixhawk}
+
+It is the substrate on which every real result in this thesis rests, and it was
+never modified to produce them. Its value is exactly that: a stable, well
+understood platform whose behaviour can be treated as ground truth while
+everything around it is uncertain. The recommendation that follows from both
+incidents above is to keep it that way, and to treat every claim made about
+the other two boards as unproven until it is measured against a Pixhawk log.
+\chapter{Wireless links: LTE, SiK, OpenHD, and spectrum}
+\label{ch:hw:links}
+
+This chapter covers the wireless work that ran alongside the three boards. It is
+deliberately short on ambition and long on state: almost everything here is a
+transport that has been shown to carry bytes, and almost nothing is a control
+link that has been shown to carry \emph{commands}.
+
+\section{The three-link design}
+
+\begin{table}[htbp]
+\centering
+\caption{The claimed triple-redundant link. ``Status'' is what was actually
+observed, not what was planned.}
+\label{tab:hw:links:triple}
+\footnotesize
+\begin{tabular}{@{}lll>{\raggedright\arraybackslash}p{0.26\linewidth}@{}}
+\toprule
+\textbf{Link} & \textbf{Hardware} & \textbf{Status} & \textbf{Observed} \\
+\midrule
+5.8\,GHz video + MAVLink & RTL8812AU, OpenHD & works & video to \texttt{QOpenHD}, MAVLink forwarded \\
+433\,MHz telemetry & Holybro SiK, NETID paired & works & \SI{64}{kbps} air rate, 422\,MHz \\
+4G/LTE backup & A7670, Open5GS + srsRAN & transport & PPP link, UDP routed, PLMN mismatch \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{finding}[title={``Redundant'' is a claim about failover, not about counting}]
+Three links existed and no code chose between them. Redundancy requires a
+decision function with hysteresis and a defined behaviour when two links
+disagree. The project has three transports and a fourth component, the RTL-SDR,
+that can watch the spectrum but is not connected to any switch.
+
+\begin{corrected}[title={A failover rule \emph{was} specified; it was never built}]
+This finding first said the decision function ``was never written'', as though no
+one had considered it. One document specifies it precisely: \emph{if LTE
+latency exceeds \SI{200}{ms}, fall back to the SiK radio}, with a stated success
+criterion of ``a simulated LTE dropout causes seamless switch to SiK without
+loss of control''. That is a usable design. It was never implemented, never
+tested, and no code in the record evaluates latency at all. ``Specified but not
+built'' is the accurate statement, and it is a smaller gap than the one this
+finding originally implied -- the design exists, only the work does not.
+\end{corrected}
+
+A \SI{200}{ms} threshold is also generous enough to be unsafe as written: it
+exists to detect a link that has stopped carrying \emph{commands}, and a vehicle
+on a live control link cannot tolerate a fifth of a second of stale input before
+anyone notices. The rule answers the right question with too permissive a
+number, which is a second reason to treat it as a starting point rather than a
+design.
+\end{finding}
+
+\section{The private LTE core}
+
+\begin{table}[htbp]
+\centering
+\caption{Ground-station LTE stack as deployed.}
+\label{tab:hw:links:lte}
+\footnotesize
+\begin{tabular}{@{}ll>{\raggedright\arraybackslash}p{0.44\linewidth}@{}}
+\toprule
+\textbf{Component} & \textbf{Version / config} & \textbf{Note} \\
+\midrule
+Open5GS core & 2.8.0, 17 services & MME, SGW, PGW, HSS; MongoDB; WebUI on 9999 \\
+srsRAN 4G eNodeB & 25.10.0, SoapySDR & Band~3, EARFCN~1200 (\SI{1805}{MHz}), HackRF One \\
+PLMN & 001/01, TAC 1 & mismatch resolved; S1 Setup later confirmed \texttt{001:01} \\
+ZeroTier & both ends & Pi on \texttt{10.173.249.5}, PC on \texttt{10.173.249.142} \\
+Ground host & Jetson Nano 4\,GB & Ubuntu; ROS 2 installed, AI not \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The one fault discussed most in this chapter is a PLMN mismatch between the
+eNodeB and the MME. It is a configuration error with a one-line cause and a slow
+diagnosis: the packets arrive, the S1 interface is up, and the attach is refused
+because two configuration files disagree about the network identity. The record
+is inconsistent about whether it was ever fixed, an inconsistency that
+Section~\ref{sec:hw:lte:built} resolves against the later evidence.
+
+\section{What the spectrum and packet tools did}
+
+RTL-SDR and HackRF power scans located Rogers' Band~3 signal and confirmed the
+eNodeB's own transmission. Wireshark capture showed MAVLink UDP traffic on the
+LTE interface. Neither tool produced a measurement that entered a control
+decision. They are instruments, not subsystems, and should be documented as
+such.
+
+\section{The honest state of the radio layer}
+
+\begin{table}[htbp]
+\centering
+\caption{Raw versus packaged telemetry on the LTE path.}
+\label{tab:hw:links:packaging}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.28\linewidth}>{\raggedright\arraybackslash}p{0.34\linewidth}>{\raggedright\arraybackslash}p{0.30\linewidth}@{}}
+\toprule
+\textbf{Layer} & \textbf{What was sent} & \textbf{Verified by} \\
+\midrule
+LTE transport & PPP frames, ARP, ICMP, UDP & ping, Wireshark \\
+MAVLink router & UDP 14550 between Pi and PC & \texttt{mavlink-\allowbreak router} log \\
+``Heartbeat'' & a \emph{text} string beginning \texttt{HEARTBEAT} & serial echo \\
+Autopilot heartbeat & a real \texttt{HEARTBEAT} frame with sysid 1 & \textbf{never} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The last row is the one that matters for the thesis. A ground station cannot
+parse the third row, and a link that carries a string is not evidence that it
+will carry a frame at a bounded latency.
+
+\begin{note}[title={Measure round-trip latency before anyone flies on LTE}]
+The documents contain no \emph{MAVLink} latency figure for the LTE path. What
+they do contain is one ICMP figure, \SI{34.7}{ms} to
+\texttt{8.8.8.8} through \texttt{ppp0} (Section~\ref{sec:hw:lte:built}), taken
+once, in June, with a single packet quoted. Cellular links add base-station
+scheduling and buffering that can put hundreds of milliseconds on a packet
+without dropping it -- precisely the failure a bandwidth or ping test does not
+reveal. Any claim that LTE can serve as a \emph{control} backup must be backed
+by a timestamped round-trip series of MAVLink frames, not by four pings.
+\end{note}
+
+\section{The LTE transport, as built}
+\label{sec:hw:lte:built}
+
+The rest of this chapter reads as a list of things that were not done. This
+section is the part that was: the A7670 module was brought up as a PPP modem
+and carried real IP traffic off the Pi. It is the only cellular path in the
+project with an end-to-end demonstration, and the recipe is short enough to
+reproduce.
+
+\subsection{What was demonstrated}
+
+\begin{table}[htbp]
+\centering
+\caption{The A7670 user-plane path, June 2026. Every row is from a transcript
+in the source document, not from a summary of it.}
+\label{tab:hw:lte:evidence}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.43\linewidth}>{\raggedright\arraybackslash}p{0.29\linewidth}@{}}
+\toprule
+\textbf{Step} & \textbf{Observation} & \textbf{Proves} \\
+\midrule
+Enumeration & \texttt{1e0e:9011}, three ports, \texttt{/dev/ttyUSB2} is AT & USB and modem present \\
+PPP up & \texttt{ppp0} UP, \texttt{25.152.35.220} peer \texttt{10.64.64.64/32} & an LTE bearer exists \\
+Internet & \texttt{ping -I ppp0 8.8.8.8} returns, \SI{34.7}{ms} TTL 115 & packets leave the operator network \\
+Capture & \texttt{tcpdump -i ppp0 -w lte\_traffic.pcap} & user-plane frames recorded \\
+Transfer & \texttt{scp} from \texttt{openhd@192.168.3.1} to the PC & the two networks are bridged \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+What it does not prove is equally important: seven packets were captured, and
+the capture is described as ICMP echo requests and replies. Nothing in the
+record shows a MAVLink frame crossing \texttt{ppp0}, and nothing shows how long
+one took compared with one crossing the SiK radio. The gap between this and a
+control link is three specific pieces of work, listed at the end of this
+chapter.
+
+\subsection{The PPP recipe}
+
+The module appears as a serial modem, not as an Ethernet device, so PPP is the
+only route to an IP interface without a QMI or ECM driver. Four files and one
+command.
+
+\begin{enumerate}[itemsep=3pt]
+  \item \textbf{Stop the services that will fight for the port.}
+        \texttt{ModemManager} probes \texttt{/dev/ttyUSB2} and sends its own AT
+        commands, which corrupts the chat script mid-dial.
+  \item \textbf{A peer file} at \texttt{/etc/ppp/peers/a7670} naming the port,
+        the \SI{115200}{bit/s} line rate, \texttt{defaultroute} and the chat
+        script.
+  \item \textbf{A chat script} at \texttt{/etc/ppp/chat-a7670} that sets the
+        PDP context with \texttt{AT+CGDCONT} and dials \texttt{ATD*99\#}.
+  \item \textbf{\texttt{pppd call a7670}}, after which \texttt{ppp0} appears.
+\end{enumerate}
+
+Three details in that recipe are the ones that cost time, and each is the
+reason a first attempt fails:
+
+\begin{finding}[title={The AT commands that matter, and why each one is there}]
+\texttt{ATE0} turns echo off; without it the modem repeats every command back
+and \texttt{chat} loses synchronisation. \texttt{AT+CGDCONT=1,"IP",<APN>}
+defines the PDP context and must name the operator's APN, not a placeholder --
+this was Rogers, with \texttt{ltemobile.apn}, and the alternatives are recorded.
+\texttt{ATD*99\#} is the dial string for a packet-data call in PPP mode; any
+other number never connects. The \texttt{ABORT} lines are what make the script
+fail loudly instead of hanging: without them a busy or missing carrier waits
+out the timeout and appears to succeed.
+\end{finding}
+
+\begin{corrected}[title={The PLMN mismatch was resolved, not outstanding}]
+The paragraph above calls the PLMN mismatch the chapter's most discussed fault.
+A later summary of the project records it under \emph{completed} work --
+``PLMN correction to 001/01'' -- and a document reporting the S1 Setup
+succeeding confirms the result with \texttt{plmn\_id 001:01}. The fault was
+real and it was fixed. What the record cannot show is which version of the two
+configuration files produced the successful attach, so this thesis states the
+fault and the fix and does not claim to know the moment between them.
+
+The same summary contradicts itself on the point: the identical mismatch also
+appears under ``remaining work'', estimated at thirty minutes. A reader should
+treat the completed entry as authoritative, because it is the one corroborated
+by an S1 Setup log, and treat the duplicate as an artefact of the document
+having been assembled from two sessions.
+\end{corrected}
+
+\subsection{The MAVLink router, and why it was cross-compiled}
+
+The router that forwards frames from the STM32's USB serial port to UDP was
+built on the PC rather than on the Pi. The reason given in the record is clock
+skew and limited resources on the Pi~Zero~2W; the practical result is a static
+armv7 binary copied across with \texttt{scp}. Two details of that
+configuration are worth keeping, because both were fixes:
+
+\begin{itemize}[itemsep=3pt]
+  \item \texttt{TcpServerPort = 0} disables the TCP server. With it enabled the
+        service logged IPv6 errors on a network that had no IPv6 route, and
+        restarted under \texttt{Restart=always}.
+  \item The user running the service must be in the \texttt{dialout} group, or
+        \texttt{/dev/ttyACM0} cannot be opened and the endpoint silently
+        yields nothing.
+\end{itemize}
+
+\subsection{The spectrum scan}
+
+The scan that located the Band~3 downlink is a single command, and it is worth
+recording because the thesis previously said only that a scan ``happened'':
+
+\begin{lstlisting}[style=sh, caption={Power scan of the Band~3 downlink, 1805--1880\,MHz in 1\,MHz steps, 40\,dB gain, one sweep.}]
+rtl_power -f 1805M:1880M:1M -i 1 -g 40 -1 > lte_scan.csv
+\end{lstlisting}
+
+The reported result is a clear peak at \SI{1805}{MHz}, which is the bottom edge
+of Band~3 and agrees with the eNodeB's \texttt{dl\_earfcn} of 1200 -- the
+centre frequency of EARFCN~1200 is exactly \SI{1805}{MHz}. This is the one
+place in the project where an independent instrument confirmed the eNodeB was
+transmitting, and the agreement is a stronger check than the scripts
+themselves claim.
+
+\begin{corrected}[title={The eNodeB is on EARFCN 1200, not 2685}]
+Table~\ref{tab:hw:links:lte} gave the srsRAN eNodeB as ``Band~3, EARFCN 2685''.
+Every source document gives 1200 for the downlink and 19500 for the uplink, and
+the \texttt{enb.conf} of Appendix~\ref{app:lte} confirms it. The two figures are
+not near-equivalent: EARFCN~1200 is \SI{1805.0}{MHz} and EARFCN~2685 is
+\SI{1953.5}{MHz}, \SI{148}{MHz} apart, at the opposite end of the band. The scan
+peaking at \SI{1805}{MHz} settles which one the hardware was actually doing.
+\end{corrected}
+
+\subsection{What would close the gap to a control link}
+
+Three items, in order, each testable on the bench:
+
+\begin{enumerate}[itemsep=3pt]
+  \item \textbf{Route a real MAVLink frame over \texttt{ppp0}.} Add a
+        \texttt{UdpEndpoint} to the router pointing at the ground station's
+        \texttt{ppp0}-side address, and capture with \texttt{tcpdump}. Success
+        is a parsed \texttt{HEARTBEAT} in QGroundControl, not a received
+        packet.
+  \item \textbf{Record a round-trip series.} Timestamp requests and responses in
+        the same process, at least a thousand samples, and publish the median,
+        95th percentile and maximum. A single \SI{34.7}{ms} ping is an anecdote;
+        a distribution is a measurement.
+  \item \textbf{Implement the failover rule.} A \SI{200}{ms} latency threshold
+        is specified in one document and no code evaluates it. Implement it,
+        tighten the number, and test it with an injected dropout. Until then,
+        three links are three links and not a redundant link, as
+        Table~\ref{tab:hw:links:triple} already states.
+\end{enumerate}
+
+\section{The LTE theory the project assumed}
+\label{sec:hw:lte:theory}
+
+The private core works, and Section~\ref{sec:hw:lte:built} shows it carried
+packets. What the record never states is the model of LTE that the configuration
+assumed. The project's own thesis draft supplies it in a short theory chapter,
+and it is worth keeping for three reasons: it names the interfaces the
+configuration files actually configure, it predicts the latency the project
+measured, and one of its claims is wrong in a way that matters.
+
+\subsection{Where each piece sits}
+
+An LTE network is three entities, not one:
+
+\begin{table}[htbp]
+\centering
+\caption{The LTE entities and which configuration file in
+Appendix~\ref{app:lte} configures each.}
+\label{tab:hw:lte:entities}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.14\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.34\linewidth}>{\raggedright\arraybackslash}p{0.24\linewidth}@{}}
+\toprule
+\textbf{Entity} & \textbf{Is} & \textbf{Role here} & \textbf{Configured by} \\
+\midrule
+UE & the user's modem & the A7670, attach and PDP context & \texttt{chat-a7670} \\
+eNodeB & the base station & HackRF~One under srsRAN, the radio and scheduler & \texttt{enb.conf} \\
+EPC & the core & MME, SGW, PGW, HSS under Open5GS; authentication, IP allocation & \texttt{mme.yaml} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Three protocol interfaces join them, and the configuration files map onto them
+exactly:
+
+\begin{itemize}[itemsep=3pt]
+  \item \textbf{S1AP} between the eNodeB and the MME, over SCTP on port 36412.
+        This is the one the record shows working: the \texttt{S1 Setup}
+        message succeeding with \texttt{plmn\_id 001:01} is an S1AP exchange,
+        and it is the reason a PLMN mismatch in the two files stops everything.
+  \item \textbf{NAS} between the UE and the MME, for attach, authentication and
+        session management. The chat script is the only part of the project that
+        touches NAS, and only indirectly: \texttt{AT+CGDCONT} asks the modem to
+        create a PDP context, which the modem then negotiates with the core.
+  \item \textbf{GTP-U} carries the user's IP packets between the eNodeB and the
+        gateway. It is invisible in this project. Once \texttt{ppp0} is
+        \texttt{UP}, everything above it looks like any other IP interface, and
+        that transparency is the whole point of the design.
+\end{itemize}
+
+This matters for reading the thesis critically because the project's evidence
+maps onto this model unevenly. The S1AP layer is proven by a log line. The NAS
+layer is proven only by the modem's own \texttt{CONNECT}. The user plane is
+proven by a ping. Nothing in the record instruments GTP-U, so the claim ``the
+LTE link works'' rests on the topmost layer only.
+
+\subsection{The sub-10\,ms claim, and what was actually measured}
+
+The theory chapter states that LTE has ``low latency (sub-10\,ms)''. Taken at
+face value this makes an LTE control link look better than the SiK radio, whose
+\SI{64}{kbps} air rate is the project's only proven MAVLink transport.
+
+That is a category error, and it is the single most useful thing to say about
+the fetched theory. The sub-10\,ms figure is the one-way latency of the
+\emph{radio interface} on an unloaded network -- the time from a full
+transmission buffer to a received grant. It excludes the scheduling queue a
+shared cell introduces, the S1 and SGi hops, the operator's own routing, and
+anything above it. The project's own measurement of \SI{34.7}{ms} for an ICMP
+round trip through \texttt{ppp0} is roughly an order of magnitude larger, and
+ICMP is the \emph{easiest} thing to get through a link: no queue of commands, no
+retransmission policy, no application waiting for a reply of its own.
+
+\begin{recomputed}[title={What \SI{34.7}{ms} implies for a control loop}]
+If an LTE round trip is \SI{34.7}{ms}, a command that needs an acknowledgement
+before the next one is computed puts a hard ceiling on the control rate. The
+thesis's reference rate is \SI{400}{Hz}, or \SI{2.5}{ms} per step: an LTE round
+trip is \num{13.9} reference steps long. The reciprocal is the figure that
+matters for control: an ack-and-advance protocol over \texttt{ppp0} could issue
+at most about \SI{29}{Hz} of commands, however idle the link otherwise was.
+This is the arithmetic behind the thesis's position that LTE is a telemetry and
+command path and not a control link: the controllers of
+Chapters~\ref{ch:rate}--\ref{ch:validation} are designed for \SI{400}{Hz}, and a
+\SI{34.7}{ms} round trip cannot carry them. What the SiK link's own round trip
+is has never been measured, so the comparison this thesis would like to make
+between the two -- rather than between one of them and the reference rate --
+is still missing.
+\end{recomputed}
+
+\subsection{The radio: two SDRs, one of them a base station}
+
+The project used two software-defined radios for opposite jobs, and the theory
+chapter's figures are worth keeping because they explain a hardware choice:
+
+\begin{table}[htbp]
+\centering
+\caption{The two software-defined radios and why each was assigned its role.}
+\label{tab:hw:lte:sdr}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.16\linewidth}>{\raggedright\arraybackslash}p{0.22\linewidth}>{\raggedright\arraybackslash}p{0.56\linewidth}@{}}
+\toprule
+\textbf{Radio} & \textbf{Range} & \textbf{Role, and the consequence} \\
+\midrule
+HackRF~One & \SI{1}{MHz}--\SI{6}{GHz}, \SI{20}{MHz} & Transmits the eNodeB. Half-duplex: it can transmit or receive, not both at once, so a full duplex deployment is impossible on one device. \\
+RTL-SDR (R820T) & \SI{24}{MHz}--\SI{1.7}{GHz} & Receive only. Adequate for watching Band~3 at \SI{1805}{MHz}, which is why the scan of Section~\ref{sec:hw:lte:built} could be done at all, and incapable of being the base station. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The half-duplex limit is not a footnote. It means the private cell was
+demonstrated in one direction at a time in any given instant, which is one
+further reason the record's careful wording -- ``transport'' rather than
+``control link'' -- is correct.
+
+\chapter{Simulation: SITL, JSBSim, and the missing AutonomySim}
+\label{ch:hw:sitl}
+
+Every board in this project was, at some point, described as having been tested
+in simulation. This chapter records what the simulations were, what they
+validated, and -- more usefully -- what they could never validate.
+
+\section{Four simulation efforts, not one}
+
+\begin{table}[htbp]
+\centering
+\caption{Simulation work in the project, in date order.}
+\label{tab:hw:sitl:list}
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.30\linewidth}>{\raggedright\arraybackslash}p{0.42\linewidth}@{}}
+\toprule
+\textbf{Effort} & \textbf{Tooling} & \textbf{Purpose and outcome} \\
+\midrule
+Python 6-DOF (Ch.~\ref{ch:dynamics}) & NumPy ODE & Linear dynamics, response and stability; the model that produced the reference trajectories \\
+SITL at a named location & ArduPilot SITL, MAVProxy, Mission Planner & Prove the ArduCopter build runs and a GCS connects; location 45.331148\,N, $-75.743232$\,W \\
+SITL with JSBSim & \texttt{sim\_vehicle.py --model jsbsim} & Higher-fidelity X500~V2 airframe for the Python bridge; \texttt{SET\_ATTITUDE\_TARGET} accepted by the simulated autopilot \\
+PX4-on-Pico proposal & PX4, Zephyr, NuttX & A port of PX4 to RP2350; never begun \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{What the SITL work proved}
+
+The SITL runs are good work of their kind. They produced a reproducible
+start-up, a custom location file, a working UDP link to a real ground station
+on Linux, and a documented set of fixes for the failures that actually occur:
+full root partition, Matplotlib incompatibility breaking \texttt{--map},
+Mission Planner expecting TCP where SITL speaks UDP, $\approx$\SI{10}{s}
+required before the EKF reports healthy.
+
+\begin{note}[title={A small correction to the recorded procedure}]
+Adding \texttt{Ottawa=lat,lon,alt,heading} to \texttt{Tools/autotest/locations.txt}
+works, but it is an edit to the ArduPilot tree that a \texttt{git pull} will
+not preserve. \texttt{sim\_vehicle.py -L} also accepts a full
+\texttt{lat,lon,alt,heading} tuple on the command line, and
+\texttt{--home} is available on current versions. Prefer the argument over the
+file so that the launch line remains the whole record.
+\end{note}
+
+\section{What SITL cannot prove}
+
+A SITL run executes ArduCopter compiled for x86 against a model. It validates
+\emph{logic}: message flow, mode transitions, parameter handling, the estimator's
+interaction with a simulated sensor stream. It cannot validate:
+
+\begin{enumerate}[itemsep=2pt]
+  \item \textbf{timing on the target}. A PC runs the loop faster or slower
+        than an STM32F427; a real-time budget at \SI{400}{\hertz} is a property
+        of the microcontroller, not of the algorithm.
+  \item \textbf{wiring}. A TX/RX swap, an absent ground, or a \SI{5}{V}
+        adapter is invisible to a simulator.
+  \item \textbf{the adaptive law's defect}. The ratchet documented in
+        Chapter~\ref{ch:validation} is driven by gyro bias and real vibration.
+        Perfect simulated gyro data cannot produce it. This is exactly why the
+        law survived a year of simulation and failed on the first real log.
+  \item \textbf{the board-specific faults} in
+        Chapter~\ref{ch:hw:pico}, Table~\ref{tab:hw:pico:bugs}: scheduler
+        configuration, tick rate, NaN behaviour of a clamp.
+\end{enumerate}
+
+\begin{finding}[title={The general lesson}]
+Simulation was used, correctly, to \emph{find logic errors cheaply}. It was
+then treated, incorrectly, as evidence that the control law was sound. The
+project's most expensive finding -- the ratchet -- was available only from a
+real flight log, and the replay harness built around that log is worth more
+than every SITL session combined.
+\end{finding}
+
+\section{AutonomySim / AirSim}
+
+The project's plan listed a photorealistic simulation with AutonomySim
+(AirSim) for camera-based autonomy and the YOLO agent. It is not present in any
+document: no installation log, no configuration, no run. The Jetson Nano
+image has ROS~2 and MAVROS installed and neither YOLO nor TensorRT. This is
+recorded here so that the plan is not mistaken for the record.
+\chapter{The PCB as drawn}
+\label{ch:hw:schematic}
+
+The project contains a schematic drawing for a carrier board that brings the
+three tiers onto one piece of fibreglass: a Pico~2W as flight controller, a Pi
+Zero 2W as companion computer, an STM32F103 as I/O coprocessor, and a sensor
+block. The board was never fabricated and never tested. This chapter records
+what the drawing actually specifies, which is not the same as what the
+accompanying documents say it specifies.
+
+\section{Blocks on the drawing}
+
+\begin{table}[htbp]
+\centering
+\caption{Functional blocks in the schematic and the part each one is.}
+\label{tab:hw:pcb:blocks}
+\small
+\begin{tabular}{@{}ll>{\raggedright\arraybackslash}p{0.44\linewidth}@{}}
+\toprule
+\textbf{Block} & \textbf{Part} & \textbf{Role on this board} \\
+\midrule
+FLIGHT CONTROLLER & Pico 2W, RP2350 & control law, sensor acquisition, PWM \\
+Companion Computer & Pi Zero 2W & video, routing, VPN, ROS \\
+I/O Coprocessor & STM32F103 & buzzer, LEDs, auxiliary outputs \\
+SENSORS & NEO-M9N, GY-521 & GPS and 6-DOF IMU \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Pico 2W pin map, as drawn}
+
+\begin{table}[htbp]
+\centering
+\caption{RP2350 signals on the schematic, in left-to-right order of the
+connector. This is the authoritative pin list for the board.}
+\label{tab:hw:pcb:pico}
+\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Signal} & \textbf{GPIO} & \textbf{Signal} & \textbf{GPIO} \\
+\midrule
+3V3 (out)      & --   & GND           & GND \\
+GP25 (LED)     & GP25 & GP20 (SDA0)   & GP20 \\
+GP0 (TX0)      & GP0  & GP21 (SCL0)   & GP21 \\
+GP1 (RX0)      & GP1  & GP16 (TX2)    & GP16 \\
+GP2 (PWM1)     & GP2  & GP17 (RX2)    & GP17 \\
+GP3 (PWM2)     & GP3  & GP6 (SBUS RX) & GP6 \\
+GP4 (PWM3)     & GP4  & VSYS (5V)     & VSYS \\
+GP5 (PWM4)     & GP5  & GP18 (TX3)    & GP18 \\
+GP8 (TX1)      & GP8  & GP19 (RX3)    & GP19 \\
+GP9 (RX1)      & GP9  & GP26 (ADC)    & GP26 \\
+GP10 (SDA1)    & GP10 &               & \\
+GP11 (SCL1)    & GP11 &               & \\
+GP22 (INT)     & GP22 &               & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Where the drawing and the implementation disagree}
+
+The schematic's own UART naming is internally inconsistent, and it does not
+match the firmware that was actually run.
+
+\begin{table}[htbp]
+\centering
+\caption{The UART disagreement, stated once.}
+\label{tab:hw:pcb:uartgap}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}p{0.25\linewidth}>{\raggedright\arraybackslash}p{0.25\linewidth}>{\raggedright\arraybackslash}p{0.25\linewidth}@{}}
+\toprule
+\textbf{Purpose} & \textbf{August presentation} & \textbf{PCB schematic} & \textbf{Verified firmware} \\
+\midrule
+Pixhawk link & GP0/GP1 (UART0) & GP0/GP1, labelled \texttt{UART0 TX} \emph{and} \texttt{UART0 TX (PX4IO)} & GP4/GP5 (UART1) \\
+GPS (NEO-M9N) & GP8/GP9 (UART1) & GPS \texttt{TX}/\texttt{RX} wired directly to GP8/GP9 & not used \\
+Pi Zero link & GP0/GP1 (shared) & Pi \texttt{Pin 10}/\texttt{Pin 8} routed to GP1/GP0 & \texttt{/dev/serial0} via level shifting \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Two faults follow from the middle column. First, the label
+\texttt{UART0 TX} appears twice on the same net description, routing the
+Pixhawk and the Pi to the \emph{same} RP2350 pins -- the two links would
+contend. Second, the GPS is shown straight onto GP8/GP9 with no series
+resistor or level consideration; the NEO-M9N breakout is a 3.3 V part in most
+configurations, but this is the one place where the part number must be
+checked before the board is ordered.
+
+\begin{finding}[title={Do not build the board as drawn}]
+The firmware that was verified uses UART1 on GP4/GP5 for the Pixhawk. The
+schematic routes the Pixhawk to UART0 and also routes the Pi to UART0. The
+drawing must be corrected to give each link its own UART before a first article
+is made; the firmware is the authority, because it is the only artefact that
+has run.
+\end{finding}
+
+\section{Sensors}
+
+\begin{table}[htbp]
+\centering
+\caption{I\textsuperscript{2}C map on the board. Two buses, no bus buffers.}
+\label{tab:hw:pcb:i2c}
+\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Device} & \textbf{Bus} & \textbf{Address} & \textbf{Note} \\
+\midrule
+GY-521 (MPU6050) & I\textsuperscript{2}C1 & \texttt{0x68}/\texttt{0x69} & \texttt{AD0} selects \\
+GY-63 (MS5611)   & I\textsuperscript{2}C0 & \texttt{0x76}/\texttt{0x77} & below INA219 view \\
+INA219           & I\textsuperscript{2}C0 & \texttt{0x40}/\texttt{0x41} & shunt for battery current \\
+NEO-M9N          & UART1 + I\textsuperscript{2}C & -- & PPS line available \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+An INA219's address is fixed in hardware (\texttt{0x40}, \texttt{0x41},
+\texttt{0x44}, \texttt{0x45}, selected by the A0/A1 pins), not
+\texttt{0x40}/\texttt{0x41} optionally. The INA219 documentation in this
+project also gives two mutually inconsistent shunt values, while its own
+appendix uses a 0.1 ohm shunt and a calibration of about 6710
+(\texttt{0x1A36}); and its block diagram labels a $1:4$ divider as giving
+\SIrange{0.0}{6.5}{V} for a \SI{32}{V} full scale. The appendix's numbers are
+the ones that agree with the equation, and they are the ones to use.
+
+\section{Suggestions for the board}
+
+\begin{enumerate}[itemsep=3pt]
+  \item \textbf{Give each link its own UART.} Pixhawk on UART1 (GP4/GP5) as
+        verified, GPS on UART0 (GP0/GP1), Pi on UART2 (GP16/GP17). Remove
+        the duplicate \texttt{UART0 TX} label.
+  \item \textbf{Put a series resistor on every UART line.} 100 ohm limits fault
+        current when a cable is plugged into the wrong header, and costs
+        nothing.
+  \item \textbf{Bring GND to every connector twice.} Single-ground pin headers
+        on a vibrating airframe are the project's most common intermittent.
+  \item \textbf{Do not route VSYS to an expansion header without a fuse.}
+        The Pixhawk's five-volt pin must still be left open; a header that
+        offers it invites the mistake.
+  \item \textbf{Document the shunt resistor on the silkscreen.} The INA219
+        results in this project are ambiguous precisely because the board does
+        not state its own shunt value.
+\end{enumerate}
+\chapter{Improvements and suggestions}
+\label{ch:hw:improve}
+
+This chapter is the assistant's contribution to the record: a list of changes
+that should be made, each with the evidence that motivates it and a way to
+check that it worked. They are ordered by how much they change the project's
+ability to make correct statements about itself, not by effort.
+
+\section{Negative results that must reach the front of the document}
+
+These are not suggestions for new work; they are suggestions for what the next
+paper or report should lead with. Each is established in this thesis and each
+reverses something an earlier document claimed.
+
+\begin{table}[htbp]
+\centering
+\caption{Findings that should change the summary of the project.}
+\label{tab:hw:improve:findings}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.30\linewidth}>{\raggedright\arraybackslash}p{0.60\linewidth}@{}}
+\toprule
+\textbf{Earlier claim} & \textbf{What the measurement showed} \\
+\midrule
+The reference adaptive law is sound & It contains a one-way ratchet; it rails in \SI{42}{minute} of bias or \SI{0.3}{s} at peak rate (Ch.~\ref{ch:validation}) \\
+The companion link works & It printed a success message from a line that could not fail \\
+The hover analysis shows a short endurance & Recomputation from its own equations gives \SI{11}{minute}, not \SI{3.17}{minute} \\
+The internal compass has failed & It reports a valid field \\
+A text ``heartbeat'' proves telemetry & A string is not a MAVLink frame \\
+Testing in SITL validates control & It validates logic; the ratchet is invisible to it \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Method changes with the highest return}
+
+\subsection*{Every check must be able to fail}
+
+The project's recurring defect is a success message with no failure path.
+Adopt one rule: a diagnostic prints success only from a branch that is
+reachable only after a measurement has passed. The Pico tooling already does
+this -- the SERIAL4 verification exits non-zero on silence -- and the Pi bridge
+was rewritten to match.
+
+\subsection*{Use the target's own clock as the instrument}
+
+Loop rate was first inferred from nominal parameters and was wrong by a factor
+of two. The fix -- counting ticks against a known interval and printing the
+measured period -- should be the first line of code on any new board, before
+any control work.
+
+\subsection*{Replay before flight}
+
+The replay harness converts a Pixhawk log into a \SI{400}{\hertz} input vector
+and drives any implementation with it. Any claim about a controller's
+behaviour on this vehicle should be made against that vector, not against
+synthetic data. Extend it to the corrected law and to any future board.
+
+\subsection*{One document, one board, one wiring map}
+
+The STM32 work exists in five documents with three pin maps. Keep the \emph{one}
+that was verified and mark the others as superseded in the errata, rather than
+leaving the reader to resolve them.
+
+\section{Hardware suggestions}
+
+\begin{table}[htbp]
+\centering
+\caption{Hardware changes, in order of expected benefit.}
+\label{tab:hw:improve:hardware}
+\small
+\footnotesize
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.28\linewidth}>{\raggedright\arraybackslash}p{0.44\linewidth}@{}}
+\toprule
+\textbf{Board} & \textbf{Change} & \textbf{Reason} \\
+\midrule
+Pico & Add a watchdog fed only by the MRAC task & The console task cannot mask a stalled controller \\
+Pico & Timestamp the actuator command in the MRAC buffer & A stack overrun becomes visible before flight \\
+Pico & Level-shift the Pi link if it shares UART0 & The Pi's mini-UART is marginal at 921600 bit/s \\
+STM32 & Measure a pulse on PA6 before writing a mixer & The one unproven block in the F303 work \\
+STM32 & Replace LSM6DS0 symbol with the LSM6DSO driver & Wrong part, wrong driver \\
+STM32 & Use a system id other than 255 & 255 is a GCS identity \\
+PCB & One UART per link, series resistors, duplicate grounds & See Ch.~\ref{ch:hw:schematic} \\
+Pi & Boot from SD with \texttt{dwc2} and the middle USB port & USB enumeration has never been observed \\
+LTE & Publish a timestamped round-trip latency series & Only one ICMP ping (34.7\,ms) is on record \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Software suggestions}
+
+\subsection*{The controller}
+
+\begin{enumerate}[itemsep=3pt]
+  \item \textbf{Keep the $\sigma$-modification.} It is the only variant that
+        neither rails nor pins the gain on the real log. Record $\sigma$, the
+        reference model and the regressor in one table so the law can be
+        reproduced without reading the code.
+  \item \textbf{Add an explicit gain-rate limiter} on top of the leak. A leak
+        bounds the value; a rate limit bounds the transient, and the transient
+        is what a pilot feels.
+  \item \textbf{Log both $\theta$ and its derivative from the Pico} to a ring
+        buffer, so that a bench session produces a file that can be diffed
+        against the Pixhawk's.
+  \item \textbf{Define the hand-over condition} -- the numeric test that must
+        pass before shadow mode is disabled -- before doing any more tuning.
+        Without it, ``validated'' is a judgement, not a criterion.
+\end{enumerate}
+
+\subsection*{The links}
+
+\begin{enumerate}[itemsep=3pt]
+  \item \textbf{Make the SERIAL2 proof a single script} that asserts both
+        directions and the parameter values, and run it on every boot. It
+        exists; call it from the Pi's own start-up.
+  \item \textbf{Stop using two tools on the Pixhawk at once.} Every incident
+        of ``parameter set had no effect'' in this project traced to a second
+        MAVLink client.
+  \item \textbf{Set parameters as \texttt{INT32} and read back.}
+        \texttt{PARAM\_SET} with \texttt{REAL32} is silently ignored by this
+        firmware.
+\end{enumerate}
+
+\begin{note}[title={Two things the project should stop doing}]
+Writing a new complete thesis for each firmware revision, and keeping
+byte-identical copies under different names. Of thirty-four new files, three
+were exact duplicates and two more were versions a week apart describing the
+same board with contradictory pin maps.
+\end{note}
+\chapter{Systematic comparison of the three implementations}
+\label{ch:hw:compare}
+
+This chapter compares the Pico~2W, the STM32F303 and the Pixhawk~2.4.8 on the
+same axes, using only what the preceding chapters establish. The purpose is not
+to rank the boards -- they were used for different jobs -- but to make the
+reasons for each choice visible and testable.
+
+\section{The axes}
+
+Seven axes, chosen because each one changed a decision in this project:
+
+\begin{enumerate}[itemsep=2pt]
+  \item \textbf{Processing}: clock, core, FPU, and whether the vendor documents
+        the timing the project needs.
+  \item \textbf{Memory}: flash and RAM against the cost of the toolchain
+        (FreeRTOS, Zephyr, or a full autopilot).
+  \item \textbf{Real-time behaviour}: whether a fixed period was \emph{measured}
+        or only configured.
+  \item \textbf{Ecosystem}: what already exists for this board, and how much of
+        the project had to be written from scratch.
+  \item \textbf{Actuation}: whether the board ever drove a motor.
+  \item \textbf{Validation}: what evidence exists, and whether it could have
+        failed.
+  \item \textbf{Cost and effort}: board cost, and person-days spent to reach
+        the state described.
+\end{enumerate}
+
+\section{Processing and memory}
+
+\begin{table}[htbp]
+\centering
+\caption{Compute and memory. Figures are datasheet values; the ``measured''
+column is what this project observed.}
+\label{tab:hw:cmp:compute}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.14\linewidth}>{\raggedright\arraybackslash}p{0.18\linewidth}>{\raggedright\arraybackslash}p{0.17\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}p{0.23\linewidth}@{}}
+\toprule
+& \textbf{Pixhawk 2.4.8} & \textbf{Pico 2W} & \textbf{STM32F303} & \textbf{Measured} \\
+\midrule
+MCU & STM32F427, Cortex-M4F & RP2350, 2$\times$ Cortex-M33 & STM32F303, Cortex-M4F & -- \\
+Clock & 168\,MHz & 150\,MHz & 72\,MHz & -- \\
+Flash & 2\,MB & 4\,MB QSPI & 256--512\,kB & -- \\
+RAM & 256\,kB & 520\,kB & 40--80\,kB & -- \\
+FPU & single & single (FPU present) & single & -- \\
+Vendor timing docs & extensive & moderate & extensive & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+None of the three is short of arithmetic for a single rate loop. The F303's
+40--80\,kB of RAM is the real constraint: a Zephyr image with USB, I\textsuperscript{2}C,
+PWM and a MAVLink library leaves little room for logs, which is why the F303
+could never have produced the replay data that the Pico used.
+
+\section{Real-time behaviour}
+
+\begin{table}[htbp]
+\centering
+\caption{The \SI{400}{\hertz} requirement, measured rather than assumed.}
+\label{tab:hw:cmp:rt}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.16\linewidth}>{\raggedright\arraybackslash}p{0.18\linewidth}>{\raggedright\arraybackslash}p{0.22\linewidth}>{\raggedright\arraybackslash}p{0.36\linewidth}@{}}
+\toprule
+& \textbf{Pixhawk} & \textbf{Pico} & \textbf{STM32F303} \\
+\midrule
+Loop period & \SI{2.5}{ms} in ArduCopter's scheduler & \SI{2.5}{ms}, 5 ticks at \SI{2000}{Hz} & target \SI{2.5}{ms}; no measurement recorded \\
+Rate proven? & yes, log timebase & yes, measured period & \textbf{no} \\
+Priority scheme & fixed, preemptive & MAVLINK 3, MRAC 2, CONSOLE 1 & single loop + USB CDC \\
+Known timing fault & -- & half-rate with a \SI{2}{ms} tick step, fixed & none recorded either way \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The Pico's rate fault is the most useful line in this table. It was a
+configuration error that produced a plausible, wrong, stable behaviour -- and it
+was found only because the measured period was printed. A board whose period is
+never measured cannot be said to run a rate loop.
+
+\section{Ecosystem and effort}
+
+\begin{table}[htbp]
+\centering
+\caption{What existed before this project, and what had to be written.}
+\label{tab:hw:cmp:eco}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.23\linewidth}@{}}
+\toprule
+& \textbf{Pixhawk} & \textbf{Pico} & \textbf{STM32F303} \\
+\midrule
+Firmware base & ArduCopter 3.6.12, mature & FreeRTOS (Raspberry Pi fork) & Zephyr 3.7 \\
+MAVLink & built in, all dialects & C library, hand-integrated & C library, hand-integrated \\
+Estimation & EKF, redundant IMUs & none & none \\
+Rate loop & ArduCopter's controller & written for this project & written, unproven \\
+Build friction & panel + 12 API errors & toolchain + 2 FreeRTOS faults & toolchain, Kconfig, device tree \\
+Person-days (approx.) & 10 & 25 & 30 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The F303 consumed the most effort for the least result, and the reason is
+visible in the table: it had neither a mature base nor a dedicated sponsor in
+the project, so every layer -- RTOS, overlay, driver, PID, mixer, PWM -- was
+being built and debugged simultaneously.
+
+\section{Actuation and validation}
+
+\begin{table}[htbp]
+\centering
+\caption{The two axes on which the boards differ most.}
+\label{tab:hw:cmp:evidence}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.25\linewidth}>{\raggedright\arraybackslash}p{0.25\linewidth}>{\raggedright\arraybackslash}p{0.22\linewidth}@{}}
+\toprule
+& \textbf{Pixhawk} & \textbf{Pico} & \textbf{STM32F303} \\
+\midrule
+Drove a motor? & yes, in flight & \textbf{no} (shadow mode) & \textbf{no} \\
+Closed a loop? & yes, attitude in flight & computes, discards & never \\
+Evidence that could fail & logs with timestamps & parity, replay, measured period & LED toggles, console text \\
+Bit-identical to reference & reference itself & yes, 22/22 checks & not attempted \\
+Produced a finding & -- & ratchet defect, 3 fixes measured & -- \\
+Link verified both ways & SERIAL4 \checkmark, SERIAL2 pending & SERIAL4 \checkmark & no (CRC, sysid) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{finding}[title={The ranking that matters is not the one expected}]
+On raw capability the Pixhawk wins every column. On \emph{contribution to
+knowledge}, the Pico wins: the only durable engineering result in the project
+-- the ratchet and its fix -- came from the board with the least capability and
+the most instrumentation. The F303, which had more capability than the Pico,
+contributed nothing measurable because it was never instrumented to the same
+standard.
+\end{finding}
+
+\section{Cost}
+
+\begin{table}[htbp]
+\centering
+\caption{Board cost and the dominant non-hardware cost. Prices are the project's
+own figures and are indicative.}
+\label{tab:hw:cmp:cost}
+\small
+\footnotesize
+\begin{tabular}{@{}lll>{\raggedright\arraybackslash}p{0.34\linewidth}@{}}
+\toprule
+\textbf{Board} & \textbf{Price} & \textbf{Power} & \textbf{Dominant hidden cost} \\
+\midrule
+Pixhawk 2.4.8 & $\approx$\$60 & 5\,V, $\approx$1\,W & replacement value of a functioning, debugged autopilot \\
+Pico 2W & $\approx$\$7 & 5\,V via USB, $<0.5$\,W & board bring-up and RTOS configuration \\
+STM32F303 Discovery & $\approx$\$12 & 5\,V via USB & device tree and driver bring-up \\
+Carrier PCB (not built) & $\approx$\$3 each, qty & from the vehicle BEC & first-article debugging \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The Pico costs a ninth of the Pixhawk and took two and a half times the effort
+to reach a working state. That ratio -- cheap silicon, expensive integration --
+is the correct summary of the whole architecture question.
+
+\section{Decision matrix}
+
+\begin{table}[htbp]
+\centering
+\caption{Weighted comparison on the seven axes. Scores 1--5, weights chosen by
+how much each axis mattered to this project. A weighted total is given only to
+make the reasoning visible; it is not a verdict.}
+\label{tab:hw:cmp:matrix}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.26\linewidth}>{\raggedright\arraybackslash}p{0.09\linewidth}cccc@{}}
+\toprule
+\textbf{Axis} & \textbf{Weight} & \textbf{Pixhawk} & \textbf{Pico} & \textbf{F303} \\
+\midrule
+Processing and memory    & 1 & 4 & 4 & 2 \\
+Real-time behaviour      & 2 & 5 & 4 & 1 \\
+Ecosystem               & 3 & 5 & 2 & 1 \\
+Actuation proven        & 3 & 5 & 1 & 1 \\
+Validation evidence     & 3 & 4 & 5 & 1 \\
+Cost                    & 1 & 2 & 5 & 4 \\
+Effort to reach state   & 2 & 5 & 2 & 1 \\
+\midrule
+\textbf{Weighted total} & 15 & \textbf{68} & \textbf{45} & \textbf{19} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{note}[title={How to read the matrix}]
+The Pixhawk's total reflects that \emph{it had already flown}. The Pico's
+total is held down by actuation and effort, both of which are consequences of
+the project's own decision to keep it in shadow mode until the law was
+trustworthy -- a decision this thesis defends. The matrix should be read as
+``what each board was worth \emph{at the end of this project}'', not as a
+general ranking.
+\end{note}
+\chapter{Conclusion: three boards, one result}
+\label{ch:hw:conclusion}
+
+The project began with a choice of hardware and ends with a statement about
+method. Three implementations were attempted; each taught a different lesson,
+and only one of them produced a result that will still be true when the
+hardware is obsolete.
+
+\section{What each board contributed}
+
+\begin{enumerate}[itemsep=4pt]
+  \item \textbf{The Pixhawk 2.4.8 was the instrument.} It flew, it logged, and
+        it kept doing both while everything around it was rebuilt. Every
+        measurement in this thesis that concerns the real vehicle depends on
+        data it recorded. Its lesson is that a stable reference is worth more
+        than a custom platform, and that a mature autopilot should be extended,
+        not replaced, by a small team.
+
+  \item \textbf{The STM32F303 was the classroom.} It is where MAVLink parsing,
+        Zephyr, device trees, PWM and the difference between a message that
+        arrives and a link that works were first met. It never drove a motor.
+        Its lesson is that building a flight controller from an RTOS upward
+        requires the driver layer, the control layer and the validation layer
+        to be finished in that order, and the project did them in parallel.
+
+  \item \textbf{The Pico 2W was the experiment.} It ran the project's own
+        adaptive law at a verified \SI{400}{\hertz}, reproduced the reference
+        bit for bit, and was then used to show that the reference was unsound.
+        Its lesson is the one this thesis is built on: a faithful port is not a
+        validated controller, and the only way to find out which you have is to
+        drive it with real data and measure every assumption.
+\end{enumerate}
+
+\section{The single result}
+
+The project's most valuable output is negative. The model-reference adaptive
+roll controller that the vehicle has carried contains a one-way ratchet in its
+gain adaptation. It drives the gain to its clamp after roughly
+\SI{42}{minute} of ordinary gyro bias, or about \SI{0.3}{s} at the peak rotation
+present in the recorded flight log, and it stays there. Two intuitive fixes
+were measured and neither worked: anti-windup changed exactly zero of
+25\,548 samples, and the textbook regressor moved the ratchet to the opposite
+limit and railed \SI{73}{\%} of the run. A leak term bounds it.
+
+This result required all three boards. The log came from the Pixhawk. The
+replay harness and the candidate fixes ran on the Pico, where timing could be
+controlled and the law could be changed without touching the aircraft. The
+STM32's failure to reach the same standard of instrumentation is precisely why
+it produced nothing comparable.
+
+\section{What was not achieved, stated plainly}
+
+\begin{table}[htbp]
+\centering
+\caption{The project's objectives against its outcome.}
+\label{tab:hw:conclusion:objectives}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.34\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}p{0.45\linewidth}@{}}
+\toprule
+\textbf{Objective} & \textbf{Outcome} & \textbf{Reason} \\
+\midrule
+Fly a distributed architecture & not achieved & no element ran closed loop; the Pi link is configured, not proved \\
+Custom controller with authority & not achieved & the law was found unsound; shadow mode was kept deliberately \\
+Custom PCB & not reached & schematic drawn, not fabricated; pin conflicts unresolved \\
+LTE as a control backup & transport only & no latency measurement; heartbeat was a text string \\
+Camera autonomy / YOLO & not started & no installation, no configuration, no run \\
+Custom flight controller on STM32 & not achieved & PWM output never scoped; IMU driver mis-configured \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{The recommendation}
+
+\begin{note}[title={What to do next, in one order}]
+\begin{enumerate}[itemsep=2pt,topsep=2pt]
+  \item Prove SERIAL2 end to end. It is the last unverified link on the
+        vehicle and it gates the Pi.
+  \item Replay the corrected law through the HIL harness, with the Pico's
+        output driving the model rather than a motor.
+  \item Write the numeric hand-over criterion before any further tuning, and
+        only then consider giving the Pico authority.
+  \item Leave the Pixhawk, the STM32 and the PCB alone until items 1--3 are
+        done. Each of them has already consumed effort in proportion to the
+        number of unfinished layers on it.
+\end{enumerate}
+\end{note}
+
+\section{Closing}
+
+Three boards, three eras of the same question: how much of the flight stack
+should this project own? The answer that survives the evidence is: less than
+was attempted, and better instrumented than was done. The Pixhawk owns the
+flight. The Pico owns a measured experiment. The STM32 owns a lesson. The work
+that remains is not new hardware but the discipline of making every claim
+falsifiable -- which is, in the end, the only thing the three implementations
+had in common.
+\chapter{Evaluation against other open-source drone projects}
+\label{ch:benchmark}
+
+Chapter~\ref{ch:hw:compare} compared the project's \emph{own} three boards. This
+chapter compares the project as a whole against what other open-source
+autopilot and research-drone projects have already done, and it is deliberately
+harsher than the rest of this document. The question is not ``is the work
+correct?'' -- the preceding chapters answer that -- but ``what does this
+project have that an existing project does not, and where is it simply
+re-treading solved ground?''
+
+\section{The comparison set}
+
+Four reference projects, chosen because each represents a different model of
+how a custom autopilot is built:
+
+\begin{table}[htbp]
+\centering
+\caption{Reference projects and what each models.}
+\label{tab:bench:set}
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.17\linewidth}>{\raggedright\arraybackslash}p{0.23\linewidth}>{\raggedright\arraybackslash}p{0.34\linewidth}>{\raggedright\arraybackslash}p{0.14\linewidth}@{}}
+\toprule
+\textbf{Project} & \textbf{Model} & \textbf{What it demonstrates} & \textbf{Board} \\
+\midrule
+ArduPilot (this vehicle) & extend a mature stack & every flight result in this thesis & Pixhawk 2.4.8 \\
+PX4 + Pico reference ports & port to new MCU & RP2040/RP2350 ports of a full autopilot & RP2350 \\
+Crazyflie / Bitcraze & clean-sheet nano & coherent whole system incl.\ estimator, radio, tooling, logging & STM32F405 \\
+ESP32 / Teensy ``drone'' projects & hobby clean-sheet & quick flight, no estimator, no failsafe discipline & ESP32, Teensy 4 \\
+\midrule
+This project & distributed extension & custom MRAC in shadow mode, replay validation & 3 boards \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{The comparison matrix}
+
+Scores 1--5, where 3 is ``what a competent hobby project achieves''. The
+weights are those a reviewer of a master's thesis would plausibly apply: a
+thesis is judged on \emph{evidence and method} more than on flying hours.
+
+\begin{table}[htbp]
+\centering
+\caption{Project against four reference implementations. ``This'' is this
+thesis. Scores are the author's judgement, stated so that they can be
+disputed; the reasons are in the sections that follow.}
+\label{tab:bench:matrix}
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}p{0.06\linewidth}ccccc@{}}
+\toprule
+\textbf{Criterion} & \textbf{Wt} & \textbf{Ardu\-Pilot} & \textbf{PX4 port} & \textbf{Crazy\-flie} & \textbf{Hobby} & \textbf{This} \\
+\midrule
+Flies reliably                  & 3 & 5 & 5 & 5 & 3 & 4 \\
+Estimator / sensor fusion       & 3 & 5 & 5 & 5 & 1 & 4 \\
+Control-law originality         & 2 & 1 & 1 & 3 & 1 & 5 \\
+Validation evidence             & 3 & 5 & 4 & 4 & 1 & 5 \\
+Documentation of failure        & 1 & 2 & 2 & 3 & 1 & 5 \\
+Hardware independence           & 2 & 2 & 3 & 5 & 4 & 4 \\
+Autonomy (vision, missions)     & 2 & 4 & 4 & 2 & 1 & 1 \\
+Reproducibility / build ease    & 2 & 4 & 3 & 4 & 4 & 2 \\
+Cost                            & 1 & 2 & 3 & 2 & 4 & 4 \\
+Openness of the full stack      & 1 & 5 & 5 & 4 & 2 & 3 \\
+\midrule
+\textbf{Weighted total} (20)    & 20 & \textbf{76} & \textbf{74} & \textbf{79} & \textbf{42} & \textbf{75} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{recomputed}[title={The totals above do not match the printed ones}]
+The first printing of this table gave 64, 67, 71, 38 and 66. Those figures do
+not follow from the weights and scores printed beside them. Summing
+weight $\times$ score row by row gives $76$, $74$, $79$, $42$ and $75$. The
+difference is not rounding: the printed values are lower than the correct ones
+by 11--12 points on every column, which is the signature of a total computed
+from a different weight set than the one shown. The corrected totals change the
+conclusion of this section, and they are the ones used in the text.
+
+The same defect occurs in Table~\ref{tab:hw:cmp:matrix} (Chapter~\ref{ch:hw:compare}):
+weighted sums give 68, 45 and 19, not 66, 50 and 16.
+\end{recomputed}
+
+\begin{finding}[title={The number that matters is not the total}]
+This project scores second, one point ahead of a PX4 port and four behind
+Crazyflie, but the totals conceal opposite profiles. The reference projects score high on
+\emph{breadth} -- they fly, estimate, log, tune, and ship. This project scores
+high on \emph{depth on one question} -- the adaptive law was questioned,
+measured, refuted, and fixed -- and low on breadth: it has never flown
+distributed, has no vision, and is hard to rebuild. A thesis is permitted that
+profile. A product is not. The three suggestions below are about converting
+some depth into breadth so that the profile is defensible in a viva.
+\end{finding}
+
+\section{Where the project is genuinely ahead}
+
+\begin{enumerate}[itemsep=3pt]
+  \item \textbf{The only entry that found a defect in its own reference
+        controller, with measurements.} The 25\,548-sample replay, the
+        anti-windup negative result, the regressor mirror-image, and the leak
+        fix are a complete experimental chain. None of the reference projects
+        documents its own controller being wrong; they begin from a controller
+        assumed correct.
+  \item \textbf{A documented error record.} Fifteen retracted statements in
+        Appendix~\ref{app:errata}, each corrected in place. This is a stronger
+        methodological artefact than any of the reference projects' papers.
+  \item \textbf{Cross-board parity at a fixed rate.} Bit-identity between an
+        autopilot's inner loop and a microcontroller port is rare outside
+        certification work, and it is what makes the negative result credible.
+\end{enumerate}
+
+\section{Where the project is behind, and by how much}
+
+\begin{table}[htbp]
+\centering
+\caption{Gaps against the reference set, with the cheapest closing action.}
+\label{tab:bench:gaps}
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.19\linewidth}>{\raggedright\arraybackslash}p{0.29\linewidth}>{\raggedright\arraybackslash}p{0.44\linewidth}@{}}
+\toprule
+\textbf{Gap} & \textbf{Reference project does it} & \textbf{Cheapest closing action for this project} \\
+\midrule
+Never flown distributed & ArduPilot SITL + HIL; Crazyflie CRP & connect the Pico output to the SITL vehicle over MAVLink, fly a scripted attitude trace \\
+No vision / autonomy & PX4 + ROS 2 examples & one recorded OpenHD frame, YOLO annotated offline; not a flight feature \\
+Hard to rebuild & single \texttt{make} + one firmware, one board & one top-level \texttt{make all} driving Pico, params, replay, thesis \\
+No in-air failsafe test for the Pico & Crazyflie link-loss behaviour documented & a bench test: pull the UART mid-run, assert the output is discarded \\
+Single log validated & ArduPilot's autotest corpus & replay logs from three different flights at three rates \\
+Tuning undocumented & PX4 tuning guides & a gain table with the measurement that set each value \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{note}[title={The honest position}]
+As an \emph{autopilot project}, this is a competent extension of ArduPilot that
+has not yet flown. As a \emph{research contribution}, it is above average,
+because it produced a negative result with the evidence to support it. The
+suggestions below are chosen to preserve the second while removing the most
+damaging part of the first -- that nothing distributed ever ran.
+\end{note}
+
+\section{Recommended diagrams, and what each is for}
+
+An evaluation is read faster as a picture than as a table. The project
+currently has seventeen TikZ figures against roughly thirty chapters, and they
+are concentrated in the MRAC chapters. Ten diagrams follow, in the order in
+which they would pay for themselves.
+
+\begin{table}[htbp]
+\centering
+\caption{Recommended system diagrams. ``Where'' is the chapter that should
+carry it; ``Fixes'' is the reader question it answers.}
+\label{tab:bench:diagrams}
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.06\linewidth}>{\raggedright\arraybackslash}p{0.22\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.49\linewidth}@{}}
+\toprule
+\textbf{\#} & \textbf{Diagram} & \textbf{Where} & \textbf{Fixes which reader question} \\
+\midrule
+D1 & System context (mission, GCS, three tiers, ground LTE) & Ch.~1 & ``What is the whole thing?'' -- today the first figure starts at the vehicle \\
+D2 & Data-flow with rates and units on every edge & Ch.~1 & ``Which number travels at what rate?'' \\
+D3 & Power tree (battery, PDB, BEC, 5\,V rails, separation rule) & Ch.~27 & the ``do not connect Pixhawk 5\,V'' rule is prose only \\
+D4 & Link topology with baud, protocol, sysid, and state & Ch.~22, 26 & which link is proved, which is configured, which is dead \\
+D5 & Control-loop timing (task periods, jitter, drop budget) & Ch.~24 & the 400 Hz claim is a table, not a timeline \\
+D6 & Shadow-mode gate (decision flow to authority) & Ch.~24, 30 & ``what must happen before it flies?'' -- currently a list \\
+D7 & Validation ladder (MIL to flight) & Ch.~23 & where the project actually sits on the ladder \\
+D8 & Wiring pictogram per board (pin-to-pin, crossed TX/RX) & Ch.~24--26 & three pin tables but no picture of the cable \\
+D9 & PCB block diagram corrected (one UART per link) & Ch.~29 & the drawing's fault is described in prose only \\
+D10 & Timeline / Gantt of the eleven months & Ch.~1 & the record has dates but no shape \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{The three diagrams that carry the argument}
+
+Of the ten diagrams in Table~\ref{tab:bench:diagrams}, three carry almost all
+the value, because each replaces an argument the thesis otherwise makes in
+prose across several chapters. All three are now in the text:
+
+\begin{table}[htbp]
+\centering
+\caption{The three prioritised diagrams and where they were placed.}
+\label{tab:bench:placed}
+\small
+\begin{tabular}{@{}lll>{\raggedright\arraybackslash}p{0.42\linewidth}@{}}
+\toprule
+\textbf{\#} & \textbf{Figure} & \textbf{Chapter} & \textbf{What it makes visible} \\
+\midrule
+D1 & Figure~\ref{fig:context} & \ref{ch:scope}  & the boundary of the claim: built, planned, discarded \\
+D4 & Figure~\ref{fig:linkmap} & \ref{ch:pizerolink} & which link is verified, which is only configured \\
+D7 & Figure~\ref{fig:ladder}  & \ref{ch:hil}    & the furthest rung this project actually reached \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection*{Why these three first}
+
+\textbf{D1} answers ``what is the whole thing'' before any chapter does, and it
+separates what exists from what was merely written down. \textbf{D4} addresses
+the project's most error-prone question -- which link is live -- and would have
+prevented Incident~1 of Chapter~\ref{ch:hw:pixhawk} and both incidents in
+Chapter~\ref{ch:hw:stm32}. \textbf{D7} converts a methodological argument into
+a position on a ladder, so that the truthful claim of
+Chapter~\ref{ch:hil} cannot be misread as a claim of flight.
+
+\subsection*{The remaining seven}
+
+D2 (data flow with rates), D3 (power tree), D5 (loop timing), D6
+(shadow-mode gate), D8 (wiring pictograms), D9 (corrected PCB block) and
+D10 (timeline) each improve one chapter without changing how the whole
+document reads. They are recorded in Table~\ref{tab:bench:diagrams} so that
+they are not lost, and deliberately not drawn here: a thesis with ten
+diagrams of variable quality is worse than one with three that are right.
+
+\section{Suggestions beyond diagrams}
+
+\begin{enumerate}[itemsep=3pt]
+  \item \textbf{Fly one distributed test, however short.} The difference
+        between ``never flown distributed'' and ``flown once, records show
+        why it is not ready'' is the difference between a design document and a
+        thesis. A single SITL HIL run with the Pico in the loop closes it.
+        Figure~\ref{fig:ladder} exists precisely to make that gap impossible
+        to hide.
+  \item \textbf{Add one figure per claim of success.} Every table that says
+        ``verified'' should point to a figure or a log extract. The tables are
+        excellent; they are also unillustrated.
+  \item \textbf{Publish the replay set, not the code.} A 25\,548-sample vector
+        and its expected output is a reusable benchmark. The code is already
+        reproducible; the data is the contribution.
+  \item \textbf{Reduce the chapter count in the abstract.} Thirty-three
+        chapters and 193 pages is a record, not an argument. A five-page
+        front-matter ``results'' section drawn from Chapters~\ref{ch:validation},
+        \ref{ch:hw:compare} and~\ref{ch:hw:conclusion} would make the thesis
+        readable by a reviewer in one sitting.
+\end{enumerate}
+
+\parttitle{Evaluation against other projects}\label{part:bench}
+
+\parttitle{Conclusions}
+\input{ch_unified_19_conclusions}
+
+\end{document}

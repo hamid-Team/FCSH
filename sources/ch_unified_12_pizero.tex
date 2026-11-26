@@ -1,0 +1,210 @@
+\chapter{The Raspberry Pi Zero 2W companion computer}\label{ch:pi}
+
+\section{Role}
+
+The Pi Zero 2W is the middle tier: it receives high-level instructions and
+translates them into MAVLink commands the flight controller understands. In
+Phase~B the Pixhawk still flies; the Pi decides \emph{where}. That separation
+is what makes Phase~B low-risk, and it is also what makes it useful, because the
+mission logic can be developed and tested against a flight controller that is
+known to work.
+
+The payload is small but not zero:
+
+\begin{lstlisting}[style=py, caption={takeoff\_land.py: GUIDED-mode takeoff,
+hover, land over TELEM 2.}]
+from pymavlink import mavutil
+import time
+
+master = mavutil.mavlink_connection('/dev/serial0', baud=921600)
+master.wait_heartbeat()
+
+mode_id = master.mode_mapping()['GUIDED']
+master.mav.set_mode_send(master.target_system,
+                         mavutil.mavlink.MAV_MODE_FLAG_CUSTOM_MODE_ENABLED,
+                         mode_id)
+time.sleep(1)
+
+master.mav.command_long_send(master.target_system, master.target_component,
+                             mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM,
+                             0, 1, 0, 0, 0, 0, 0, 0)
+master.motors_armed_wait()
+
+master.mav.command_long_send(master.target_system, master.target_component,
+                             mavutil.mavlink.MAV_CMD_NAV_TAKEOFF,
+                             0, 0, 0, 0, 0, 0, 0, 5.0)
+time.sleep(10)
+
+master.mav.command_long_send(master.target_system, master.target_component,
+                             mavutil.mavlink.MAV_CMD_NAV_LAND,
+                             0, 0, 0, 0, 0, 0, 0, 0)
+\end{lstlisting}
+
+\section{What this script does not do}
+
+It is worth being explicit, because it has been mistaken for a working autonomy
+stack.
+
+\begin{table}[htbp]
+\centering
+\caption{What \texttt{takeoff\_land.py} does and does not handle.}
+\label{tab:takescript}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.40\linewidth}>{\raggedright\arraybackslash}p{0.48\linewidth}@{}}
+\toprule
+\textbf{Does} & \textbf{Does not} \\
+\midrule
+waits for a heartbeat & check that the heartbeat is from the autopilot \\
+switches to GUIDED & confirm the mode change was accepted \\
+sends arm & confirm arming succeeded \\
+sends takeoff to \SI{5}{m} & wait for altitude to be reached \\
+sleeps \SI{10}{s} & verify the vehicle is airborne \\
+sends land & confirm landing \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{finding}[title={\texttt{wait\_heartbeat()} and \texttt{motors\_armed\_wait()} can block forever}]
+Both are blocking calls. If the link is dead, the script does not fail -- it
+waits. The \texttt{time.sleep(10)} between takeoff and land is not a controlled
+hover: it is ten seconds in which nothing is checked, and if the vehicle never
+left the ground the script will still issue a land command ten seconds later.
+
+For a first bench test that is acceptable. For anything else it is not: every
+blocking wait needs a timeout and every command needs an acknowledgement.
+\end{finding}
+
+\section{Hardware and operating system}
+
+The board holds a 64-bit (aarch64) Raspberry Pi OS, not the 32-bit armhf
+image, which matters for every binary on it. It carries:
+
+\begin{itemize}[itemsep=2pt]
+  \item \texttt{pymavlink} 2.4.49 and \texttt{pyserial} 3.5 in
+        \texttt{\textasciitilde/pymavlink-venv};
+  \item an \texttt{mavsdk-venv};
+  \item companion scripts for the mission orchestrator, LTE telemetry and a
+        MAVLink bridge;
+  \item saved flight logs;
+  \item a udev rule creating \texttt{/dev/ttyPICO};
+  \item user \texttt{pi}, a member of \texttt{dialout}.
+\end{itemize}
+
+\begin{corrected}[title={``A fresh SD card image is needed.''}]
+A \SI{32}{bit} image was downloaded in the belief that the card had to be
+reimaged. When the card was examined it turned out to be the project's existing
+companion-computer image -- \SI{64}{bit}, fully configured, with the venvs and
+scripts in place. Writing the downloaded armhf image over it would have destroyed
+the working setup and produced the wrong architecture. The card was edited in
+place, after archiving its home directory.
+\end{corrected}
+
+\section{Which UART, and why it matters}
+
+On a Pi Zero 2W, \texttt{/dev/ttyS0} is the \emph{mini-UART}, whose baud rate is
+derived from the core clock. Under dynamic voltage and frequency scaling that
+clock moves, and the baud rate moves with it. The card carries
+\texttt{core\_freq=250} and \texttt{core\_freq\_min=250} specifically to pin
+that clock.
+
+Pinning the clock is a workaround for a port that should not have been used.
+The reliable route is the PL011, which \texttt{dtoverlay=disable-bt} frees from
+the Bluetooth stack and makes available as \texttt{/dev/ttyAMA0}, aliased by
+\texttt{/dev/serial0}.
+
+\begin{table}[htbp]
+\centering
+\caption{UART devices on the Pi Zero 2W.}
+\label{tab:piuarts}
+\small
+\begin{tabular}{@{}ll>{\raggedright\arraybackslash}p{0.22\linewidth}>{\raggedright\arraybackslash}p{0.28\linewidth}@{}}
+\toprule
+\textbf{Device} & \textbf{Hardware} & \textbf{Baud source} & \textbf{Recommendation} \\
+\midrule
+\texttt{/dev/ttyS0}   & mini-UART & core clock, scalable & avoid \\
+\texttt{/dev/ttyAMA0} & PL011     & crystal, stable     & use, via \texttt{/dev/serial0} \\
+\texttt{/dev/serial0} & alias, PL011 if \texttt{disable-bt} & stable & use \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Pin allocation, and a conflict}
+
+An earlier document gave a full pin map for the Pico, from the era when it was
+also expected to carry a GPS, an IMU and the RC input:
+
+\begin{table}[htbp]
+\centering
+\caption{Early Pico pin allocation (Pico H architecture). Superseded by the
+design of Chapter~\ref{ch:pico}, which needs only one UART.}
+\label{tab:picopinsearly}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{GPIO} & \textbf{Function} & \textbf{Module} \\
+\midrule
+GP0 / GP1   & UART0     & Raspberry Pi 3 B+ companion \\
+GP4 / GP5   & UART1     & LoRa E22 backup telemetry \\
+GP8 / GP9   & PIO UART  & GPS NEO-M9N \\
+GP10 / GP11 & I$^2$C1   & MPU6050 IMU \\
+GP13        & PPM input & FS-iA6B RC receiver \\
+GP20 / GP21 & I$^2$C0   & MS5611, ICM-20602, INA219 \\
+GP23--GP25  & unavailable & wireless chip \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{corrected}[title={GP4/GP5 are the Pixhawk link, not LoRa}]
+This table allocates GP4/GP5 to a LoRa module. In the design that was actually
+built, UART1 on GP4/GP5 is the MAVLink link to the Pixhawk's SERIAL4
+(Chapter~\ref{ch:pico}). Two functions cannot share one peripheral. The LoRa
+telemetry was never connected.
+\end{corrected}
+
+\section{The boot script fault}
+
+The Pi's \texttt{start\_lte.sh} was inspected while diagnosing the serial link,
+and it is malformed:
+
+\begin{lstlisting}[style=sh, caption={start\_lte.sh as found.}]
+exec /usr/bin/python3 /home/pi/companion/lte_telemetry.py
+
+&1 || true
+sleep 1
+
+exec /usr/bin/python3 /home/pi/companion/lte_telemetry.py
+\end{lstlisting}
+
+Three faults: the first \texttt{exec} replaces the shell, so everything after
+it is unreachable; the line \texttt{\&1 || true} is a syntax error; and the
+script invokes the \emph{system} \texttt{python3}, which has no
+\texttt{pymavlink}, so even if it ran it would fail on import.
+
+\begin{finding}[title={This is why the bridge was being started by hand}]
+A boot script that cannot run explains a service that is not running. It was
+found late because the symptom -- "the bridge is not up" -- had already been
+explained away as a configuration problem. Chapter~\ref{ch:pizerolink} shows
+that the explanation was wrong: the bridge was not up \emph{and}, when it was
+started, it reported success from a line that could not fail.
+\end{finding}
+
+This fault was recorded rather than fixed, because changing the LTE startup path
+is outside the scope of validating SERIAL2. It remains open.
+
+\section{USB gadget: the option not taken}
+
+An alternative to the SD card plus UART was to expose the Pi as a USB serial
+gadget using \texttt{dwc2}, so that its USB port presented a serial device
+directly. That removes the UART wiring entirely and is genuinely convenient.
+
+It was not taken. The Pi Zero never enumerated over USB during this work -- no
+\texttt{0525} or \texttt{01a0} device appeared in \texttt{lsusb}, and
+\texttt{dmesg} showed nothing across two minutes of polling and six checks.
+Without enumeration, the gadget approach cannot even be tested, whereas an SD
+card and a UART can.
+
+\begin{note}[title={Unresolved}]
+The reason the Pi did not enumerate was never established. Candidate causes are
+power (USB from a PC that cannot supply enough current), a charge-only cable,
+or a host port that did not negotiate. Until that is resolved, the gadget option
+is untested rather than disproven.
+\end{note}

@@ -1,0 +1,233 @@
+\chapter{The rate bug, the NaN bug, and parity}\label{ch:rate}
+
+\section{An accidental \SI{500}{\hertz} loop}
+
+\subsection{What the code said}
+
+The first working port computed the control period like this:
+
+\begin{lstlisting}[style=cpp]
+const TickType_t frequency = 2000 / portTICK_PERIOD_MS; // intended: 500 Hz
+TickType_t last_wake_time = xTaskGetTickCount();
+...
+vTaskDelayUntil(&last_wake_time, frequency);
+\end{lstlisting}
+
+The initial \SI{500}{\hertz} with \texttt{dt = 0.002} was self-consistent. The
+problem appeared when the rate was changed to \SI{400}{\hertz} to match the
+reference.
+
+\subsection{What it actually did}
+
+At \texttt{configTICK\_RATE\_HZ = 1000} a tick is \SI{1}{ms}, and
+\texttt{vTaskDelayUntil} takes a whole number of ticks. \SI{400}{\hertz}
+requires \SI{2.5}{ms}, which cannot be expressed:
+
+\begin{equation}
+\frac{\text{MRAC\_PERIOD\_MS}}{\text{portTICK\_PERIOD\_MS}}
+= \frac{1000/400}{1} = \frac{2.5}{1} \;\rightarrow\; 2 .
+\end{equation}
+
+The divisor truncates to 2 ticks, so the loop ran at \SI{2.00}{ms} =
+\SI{500}{\hertz}.
+
+This is not a small error. Had \texttt{dt = 0.0025} been hard-coded while the
+loop ran at \SI{2}{ms}, the controller would have integrated \SI{25}{\%} more
+error per second than the reference, and every comparison against Pixhawk data
+would have shown a discrepancy caused entirely by the harness.
+
+\subsection{Why it was not obvious}
+
+The firmware did not fail. It ran, parsed MAVLink, and printed a healthy
+heartbeat. Nothing objects to a loop running \SI{25}{\%} fast. The bug was
+found by instrumenting the loop to report what it was actually doing rather than
+what it was asked to do:
+
+\begin{lstlisting}[style=sh]
+DT: mean=2000.5 us -> 499.9 Hz   (nominal 2500.0 us / 400 Hz)
+\end{lstlisting}
+
+The nominal and measured values appearing on the same line is the whole
+diagnostic: they disagree, and the disagreement is visible without any further
+analysis.
+
+\subsection{The fix}
+
+Run the scheduler at \SI{2}{\kilo\hertz}, where a tick is \SI{0.5}{ms} and
+\SI{400}{\hertz} is exactly five ticks. The divisor is derived rather than
+hard-coded, with a compile-time assertion:
+
+\begin{lstlisting}[style=cpp, caption={Exact-period derivation in main.cpp.}]
+#define MRAC_LOOP_HZ 400
+#define MRAC_DT (1.0f / (float)MRAC_LOOP_HZ)
+
+#define MRAC_TICKS_PER_PERIOD (configTICK_RATE_HZ / MRAC_LOOP_HZ)
+static_assert(configTICK_RATE_HZ % MRAC_LOOP_HZ == 0,
+              "configTICK_RATE_HZ must be a whole multiple of MRAC_LOOP_HZ, "
+              "otherwise vTaskDelayUntil cannot produce the exact period");
+\end{lstlisting}
+
+If a later change picks a pair of rates that do not divide evenly, the build
+fails instead of the firmware silently running at the wrong speed.
+
+\subsection{Measured result}
+
+\begin{lstlisting}[style=sh]
+TICK: 1999 Hz (configTICK_RATE_HZ=2000, period_ticks=4)
+MRAC: 808 steps (400 Hz, ticks=5)  theta_x=+0.0000 theta_r=+1.0000
+      u=+0.0000  stale=31 nan=0
+IO: cmd=+0.0000 rate=+0.0010 xm=+0.0000 rad/s
+DT: mean=2497.9 us -> 400.3 Hz   (nominal 2500.0 us / 400 Hz)
+STEP: 5.013 ticks/step, 498.3 us/tick
+\end{lstlisting}
+
+Across several samples the loop held between \SI{400.3}{} and
+\SI{401.5}{\hertz} (\SI{4.998}{}--\SI{5.013}{} ticks per step). A later
+re-measurement gave \SIrange{400.1}{402.3}{\hertz}.
+
+\subsection{Measured rather than assumed \texorpdfstring{$\Delta t$}{dt}}
+
+Even with the period correct, the scheduler jitters. Because the update is
+first-order in $\Delta t$, jitter accumulates as a bias over a long run. The
+loop therefore measures the interval between steps with the hardware timer and
+feeds that value to the controller, clamped to $\pm\SI{50}{\%}$ of nominal so
+that a hiccup cannot inject a large step:
+
+\begin{lstlisting}[style=cpp]
+const uint64_t step_us = time_us_64();
+float dt = MRAC_DT;
+if (s_last_step_us != 0u) {
+  const float measured = (float)(step_us - s_last_step_us) * 1e-6f;
+  if (measured >= 0.5f * MRAC_DT && measured <= 1.5f * MRAC_DT) {
+    dt = measured;
+  }
+}
+\end{lstlisting}
+
+\section{The NaN bug}
+
+\subsection{What was wrong}
+
+The first port of the clamp was a natural-looking comparison chain:
+
+\begin{lstlisting}[style=cpp]
+return v < lo ? lo : (v > hi ? hi : v);
+\end{lstlisting}
+
+For ordinary values this is correct. For NaN it is not: both comparisons are
+false, so the final branch returns \texttt{v}, which is the NaN itself.
+ArduPilot's \texttt{constrain\_float} does something different -- it maps NaN to
+the midpoint of the range.
+
+\subsection{Why it matters more than it looks}
+
+The adaptation is self-referential. $\theta_x$ and $\theta_r$ are both read and
+written every step. Once a NaN enters $e$ or either gain, it propagates to both
+gains on the next step and every step after. The controller does not crash: it
+returns NaN for $u$, which in a flight controller multiplies through to the
+mixer. The failure is silent, with no error and no obvious first cause.
+
+\subsection{The fix and the test that found it}
+
+\begin{lstlisting}[style=cpp, caption={clampf() in mrac\_math.cpp, matching
+AP\_Math.cpp.}]
+static inline float clampf(float v, float lo, float hi) {
+  if (std::isnan(v)) {
+    return (lo + hi) * 0.5f;
+  }
+  return v < lo ? lo : (v > hi ? hi : v);
+}
+\end{lstlisting}
+
+The parity test feeds NaN through both implementations and compares. That is
+the case that originally failed, and it is kept as a regression guard.
+
+\section{Parity}
+
+\subsection{Purpose}
+
+The parity test answers one question: does the Pico compute exactly what the
+Pixhawk computes, given exactly the same inputs? If it does not, comparing
+flight data is pointless, because a difference could be either implementation.
+If it does, any difference in behaviour must come from the data, the timing, or
+the algorithm -- never from the port.
+
+\subsection{Structure}
+
+The test compiles the \emph{unmodified} \texttt{src/mrac\_math.cpp} together
+with a transcription of \texttt{UserCode.cpp}, and drives both from the same
+inputs, step by step.
+
+\begin{lstlisting}[style=cpp, caption={The reference transcription, with the two
+deliberate changes of Chapter~\ref{ch:validation} marked.}]
+struct ReferenceMRAC {
+  float Am = 166.6f, Bm = 166.6f, Theta_x = 0.0f, Theta_r = 1.0f;
+  float Gamma_x = 10.0f, Gamma_r = 12.0f, P = 1.0f, xm = 0.0f, max_theta = 5.0f;
+  float Sigma = 1.0f;
+
+  float update(float cmd_rate, float current_rate, float dt) {
+    const float xm_prev = xm;
+    float xm_dot = -Am * xm + Bm * cmd_rate;
+    xm += xm_dot * dt;
+    float e = current_rate - xm;
+    float u = (Theta_x * current_rate) + (Theta_r * cmd_rate);
+    Theta_x += (-Gamma_x * P * e * xm_prev - Sigma * Theta_x) * dt;
+    Theta_r += (-Gamma_r * P * e * cmd_rate - Sigma * (Theta_r - 1.0f)) * dt;
+    Theta_x = ap_constrain_float(Theta_x, -max_theta, max_theta);
+    Theta_r = ap_constrain_float(Theta_r, 0.0f, max_theta);
+    return u;
+  }
+};
+\end{lstlisting}
+
+\subsection{What is compared}
+
+Bit-identity, not approximate equality. Two implementations of the same float
+expression executed in the same order produce the same bits; anything else means
+they have drifted apart. All four state variables are compared: $u$,
+$\theta_x$, $\theta_r$ and $x_m$.
+
+\begin{table}[htbp]
+\centering
+\caption{Parity test cases.}
+\label{tab:paritycases}
+\small
+\begin{tabular}{@{}cl>{\raggedright\arraybackslash}p{0.52\linewidth}@{}}
+\toprule
+\textbf{\#} & \textbf{Case} & \textbf{Why} \\
+\midrule
+1 & initial gains & constructor matches before any step \\
+2 & single step & catches a wrong sign or operand at the simplest level \\
+3 & \SI{20}{s} at \SI{400}{\hertz} & accumulated drift, with a crude plant so the rate is plausible \\
+4 & saturation & the clamp is reached and held \\
+5 & NaN input & the ArduPilot-specific NaN mapping \\
+6 & ratchet regression & original law rails, fixed law does not \\
+7 & unresponsive plant & gain must stay bounded when the vehicle cannot follow \\
+8 & leak is effective & $\sigma=0$ rails, $\sigma=1$ does not \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Result}
+
+\begin{lstlisting}[style=sh]
+$ ./test/run_mrac_parity.sh
+[3] 20 s @ 400 Hz, ramping command
+  max |u| diff       = 0
+  max |theta_x| diff = 0
+  max |theta_r| diff = 0
+  max |xm| diff      = 0
+[6] theta_x ratchet: old law rails, new law does not
+  old law theta_x = -5.000000 (railed at the -5 clamp)
+  new law theta_x = 0.000000
+[8] sigma=0 rails on this scenario; sigma=1 does not
+  sigma=0 theta_x = +5.000000  railed 22892/24000
+  sigma=1 theta_x = +1.797701  railed 0/24000
+--------------------------------------------
+22 checks, 0 failures
+PASS
+\end{lstlisting}
+
+Cases 1--5 passed from the moment the NaN bug was fixed. Cases 6--8 were added
+later, when the replay against real data exposed the problem in
+Chapter~\ref{ch:validation}.

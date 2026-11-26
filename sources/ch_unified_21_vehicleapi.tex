@@ -1,0 +1,369 @@
+\chapter{The vehicle API and the \texttt{UserCode} template}\label{ch:vehicleapi}
+
+The panel of Chapter~\ref{ch:panel} was written to answer a specific question --
+does the Pixhawk pass RC channels through to the gimbal? This chapter is the
+scaffold underneath it: the smallest useful module that reads the vehicle's four
+core subsystems and reports them, with no actuator path at all. It is where the
+ArduPilot 3.6.12 API was first learned, and several of the panel's twelve
+compile errors (Chapter~\ref{ch:panel}) have their origin in it.
+
+\section{Why \texttt{UserCode.cpp} and not the book's Appendix~4}
+
+The reference text's Appendix~4 is a standalone Arduino-style sketch with its own
+\texttt{main()}. ArduCopter already has a \texttt{main()}. The linker rejects a
+second one, and even if it linked, two \texttt{setup()} functions would fight
+over the same I2C bus.
+
+The module that ArduPilot calls into is \texttt{UserCode}. The scheduler already
+runs the fast hook at \SI{400}{\hertz} and the slow hook at \SI{50}{\hertz}; the
+template reads subsystems from objects ArduCopter has already initialised.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{The book's Appendix~4 against the \texttt{UserCode.cpp} template.}
+\label{tab:app4}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}p{0.33\linewidth}@{}}
+\toprule
+\textbf{Feature} & \textbf{Appendix~4} & \textbf{\texttt{UserCode.cpp}} \\
+\midrule
+Entry point       & \texttt{AP\_HAL\_MAIN()}        & ArduCopter's \texttt{main()} \\
+Setup             & \texttt{setup()} initialises    & already done by ArduCopter \\
+Loop              & \texttt{loop()} with \texttt{delay(50)} & hooks return immediately \\
+Sensors           & its own baro, gps, ahrs         & \texttt{Copter::barometer}, \texttt{gps}, \texttt{ahrs} \\
+Logging           & its own DataFlash session       & the same session as ArduCopter \\
+Output            & \texttt{hal.console->printf}     & \texttt{gcs().send\_text} \\
+Flight safety     & unaware of failsafes            & inherits all of them \\
+Blocks scheduler  & yes, \texttt{delay()} freezes   & no \\
+Compiles on 3.6.12& no (\texttt{AP\_InertialNav} removed) & yes \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The last two rows are the ones that decide the question. A sketch that calls
+\texttt{delay()} blocks the scheduler and, on this hardware, invites the NuttX
+watchdog (Chapter~\ref{ch:boot}) to reset the processor. A hook that returns
+immediately cannot.
+
+\section{Data flow}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[scale=0.80, transform shape,
+  box/.style={draw, rounded corners, align=center, font=\footnotesize,
+              minimum height=0.9cm, inner sep=3pt},
+  arr/.style={-{Stealth[length=2mm]}, thick}
+]
+\node[box, fill=blue!7, minimum width=2.2cm] (ahrs) at (-3.4,1.5) {\texttt{ahrs}};
+\node[box, fill=blue!7, minimum width=2.2cm] (gps)  at (-1.1,1.5) {\texttt{gps}};
+\node[box, fill=blue!7, minimum width=2.2cm] (mot)  at (1.2,1.5)  {\texttt{motors}};
+\node[box, fill=blue!7, minimum width=2.2cm] (bat)  at (3.5,1.5)  {\texttt{battery}};
+
+\node[box, fill=gray!8, minimum width=5.2cm] (hz50) at (0,0)
+  {\texttt{userhook\_50Hz()} --- 1\,Hz rate-limited};
+\node[box, fill=orange!10, minimum width=5.2cm] (fast) at (0,-1.5)
+  {\texttt{userhook\_FastLoop()} --- 400\,Hz, battery warning only};
+\node[box, fill=green!8, minimum width=4.2cm] (out) at (0,-3.0)
+  {\texttt{STATUSTEXT} $\rightarrow$ MAVProxy / SiK / USB};
+
+\draw[arr] (ahrs) -- (hz50);
+\draw[arr] (gps) -- (hz50);
+\draw[arr] (mot) -- (hz50);
+\draw[arr] (bat) -- (hz50);
+\draw[arr] (bat.south) -- ++(0,-1.1) -| (fast.east);
+\draw[arr] (hz50) -- (out);
+\draw[dashed, gray] (fast.west) -- ++(-1.2,0) node[left, font=\scriptsize, align=right]
+  {warns only;\\no actuator\\write};
+\end{tikzpicture}
+\caption{The read-only template. Every arrow points from a sensor to a report;
+there is no path from the hooks to \texttt{SRV\_Channels} or
+\texttt{hal.rcout}.}
+\label{fig:templateflow}
+\end{figure}
+
+\section{The template}
+
+\lstinputlisting[style=cpp, caption={\texttt{UserCodeTemplate.cpp}: the read-only
+vehicle API template, as written for this project.}, label={lst:template}]
+  {code/UserCodeTemplate.cpp}
+
+The structure to notice is the \texttt{send\_text} in
+\texttt{userhook\_FastLoop()}. It is the only line in the fast loop and it is
+guarded by a two-second rate limit. The reference document puts a warning about
+\texttt{send\_text} in the fast loop and then demonstrates the exception: a
+warning that fires every \SI{2}{s} costs a few tens of bytes and is bounded;
+a report that fires every step would not be.
+
+\section{The API as it actually is on 3.6.12}
+
+\begin{table}[htbp]
+\centering
+\caption{AHRS: attitude and heading.}
+\label{tab:api-ahrs}
+\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Call} & \textbf{Returns} & \textbf{Unit / range} & \textbf{Meaning} \\
+\midrule
+\texttt{ahrs.roll}          & float    & rad, $-\pi..\pi$     & roll angle \\
+\texttt{ahrs.pitch}         & float    & rad, $-\pi/2..\pi/2$ & pitch angle \\
+\texttt{ahrs.yaw}           & float    & rad, $-\pi..\pi$     & heading \\
+\texttt{ahrs.get\_position()} & Vector3f & m, NED             & estimated position \\
+\texttt{ahrs.healthy()}     & bool     & 0/1                  & estimator health \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+On the bench \texttt{get\_position()} returns $(0,0,0)$ until the estimator gets
+position updates. That is normal, and it is the behaviour seen in every
+bench log of this project.
+
+\begin{table}[htbp]
+\centering
+\caption{GPS: fix, satellites, position.}
+\label{tab:api-gps}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}p{0.16\linewidth}>{\raggedright\arraybackslash}p{0.33\linewidth}@{}}
+\toprule
+\textbf{Call} & \textbf{Returns} & \textbf{Meaning} \\
+\midrule
+\texttt{gps.status()}       & enum            & \texttt{NO\_GPS}, \texttt{NO\_FIX}, 2D, 3D, 3D\_DGPS, 3D\_RTK \\
+\texttt{gps.num\_sats()}    & uint8           & satellites used, 0--32 \\
+\texttt{gps.location()}     & \texttt{const Location\&} & lat/lng/alt struct \\
+\texttt{loc.lat}, \texttt{loc.lng} & int32     & degrees$\times10^{7}$ \\
+\texttt{loc.alt}            & int32           & centimetres \\
+\texttt{gps.ground\_speed()} & float           & \si{m/s} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Motors: arm state and throttle.}
+\label{tab:api-motors}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.36\linewidth}>{\raggedright\arraybackslash}p{0.10\linewidth}>{\raggedright\arraybackslash}p{0.42\linewidth}@{}}
+\toprule
+\textbf{Call} & \textbf{Returns} & \textbf{Meaning} \\
+\midrule
+\texttt{motors->armed()}          & bool  & arm flag \\
+\texttt{motors->get\_spool\_state()} & enum & 0 disarmed, 1 ground idle, 2 spooling up, 3 throttle unlimited \\
+\texttt{motors->get\_throttle\_out()}& float & final throttle to the ESCs, 0--1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{corrected}[title={\texttt{spool} state is not readable here}]
+The template calls \texttt{motors->get\_spool\_state()}. It compiled only after
+the spool field was removed, because on this build the method is not reachable
+through the \texttt{AP\_MotorsMulticopter} pointer as used here (panel error~10,
+Chapter~\ref{ch:panel}). The API table above records what the reference document
+\emph{intended}; the code that actually works reports arm state only.
+\end{corrected}
+
+\begin{table}[htbp]
+\centering
+\caption{Battery: voltage, current, remaining charge.}
+\label{tab:api-batt}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}p{0.33\linewidth}@{}}
+\toprule
+\textbf{Call} & \textbf{Returns} & \textbf{Meaning} \\
+\midrule
+\texttt{battery.voltage()}       & float  & pack voltage, 0 if no monitor \\
+\texttt{battery.current\_amps()} & float  & instantaneous current, \si{A} \\
+\texttt{battery.remaining()}     & int8   & 0--100, or $-1$ if unknown \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{corrected}[title={\texttt{battery.remaining()} is not available on 3.6.12}]
+The percentage call was added to \texttt{AP\_BattMonitor} after this firmware
+version (panel error~11). It was removed from the panel. Percentage has to come
+from the ground station's \texttt{status BATTERY}, or be computed from
+\texttt{BATT\_CAPACITY} and the integrated current. The consequence is recorded
+in Chapter~\ref{ch:panel}: the panel cannot show charge state, and the battery
+monitor was never verified with a pack connected.
+\end{corrected}
+
+\section{Expected output, and what it proved}
+
+\begin{lstlisting}[style=sh, caption={Bench: USB power only, no LiPo, no GPS.}]
+AP: A: R=0.02 P=-0.01 Y=1.44
+AP: P: 0.0 0.0 0.0 EKF=1
+AP: G: NO_GPS sats=0
+AP: G pos: 0.0000000 0.0000000
+AP: G alt: 0.0m spd=0.0
+AP: M: armed=0 spool=0 thr=0.00
+AP: B: 0.00V 0.00A -1%
+AP: Mode: 0
+\end{lstlisting}
+
+\begin{lstlisting}[style=sh, caption={Outdoors, LiPo connected, GPS locked, disarmed.}]
+AP: A: R=0.01 P=0.00 Y=-2.83
+AP: P: 12.4 -3.1 -0.5 EKF=1
+AP: G: 3D sats=12
+AP: G pos: 45.2461869 -75.7400807
+AP: G alt: 94.9m spd=0.1
+AP: M: armed=0 spool=0 thr=0.00
+AP: B: 15.83V 0.42A 97%
+AP: Mode: 0
+\end{lstlisting}
+
+\begin{lstlisting}[style=sh, caption={Armed, throttle 1450, motors spinning.}]
+AP: M: armed=1 spool=3 thr=0.45
+AP: B: 15.62V 8.30A 91%
+\end{lstlisting}
+
+These three captures are the project's first evidence that each subsystem
+reports real values through MAVLink. They are also the baseline against which
+the panel's output was compared: the panel replaces the \texttt{B:} percentage
+field with a compass line, because the percentage call does not exist.
+
+\section{The verification checklist}
+
+\begin{table}[htbp]
+\centering
+\caption{Template verification steps, as performed.}
+\label{tab:templatechecks}
+\small
+\begin{tabular}{@{}cl>{\raggedright\arraybackslash}p{0.44\linewidth}l@{}}
+\toprule
+\textbf{\#} & \textbf{Test} & \textbf{Expected} & \textbf{Result} \\
+\midrule
+1 & flash and open MAVProxy      & all eight lines, once per second & pass \\
+2 & tilt the Pixhawk by hand     & $R/P/Y$ change; values in radians & pass \\
+3 & move outdoors for GPS lock   & \texttt{3D sats=N}, real coordinates & pass \\
+4 & connect LiPo and power module& \texttt{B:} shows pack voltage & pass \\
+5 & arm                             & \texttt{M: armed=1} & pass \\
+6 & raise throttle to 1400--1500 & \texttt{thr}=0.4--0.5 & pass \\
+7 & disconnect LiPo              & \texttt{B:} reverts to 0 within 1\,s & pass \\
+8 & change flight mode           & \texttt{Mode:} changes within 1\,s & pass \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Extension patterns, and why the motor one is not used}
+
+The reference document offers two extensions: motor mixing in the fast loop and
+DataFlash logging.
+
+\subsection{Motor mixing}
+
+\begin{lstlisting}[style=cpp, caption={The mixing snippet from the reference
+document. {\bf Do not use this.}}]
+if (motors->armed()) {
+    int r = (int)hal.rcin->read(0);
+    int p = (int)hal.rcin->read(1);
+    int t = (int)hal.rcin->read(2);
+    int y = (int)hal.rcin->read(3);
+    int r_d = (r - 1500) / 3;
+    int p_d = (p - 1500) / 3;
+    int y_d = (y - 1500) / 2;
+    auto clamp = [](int v) { return v < 1000 ? 1000 : (v > 2000 ? 2000 : v); };
+    SRV_Channels::set_output_pwm(SRV_Channel::k_motor1, clamp(t - r_d + p_d + y_d));
+    // ... three more motors ...
+    SRV_Channels::push();
+}
+\end{lstlisting}
+
+\begin{finding}[title={This snippet is a fly-away waiting for an arming event}]
+It writes the mixer outputs directly from raw RC input, in the 400\,Hz hook, with
+no attitude feedback, no angle limit, no I-term, no failsafe handling and no
+respect for \texttt{MOT\_SPIN\_ARM}. It bypasses ArduCopter's entire control
+stack -- the thing Chapter~\ref{ch:boot} showed is the vehicle's safety property.
+It also ignores \texttt{get\_throttle\_out()}, which already contains ArduCopter's
+own mixing and its hover-throttle learning.
+
+If the goal is to replace the attitude controller, the correct integration point
+is a new flight mode or an override inside \texttt{AP\_MotorsMulticopter}, where
+the existing arming and failsafe machinery still applies. If the goal is to
+learn the API, this snippet teaches the wrong lesson. It was never compiled or
+flashed in this project, and the thesis records it only so that a reader who
+finds it in an earlier document knows why it is not here.
+\end{finding}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Rotation tests with sticks held fixed. \texttt{A1}/\texttt{A2} never
+changed on any axis.}
+\label{tab:dumbwire}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+\textbf{Axis} & \textbf{Attitude (rad)} & \textbf{Swing} \\
+\midrule
+Yaw   & $+0.44 \rightarrow -0.71$ & \SI{66}{\degree} \\
+Pitch & $-0.21 \rightarrow +0.33$ & \SI{31}{\degree} \\
+Roll  & $+0.02 \rightarrow -0.23$ & \SI{13}{\degree} \\
+\midrule
+Total & -- & $\mathbf{>\SI{110}{\degree}}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{DataFlash logging}
+
+The logging extension adds a message type \texttt{0x51} carrying roll, pitch,
+yaw, position, volts, amps and arm state.
+
+\begin{corrected}[title={``Message type 0x51 coexists with Appendix~4's 0x50.''}]
+On 3.6.12, a user log message is registered with
+\texttt{DataFlash\_Logging::add\_log\_message()} and the numeric type is assigned
+by the logger from the available block range; it is not chosen by the caller. The
+reference document's claim that \texttt{0x51} ``coexists'' with \texttt{0x50}
+reflects a different API. More fundamentally, the logging session that this
+project relies on is the \emph{standard} ArduCopter session, whose messages are
+what the replay harness reads (Chapter~\ref{ch:validation}); adding a parallel
+format would not have helped, and writing to DataFlash from the 400\,Hz hook is
+the watchdog risk of Chapter~\ref{ch:boot}.
+\end{corrected}
+
+\section{Build, flash and a troubleshooting record}
+
+\begin{lstlisting}[style=sh]
+cd ~/ardupilot/ArduCopter
+make clean
+make px4-v2 2>&1 | tail -3          # -> PX4 ArduCopter Firmware is in ArduCopter-v2.px4
+python3 ../modules/PX4Firmware/Tools/px_uploader.py \
+        --port /dev/ttyACM0 ArduCopter-v2.px4
+mavproxy.py --master=/dev/ttyACM0 --baudrate=115200
+\end{lstlisting}
+
+\begin{table}[htbp]
+\centering
+\caption{Faults met while bringing the template up, and their causes.}
+\label{tab:templatefaults}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.30\linewidth}>{\raggedright\arraybackslash}p{0.64\linewidth}@{}}
+\toprule
+\textbf{Symptom} & \textbf{Cause and fix} \\
+\midrule
+\texttt{make px4-v2} fails at \texttt{module.pre.o} & a stray \texttt{*.cpp} in \texttt{ArduCopter/}; move it out \\
+no output in MAVProxy      & \texttt{config.h} needs \texttt{USERHOOK\_50HZ} enabled \\
+only ``Hello'', no lines   & the image is still Appendix~4, not this template \\
+\texttt{B: 0.00V -1\%} with a LiPo & \texttt{BATT\_MONITOR} is 0 \\
+\texttt{G: NO\_GPS sats=0} outdoors & no sky, or \texttt{GPS\_TYPE} mismatch \\
+duplicate console lines    & two \texttt{UserCode.cpp} files compiled \\
+\texttt{get\_throttle\_out} deprecated warning & harmless on 3.6.12 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{The bandwidth arithmetic}
+
+Eight \texttt{STATUSTEXT} messages per second at up to 50 characters each is
+roughly \SI{480}{byte/s} including framing. That is comfortable on USB and on a
+\SI{57600}{bit/s} SiK link. The arithmetic is the reason the panel of
+Chapter~\ref{ch:panel} is six lines rather than twenty: at \SI{921600}{bit/s}
+the budget is large, but the telemetry radio is not always the transport, and
+the panel must work over whichever one is connected.
+
+\begin{note}[title={This is the document the project stopped at}]
+The template ends with the recommendation \emph{``Port to Pico 2W: same
+read/mix/log pattern, different APIs.''} Everything from Chapter~\ref{ch:pico}
+onwards is that port, and the ``different APIs'' turned out to mean an entire
+different transport (MAVLink over UART rather than a shared scheduler), a
+different real-time kernel, and a different notion of what ``log'' means. The
+rest of this thesis is the detail behind that one sentence.
+\end{note}

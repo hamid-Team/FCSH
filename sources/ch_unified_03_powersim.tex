@@ -1,0 +1,152 @@
+\chapter{Propulsion simulation}\label{ch:powersim}
+
+\section{The sizing script}
+
+The original sizing script takes the six blocks of Chapter~\ref{ch:propulsion}
+-- battery, propeller, motor, ESC, vehicle, atmosphere -- and evaluates the
+hover point once.
+
+\lstinputlisting[style=py, caption={propulsion\_sizing.py: the original sizing
+script, reproduced as written.}, label={lst:sizing}]
+  {code/propulsion_sizing.py}
+
+Run as printed, its output is:
+
+\begin{lstlisting}[style=sh]
+Air density rho = 1.1845 kg/m^3
+AUW = 600 g
+Propeller Dp = 0.2032 m (8.0 in)
+
+Hover thrust per propeller = 1.4715 N (150.0 g)
+Propeller speed N = 5163.1 RPM
+Torque M = 0.020663 N.m
+Motor current Im = 6.025 A
+Motor voltage Um = 2.489 V
+ESC throttle sigma = 0.2270 (22.7%)
+ESC input current Ie = 1.368 A
+Battery current Ib = 5.971 A
+
+Hover endurance (1 pack) = 11.10 min
+Hover endurance (2 packs) = 22.21 min
+
+FULL THROTTLE ESTIMATE
+Max motor current Im_max = 20.0 A
+Max propeller speed N_max = 23765 RPM
+Max thrust per motor = 31.175 N (3178 g)
+Total max thrust = 124.700 N (12712 g)
+Thrust-to-weight ratio = 21.19
+\end{lstlisting}
+
+\begin{corrected}[title={``Hover endurance (1 pack) = 3.17 min''}]
+The \SI{3.17}{\minute} figure in the original propulsion report is not what this
+script produces. The script, as printed above, prints
+\SI{11.10}{\minute}. Chapter~\ref{ch:propulsion} traces the discrepancy to
+$I_e = \sigma I_m$ being applied to an $I_m$ that the propeller model does not
+support, and shows that \SI{11.10}{\minute} is the value consistent with the
+equations in use.
+\end{corrected}
+
+\section{A cross-check script}
+
+The following recomputes the same operating point through a completely
+separate, explicitly commented path, so that the two can be diffed. It is the
+script whose output appears in Table~\ref{tab:hovercorrect}.
+
+\lstinputlisting[style=py, caption={hover\_analysis.py: independent
+recomputation of the hover point from the book's equations.}]
+  {code/hover_analysis.py}
+
+Its output:
+
+\begin{lstlisting}[style=sh]
+Hover thrust per motor  = 1.4715 N
+Hover speed             = 5302.5 RPM
+Hover torque            = 0.0207 N.m
+Motor current           = 6.03 A
+Motor voltage           = 2.55 V
+Duty ratio (hover)      = 23.2 %
+ESC input current       = 1.40 A
+Motor efficiency        = 74.8 %
+ESC efficiency          = 98.8 %
+Battery current         = 6.09 A
+Hover endurance         = 10.88 min
+\end{lstlisting}
+
+The two scripts agree to within the differences in their stated air
+density (\SI{1.1845}{} versus \SI{1.1231}{kg/m^3}, i.e.\ \SI{25}{} versus
+\SI{30}{\celsius}), which accounts for the \SI{5302}{} versus \SI{5163}{RPM}
+and everything downstream of it. This is the useful property of having two
+implementations: the agreement is evidence about the model, and the
+disagreement with the \emph{reported} table is evidence about the earlier
+report.
+
+\section{Why the full-throttle estimate is unreliable}
+
+A thrust-to-weight ratio of 21 is not a plausible number for a
+\SI{600}{\gram} quadcopter, and it deserves attention rather than a footnote.
+
+\subsection{The linear speed model breaks down}
+
+The estimate assumes the propeller reaches the no-load speed implied by the
+supply voltage:
+
+\begin{equation}
+N_{\max} = (U_b - I_{\max}R_m - I_{\max}R_e)K_V \approx \SI{23765}{RPM}.
+\end{equation}
+
+That treats the motor as if it could draw \SI{20}{A} while turning at the
+no-load speed. It cannot: a DC machine's current is set by the difference
+between the applied voltage and the back-EMF, and at \SI{23765}{RPM} the
+back-EMF is nearly the whole supply. The relationship $M \propto (U - K_V^{-1}
+\omega)$ means that the current and the speed cannot both be at their limits.
+
+\subsection{The torque coefficient is not constant}
+
+$C_M$ in \eqref{eq:torque} is quoted at one operating point. At high advance
+ratio -- for a propeller near its zero-thrust limit -- $C_M$ falls with the
+loading, so the constant-$C_M$ model over-predicts torque at high speed.
+
+\subsection{What the number is useful for}
+
+Very little, beyond bounding the order of magnitude. The practical figure is
+the one the sizing script itself is built around: the \emph{hover} point, where
+the propeller is loaded and the model is being used inside its range. The
+aircraft's real maximum thrust should be measured on a thrust stand, not derived.
+
+\begin{note}[title={A consistent maximum can be computed -- with a caveat}]
+Setting $C_T$, $C_M$ and $K_V$ constant and solving the coupled
+torque--current--speed problem self-consistently gives a lower figure than
+\SI{21}{} but still several times unity. Since the airframe has never been
+flown at full throttle, neither number is verified. Treat both as models.
+\end{note}
+
+\section{The motor-mixing script}
+
+On the Pico H (the non-wireless variant, used before the 2W) a small
+MicroPython script drove four ESCs directly. It is included because it fixes
+the convention: \SI{1000}{\micro\second} is stopped, \SI{2000}{\micro\second}
+is full, and mixing is $\pm\SI{300}{\micro\second}$ of differential around the
+throttle base.
+
+\lstinputlisting[style=py, caption={motor\_mixing.py: direct PWM motor mixing
+on a Pico H.}, label={lst:mixing}]
+  {code/motor_mixing.py}
+
+\begin{note}[title={This mixer was never the flight mixing law}]
+ArduCopter does its own mixing, with its own motor order, its own yaw
+direction convention and its own scaling. This script exists to prove that the
+ESCs respond correctly to a PWM signal from a Pico and to give a first
+integration test. It should not be read as a controller.
+\end{note}
+
+\section{The design conclusion}
+
+The propulsion chain is adequately matched for hover and is not the limiting
+factor. The corrected hover numbers -- \SI{22.7}{\%} duty, \SI{75}{\%} motor
+efficiency, roughly eleven minutes per pack -- describe an ordinary, slightly
+under-propellered small quadcopter. The original document's recommendation to
+enlarge the propeller was based on a computational error, and chasing it would
+have added mass without addressing anything real.
+
+The real constraint is elsewhere: the vehicle cannot arm, because the
+estimator is not yet trusted, and Chapter~\ref{ch:params} begins that story.

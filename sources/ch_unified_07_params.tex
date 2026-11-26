@@ -1,0 +1,210 @@
+\chapter{The parameter audit: an unsafe aircraft}\label{ch:params}
+
+\section{A parameter dump is evidence}
+
+A full parameter dump was taken from the Pixhawk on 13--14 November
+(\texttt{pixNov13.param}) and analysed subsystem by subsystem. It is the
+\emph{second} pass: the first, \texttt{PixHawk\_Config+23Oct}, was taken on
+23 October and is superseded. Where the two disagree, the November dump is the
+authority, because it is the one taken closest to the flight logs this
+document validates against. The integrations -- LiDAR, gimbal pass-through,
+telemetry -- were correct. The \emph{safety} parameters were not, and a
+parameter dump is the only reliable way to find that out, because a working
+drone and a dangerously-configured one behave identically on the bench.
+
+\section{Critical findings}
+
+\begin{table}[htbp]
+\centering
+\caption{Parameter anomalies requiring immediate correction.}
+\label{tab:critparams}
+\small
+\begin{tabular}{@{}ll>{\raggedright\arraybackslash}p{0.48\linewidth}@{}}
+\toprule
+\textbf{Parameter} & \textbf{Value found} & \textbf{Consequence} \\
+\midrule
+\texttt{ARMING\_CHECK} & 0 & every pre-arm check disabled \\
+\texttt{RC6\_MIN/MAX}  & 1379/1380 & range of \SI{1}{\micro\second}: the knob cannot move \\
+\texttt{RC7\_MIN/MAX}  & 1499/1500 & range of \SI{1}{\micro\second}: the switch cannot move \\
+\texttt{FLTMODE1--6}   & 0 & no flight modes mapped \\
+\texttt{COMPASS\_USE}  & 1 & the failed internal compass is selected \\
+\texttt{BATT\_FS\_LOW\_ACT} & 0 & no action on low battery \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{finding}[title={\texttt{ARMING\_CHECK = 0} is the most dangerous setting on the aircraft}]
+With all checks disabled the vehicle arms with a dead compass, no GPS, an
+uncalibrated accelerometer, or a radio failsafe active. Every safety property
+this document relies on later -- that the estimator is healthy, that the
+failsafe works, that the receiver is calibrated -- depends on the checks being
+able to say no.
+\end{finding}
+
+The \SI{1}{\micro\second} channel ranges are not a receiver fault. They mean
+the radio calibration has never seen those channels move, so the controller has
+recorded a nominal range with no span. Moving the knob to both extremes in the
+radio calibration screen fixes it; nothing else does.
+
+\section{The integrations, confirmed correct}
+
+\begin{table}[htbp]
+\centering
+\caption{Integration parameters, confirmed correct in the same dump.}
+\label{tab:integrationparams}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Parameter} & \textbf{Value} & \textbf{Meaning} \\
+\midrule
+\texttt{SERIAL1\_PROTOCOL} & 9   & rangefinder on TELEM 1 \\
+\texttt{SERIAL1\_BAUD}     & 115 & \SI{115200}{bit/s} \\
+\texttt{RNGFND\_TYPE}      & 19  & TFmini driver (see Ch.~\ref{ch:lidar}) \\
+\texttt{RNGFND\_MIN\_CM}   & 5   & \SI{0.05}{m} \\
+\texttt{RNGFND\_MAX\_CM}   & 800 & \SI{8.0}{m} \\
+\texttt{RNGFND\_ORIENT}    & 25  & downward \\
+\midrule
+\texttt{MNT\_TYPE}         & 0   & gimbal pass-through \\
+\texttt{SERVO9\_FUNCTION}  & 57  & AUX 1 $\rightarrow$ RC 7 \\
+\texttt{SERVO10\_FUNCTION} & 56  & AUX 2 $\rightarrow$ RC 6 \\
+\midrule
+\texttt{SERIAL2\_PROTOCOL} & 2   & MAVLink v2 on TELEM 2 \\
+\texttt{SERIAL2\_BAUD}     & 57  & \SI{57600}{bit/s} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The \texttt{SERIAL2\_BAUD = 57} entry is the seed of Chapter~\ref{ch:pi}. It is
+correct for a SiK radio; it is wrong for a wired link to a companion computer
+that the project's own architecture diagram says is there.
+
+\section{Tuning and frame}
+
+\begin{table}[htbp]
+\centering
+\caption{Attitude and rate parameters. Values consistent with a generic
+\SI{450}{mm} quadcopter rather than a tuned airframe.}
+\label{tab:tuningparams}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Parameter} & \textbf{Value} & \textbf{Meaning} \\
+\midrule
+\texttt{ANGLE\_MAX}     & 4500  & \SI{45}{\degree} maximum lean \\
+\texttt{ATC\_RAT\_RLL\_P} & 0.135 & roll rate P gain \\
+\texttt{ATC\_RAT\_PIT\_P} & 0.135 & pitch rate P gain \\
+\texttt{ATC\_RAT\_YAW\_P} & 0.180 & yaw rate P gain \\
+\texttt{FRAME\_CLASS}   & 1     & quadcopter \\
+\texttt{FRAME\_TYPE}    & 1     & X configuration \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Battery}
+
+\begin{table}[htbp]
+\centering
+\caption{Battery parameters at the time of the audit.}
+\label{tab:battaudit}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Parameter} & \textbf{Value} & \textbf{Meaning} \\
+\midrule
+\texttt{BATT\_MONITOR}      & 0    & \textbf{no battery sensor configured} \\
+\texttt{BATT\_CAPACITY}     & 5200 & \SI{5200}{mAh} -- not the \SI{1300}{mAh} pack used earlier \\
+\texttt{BATT\_LOW\_VOLT}    & 10.8 & \SI{3.6}{V} per cell: a resting voltage, not a reserve \\
+\texttt{BATT\_CRT\_VOLT}    & 10.2 & \SI{3.4}{V} per cell \\
+\texttt{BATT\_FS\_LOW\_ACT} & absent & not set in the dump; default action applies \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{corrected}[title={\texttt{BATT\_MONITOR = 0} supersedes the rest of the table}]
+This chapter first read the battery row as a set of badly chosen thresholds. It
+is worse than that: with \texttt{BATT\_MONITOR = 0} no voltage or current is
+measured, so \texttt{BATT\_CAPACITY}, the two thresholds and the failsafe action
+are all inert. The thresholds matter only once the monitor is enabled, and then
+\SI{10.8}{V} is still wrong for a 3S pack -- it is \SI{3.6}{V} per cell, a
+resting voltage. Chapter~\ref{ch:hw:pixhawk} tabulates the corrected set.
+\end{corrected}
+
+\begin{corrected}[title={``The vehicle flies on a \SI{1300}{mAh} pack''}]
+The propulsion work of Chapters~\ref{ch:propulsion}--\ref{ch:powersim2} is
+modelled on a \SI{1300}{mAh} HRB pack. The flight controller is configured for
+\SI{5200}{mAh}. Either the pack changed or the parameter was never updated;
+both happen, and either way the endurance and failsafe thresholds derived from
+\SI{1300}{mAh} do not describe the aircraft as configured.
+\end{corrected}
+
+\texttt{BATT\_FS\_LOW\_ACT = 0} means a low battery produces a flashing
+warning and nothing else. There is no automatic descent and no return to
+launch. Combined with an uncalibrated battery monitor this is the second most
+dangerous setting on the aircraft.
+
+\section{Compass and estimator}
+
+\begin{table}[htbp]
+\centering
+\caption{Compass and EKF parameters at the audit.}
+\label{tab:ekfaudit}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Parameter} & \textbf{Value} & \textbf{Meaning} \\
+\midrule
+\texttt{COMPASS\_USE}    & 1 & internal compass enabled \\
+\texttt{COMPASS\_USE2}   & 1 & external compass enabled \\
+\texttt{COMPASS\_PRIMARY}& 0 & Pixhawk trusts the internal compass first \\
+\texttt{AHRS\_EKF\_TYPE} & 2 & EKF2 as primary estimator \\
+\texttt{EK3\_ENABLE}     & 1 & EKF3 running as well \\
+\texttt{EK2\_RNG\_USE\_HGT} & 100 & EKF2 blends the rangefinder \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The internal compass had previously logged \texttt{AK09916 Reset Failed}. With
+\texttt{COMPASS\_PRIMARY = 0} the estimator still prefers it. This is the
+mechanism by which a physically dead sensor becomes a flight-critical fault
+while every individual parameter looks reasonable.
+
+\section{RC input and failsafe}
+
+\begin{table}[htbp]
+\centering
+\caption{RC input and throttle failsafe.}
+\label{tab:rcaudit}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Parameter} & \textbf{Value} & \textbf{Meaning} \\
+\midrule
+\texttt{RC3\_MIN}       & 1000 & throttle minimum \\
+\texttt{FS\_THR\_VALUE} & 975  & failsafe triggers below this (audit value) \\
+\texttt{FS\_THR\_ENABLE}& 1    & throttle failsafe active \\
+\texttt{RCMAP\_THROTTLE}& 3    & throttle on channel 3 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{corrected}[title={\texttt{FS\_THR\_VALUE} was later raised to 1050}]
+The value in the table is the one the audit found. The threshold that was
+subsequently set and that the receiver was tested against is
+\texttt{FS\_THR\_VALUE = 1050} (Chapter~\ref{ch:panel}): the transmitter's
+failsafe output is \SI{1050}{\micro\second} or lower, so the threshold is now
+\emph{reachable}. Where this chapter says the failsafe is unreachable, read
+``was, at the time of the audit''.
+\end{corrected}
+
+\begin{finding}[title={\texttt{FS\_THR\_VALUE = 975} cannot be reached}]
+The transmitter's own failsafe output is \SI{1000}{\micro\second}. A threshold
+of 975 is below it, so the flight controller never sees a value low enough to
+trigger. The failsafe is \emph{enabled} and \emph{unreachable} at the same
+time. The fix -- raising the threshold above the failsafe output -- is described
+in Chapter~\ref{ch:panel}.
+\end{finding}
+
+\section{The audit's conclusion, and what happened to it}
+
+The audit concluded that the software integrations were correct and stable,
+that the aircraft was unsafe to fly for three specific reasons, and that
+correcting them would make it ready for a maiden flight. All three were
+corrected. Chapter~\ref{ch:ekf} records the telemetry after the correction, and
+Chapter~\ref{ch:panel} records what happened when the arming checks were turned
+back on -- which was not, in the end, "ready to fly".

@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# verify.sh -- check that this repository is internally consistent.
+#
+# Runs without hardware. Anything that cannot be checked here says so and
+# exits SKIP rather than passing vacuously: a green result on nothing is worse
+# than no result, which is one of the lessons the thesis itself records.
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+fail=0
+pass() { printf '  \033[32mPASS\033[0m  %s\n' "$1"; }
+bad()  { printf '  \033[31mFAIL\033[0m  %s\n' "$1"; fail=1; }
+skip() { printf '  \033[33mSKIP\033[0m  %s\n' "$1"; }
+
+echo "== repository layout =="
+for f in thesis_unified.pdf thesis_unified_tutorial.tex README.md \
+         sources/thesis_unified.tex code/mrac_math.cpp data; do
+    if [ -e "$f" ]; then pass "$f"; else bad "$f missing"; fi
+done
+
+echo
+echo "== thesis sources =="
+n_ch=$(ls sources/ch_unified_*.tex 2>/dev/null | wc -l)
+if [ "$n_ch" -ge 20 ]; then pass "$n_ch chapter files present"
+else bad "only $n_ch chapter files"; fi
+
+echo
+echo "== PDF page counts =="
+if command -v pdfinfo >/dev/null; then
+    pages=$(pdfinfo thesis_unified.pdf | awk '/^Pages/{print $2}')
+    if [ "${pages:-0}" -ge 200 ]; then pass "thesis is $pages pages"
+    else bad "thesis is only $pages pages"; fi
+else
+    skip "pdfinfo not installed"
+fi
+
+echo
+echo "== parity test (no hardware) =="
+if command -v g++ >/dev/null; then
+    if out=$(cd code && ./run_mrac_parity.sh 2>&1); then
+        if echo "$out" | grep -q "0 failures"; then
+            pass "MRAC parity: $(echo "$out" | grep -o '[0-9]* checks, 0 failures')"
+        else
+            bad "parity output did not report 0 failures"
+        fi
+    else
+        bad "parity test failed to build or run"
+        echo "$out" | tail -5 | sed 's/^/        /'
+    fi
+else
+    skip "g++ not installed"
+fi
+
+echo
+echo "== replay test =="
+replay=$(find . -maxdepth 2 -name '*replay*400hz*.txt' 2>/dev/null | head -1)
+if [ -n "$replay" ]; then
+    if (cd code && ./run_mrac_replay.sh "$ROOT/${replay#./}" >/dev/null 2>&1); then
+        pass "replay against $replay"
+    else
+        bad "replay failed"
+    fi
+else
+    skip "no replay data file; generate one with code/replay_prepare.py"
+fi
+
+echo
+echo "== python models =="
+if command -v python3 >/dev/null; then
+    for s in propulsion_sizing.py hover_analysis.py; do
+        if python3 "code/$s" >/dev/null 2>&1; then pass "$s runs"
+        else bad "$s exited non-zero"; fi
+    done
+    # motor_mixing.py is MicroPython (imports `machine`) and cannot run on a PC;
+    # syntax-check it instead of claiming a pass it did not earn.
+    if python3 -c "import ast,sys; ast.parse(open('code/motor_mixing.py').read())" 2>/dev/null; then
+        pass "motor_mixing.py parses (MicroPython; runs on a Pico)"
+    else
+        bad "motor_mixing.py has a syntax error"
+    fi
+else
+    skip "python3 not installed"
+fi
+
+echo
+if [ "$fail" -eq 0 ]; then
+    echo "All checks passed."
+    exit 0
+else
+    echo "One or more checks failed."
+    exit 1
+fi

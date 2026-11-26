@@ -1,0 +1,250 @@
+\chapter{Project scope and architecture}\label{ch:scope}
+
+\section{What the vehicle is}
+
+The aircraft is a small quadcopter built on a Holybro kit, flown by a Pixhawk
+2.4.8 running ArduCopter V3.6.12, and augmented by two microcontrollers that
+give it a second and eventually a third processor. The stated goal from the
+beginning was not to fly a quadcopter but to replace its flight controller:
+to run an adaptive control law on hardware of the project's own choosing,
+validated against the flight controller it replaces.
+
+That framing matters, because it makes the Pixhawk a reference and a
+measurement instrument rather than the end product. Every convention in this
+document -- the sample rate, the arithmetic order, the units -- is dictated by
+the need to reproduce what the Pixhawk does before changing it.
+
+\section{Three tiers}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[scale=0.82, transform shape,
+  box/.style={draw, rounded corners, minimum width=4.0cm, minimum height=1.2cm,
+              align=center, font=\small},
+  arr/.style={-{Stealth[length=2.2mm]}, thick},
+  lbl/.style={font=\scriptsize, fill=white, inner sep=1.5pt}
+]
+\node[box, fill=blue!8]   (fc)   at (0,0)     {\textbf{Pixhawk 2.4.8}\\ArduCopter 3.6.12\\\scriptsize muscle};
+\node[box, fill=green!8]  (pi)   at (7.4,2.4) {\textbf{Raspberry Pi Zero 2W}\\ROS 2 Jazzy\\\scriptsize brain};
+\node[box, fill=orange!10] (pico) at (7.4,-2.4){\textbf{Raspberry Pi Pico 2W}\\FreeRTOS / MRAC\\\scriptsize custom loop};
+\node[box, fill=gray!8, minimum width=3.0cm] (sens) at (-5.6,0)
+  {Sensors\\\scriptsize GPS, compass,\\TF-Luna, gimbal};
+
+\draw[arr] (sens.east) -- node[lbl, above]{I2C / UART / PWM} (fc.west);
+\draw[arr] (fc.east) -- node[lbl, sloped, above]{MAVLink v2 @ 921\,600} (pi.west);
+\draw[arr] (fc.east) -- node[lbl, sloped, below]{MAVLink v2 @ 115\,200} (pico.west);
+\end{tikzpicture}
+\caption{The three processing tiers. The Pixhawk is authoritative throughout
+this document: the Pi Zero sends it commands and the Pico observes it, but
+neither has ever commanded a control surface.}
+\label{fig:tiers}
+\end{figure}
+
+Figure~\ref{fig:context} is the same vehicle seen from outside. Everything in
+solid outline is part of this project; everything dashed is a plan that was
+written down and not built. The two figures differ by intent -- the first shows
+the processor tiers, the second shows the boundary of the claim.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[scale=0.82, transform shape,
+  box/.style={draw, rounded corners, align=center, font=\footnotesize,
+              minimum height=1.1cm, inner sep=4pt},
+  ext/.style={draw, dashed, align=center, font=\footnotesize,
+              minimum height=1.0cm, inner sep=4pt, fill=gray!6},
+  arr/.style={-{Stealth[length=2mm]}, thick},
+  lbl/.style={font=\scriptsize, fill=white, inner sep=1.5pt}]
+\node[box, fill=blue!8, minimum width=2.8cm] (fc) at (0,0)
+  {\textbf{Pixhawk 2.4.8}\\ArduCopter 3.6.12};
+\node[box, fill=green!8, minimum width=2.8cm] (pi) at (4.6,1.9)
+  {\textbf{Pi Zero 2W}\\ROS 2 / bridge};
+\node[box, fill=orange!10, minimum width=2.8cm] (pico) at (4.6,-1.9)
+  {\textbf{Pico 2W}\\MRAC (shadow)};
+\node[box, fill=gray!10, minimum width=2.6cm] (veh) at (-4.4,0)
+  {\textbf{Vehicle}\\X500 airframe};
+\node[ext, minimum width=2.6cm] (gcs) at (0,4.0)
+  {\textbf{GCS}\\QGC / MAVProxy};
+\node[ext, minimum width=2.6cm] (lte) at (8.6,4.0)
+  {\textbf{Ground LTE}\\Open5GS, srsRAN};
+\node[ext, minimum width=2.6cm] (sat) at (-4.4,3.6)
+  {\textbf{GNSS}};
+\draw[arr] (veh) -- (fc);
+\draw[arr] (sat) -- (veh);
+\draw[arr] (fc.east) -- node[lbl,above]{TELEM 2} (pi.west);
+\draw[arr] (fc.east) -- node[lbl,below]{SERIAL4} (pico.west);
+\draw[dashed, gray, thick] (pico.east) -- ++(1.2,0)
+  node[lbl,right,align=left]{discarded\\shadow};
+\draw[arr, dotted] (pi.north) -- node[lbl,right]{4G (planned)} (lte.south);
+\draw[arr] (fc.north west) -- ++(-0.6,2.4)
+  node[lbl,left]{433 MHz SiK} (gcs.south west);
+\end{tikzpicture}
+\caption{System context. Solid arrows are built and verified; dotted is built
+but unproven; the dashed arrow is a control signal that is discarded by design.
+Dashed boxes are planned elements that were never built.}
+\label{fig:context}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[scale=0.88, transform shape,
+  node distance=0.7cm and 1.1cm,
+  box/.style={draw, rounded corners, align=center, font=\footnotesize,
+              minimum height=1.15cm, inner sep=4pt},
+  arr/.style={-{Stealth[length=2mm]}, thick}
+]
+\node[box, fill=blue!7, minimum width=3.6cm] (px)
+  {\textbf{Pixhawk 2.4.8}\\ArduCopter 3.6.12\\\scriptsize ``the muscle''};
+\node[box, fill=green!8, minimum width=3.6cm, right=of px] (pi)
+  {\textbf{Raspberry Pi Zero 2W}\\ROS~2 / Python\\\scriptsize ``the brain''};
+\node[box, fill=orange!10, minimum width=3.6cm, below=1.5cm of px] (pico)
+  {\textbf{Raspberry Pi Pico 2W}\\FreeRTOS / MRAC\\\scriptsize ``the reflex''};
+\node[box, fill=gray!8, minimum width=3.0cm, left=of px] (sens)
+  {\textbf{Sensors}\\LiDAR, GPS,\\compass, RC};
+
+\draw[arr] (sens) -- (px);
+\draw[arr] (px) -- node[above, font=\scriptsize]{MAVLink v2} node[below, font=\scriptsize]{TELEM 2, 921600} (pi);
+\draw[arr] (px) -- node[right, font=\scriptsize, align=left]{MAVLink v2\\SERIAL4, 115200} (pico);
+\draw[dashed, gray] (pi) -- node[below, font=\scriptsize]{planned: telemetry, no actuator path} (pico);
+\end{tikzpicture}
+\caption{The three tiers. The dashed path was planned and never built; the
+Pico's computation is discarded in shadow mode (Chapter~\ref{ch:pico}).}
+\label{fig:tiers3}
+\end{figure}
+
+The division of labour is deliberate and is the project's main architectural
+claim. A deterministic inner loop belongs on a part with predictable timing and
+no operating system competing for the core; a high-level mission planner
+belongs on a part with a network stack and a Python interpreter. Putting both
+on one processor means the planner can delay the loop, which is the failure
+mode that makes adaptive control dangerous.
+
+\section{Three phases}
+
+The migration was planned in three phases, each of which produces something
+usable on its own.
+
+\begin{table}[htbp]
+\centering
+\caption{The three migration phases.}
+\label{tab:phases}
+\small
+\begin{tabular}{@{}cl>{\raggedright\arraybackslash}p{0.33\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}c@{}}
+\toprule
+\textbf{Phase} & \textbf{Name} & \textbf{What runs the loop} & \textbf{What it is for} & \textbf{Risk} \\
+\midrule
+A & Golden reference & Pixhawk & A stable, manually flown aircraft producing ground-truth logs & low \\
+B & High-level autonomy & Pixhawk, commanded by Pi Zero & Mission logic in GUIDED mode; the Pi decides \emph{where}, the Pixhawk decides \emph{how} & low \\
+C & Custom flight controller & Pico 2W & Replace the Pixhawk inner loop with MRAC & high \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Chapters~\ref{ch:propulsion}--\ref{ch:goldenref} are Phase~A work.
+Chapters~\ref{ch:pi} and~\ref{ch:pizerolink} are Phase~B. Chapters
+\ref{ch:pico}--\ref{ch:validation} are Phase~C, stopped deliberately at shadow
+mode.
+
+\section{Where the written record stopped}
+
+An intermediate evaluation report ended with a six-item list of next steps.
+The last item was the one this thesis is mostly about:
+
+\begin{enumerate}[itemsep=2pt]
+  \item Resolve the blocker: recalibrate the compass, check I2C wiring, and
+        eliminate the EKF variance warning.
+  \item Hardware integration: wire the Raspberry Pi Zero 2W UART to the
+        Pixhawk TELEM2 port.
+  \item Bench test (props off): run the Python autonomy script and verify the
+        Pixhawk accepts commands.
+  \item Physical autonomy: execute the autonomous takeoff-hover-land sequence.
+  \item Extract golden data: download the ArduCopter \texttt{.bin} logs.
+  \item \textbf{Port to Pico 2W: begin writing the C++ MRAC loop for the Pico
+        2W using FreeRTOS, using the Pixhawk logs as your ground truth.}
+\end{enumerate}
+
+Item~6 is complete. Item~5 is complete and is what made item~6 verifiable
+rather than merely compiled. Items~2--4 are partly complete: the link is
+configured and tested but no autonomous flight has been flown, and
+Chapter~\ref{ch:pizerolink} explains why a link can look finished long before
+it is.
+
+\section{Cost}
+
+The architecture is chosen partly on cost, and the comparison is worth stating
+because it is a real constraint on a student project.
+
+\begin{table}[htbp]
+\centering
+\caption{Bill of materials, cost comparison.}
+\label{tab:bom}
+\small
+\begin{tabular}{@{}lrl@{}}
+\toprule
+\textbf{Architecture / component} & \textbf{Est. cost} & \textbf{Notes} \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{This prototype stack --- approximately \$195}} \\
+\quad Pixhawk 2.4.8 (legacy) & \$170 & reliable, but an F4 processor \\
+\quad Raspberry Pi Zero 2W   & \$15  & companion computer \\
+\quad Raspberry Pi Pico 2W   & \$10  & custom flight controller \\
+\midrule
+Modern H7 flight controller (e.g.\ Matek H743) & \$52--130 & faster, integrated, single board \\
+High-end flight controller (e.g.\ Pixhawk 6X)  & \$350--400 & flagship, redundant sensors \\
+Academic custom board                          & $\sim$\$48 & cheap, but months of PCB design \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{note}[title={Why not simply buy the fast board}]
+An H7 board is faster than the Pixhawk and cheaper than replacing it. It is
+also a single processor, which reintroduces exactly the coupling the
+architecture is trying to remove. For a research platform the modularity is
+the point: the Pico's loop can be instrumented, reflashed and re-run against
+recorded data without touching the flight controller's firmware, which is what
+makes Chapter~\ref{ch:validation} possible at all.
+\end{note}
+
+\section{The immediate blocker, stated once}
+
+Enabling the arming checks exposed an EKF variance warning. That is a
+correctly-functioning safety system doing its job, and it is unresolved for
+most of this document. It is discussed where it arises
+(Chapters~\ref{ch:params} and~\ref{ch:panel}) and again in
+Chapter~\ref{ch:notready}.
+
+\begin{finding}[title={Flying with an EKF variance is not a small risk}]
+When the estimator is uncertain, the controller responds to a state estimate
+that is wrong rather than to the vehicle. For a multirotor this presents as
+uncommanded attitude divergence, and the usual outcome is a crash. The arming
+checks exist to prevent this. They were restored deliberately, and the warning
+that appeared is the system working.
+\end{finding}
+
+\section{How the pieces relate}
+
+Table~\ref{tab:subsystems} summarises what exists and what its evidence is.
+The ``evidence'' column is the important one: it names an observation, not an
+intention.
+
+\begin{table}[htbp]
+\centering
+\caption{Subsystem status summary.}
+\label{tab:subsystems}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.30\linewidth}>{\raggedright\arraybackslash}p{0.14\linewidth}>{\raggedright\arraybackslash}p{0.48\linewidth}@{}}
+\toprule
+\textbf{Subsystem} & \textbf{Status} & \textbf{Evidence} \\
+\midrule
+Propulsion (sizing) & modelled & Python model; hover point recomputed in Ch.~\ref{ch:powersim}, original figures disagree \\
+RC link (FS-iA6B) & working & stick-to-channel mapping verified over MAVLink \\
+Radio failsafe & verified & \texttt{FS\_THR\_VALUE = 1050}; pre-arm rejects with transmitter off \\
+TF-Luna LiDAR & working & \texttt{distance : 0.8899} live, checksummed on the bench \\
+KCF gimbal & working & RC7$\leftrightarrow$AUX1, RC6$\leftrightarrow$AUX2, $\pm1$\,\si{\micro\second} \\
+Compass & recovered & both instances report valid field; external selected \\
+EKF (indoor) & healthy & flag 997--229 depending on run; vertical variance $<0.01$ \\
+Arming checks & restored & \texttt{ARMING\_CHECK = 1} \\
+ROS 2 golden reference & captured & 1\,115 messages, 83\,s, MCAP \\
+Pico 2W MRAC & \textbf{shadow} & 400\,\si{\hertz} verified on hardware; never actuates \\
+SERIAL2 to Pi Zero & \textbf{unproved} & configured, bridge rewritten, no demonstrated exchange \\
+\bottomrule
+\end{tabular}
+\end{table}

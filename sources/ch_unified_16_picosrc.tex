@@ -1,0 +1,46 @@
+\chapter{The complete Pico 2W source code}\label{ch:picosrc}
+
+The firmware exactly as built and flashed for the measurements in
+Chapters~\ref{ch:rate} and~\ref{ch:validation}. It is held in
+\texttt{03\_pico\_mrac\_controller/} and committed as \texttt{84ba3b6}.
+
+\section{Adaptation law}
+
+\texttt{mrac\_math.h} is the public interface; \texttt{mrac\_math.cpp} is the
+algorithm itself, and the long comment in the adaptation section is the record
+of why each line is what it is.
+
+\lstinputlisting[style=cpp, caption={src/mrac\_math.h}]{code/mrac_math.h}
+\lstinputlisting[style=cpp, caption={src/mrac\_math.cpp}]{code/mrac_math.cpp}
+
+\section{Control loop and tasks}
+
+\lstinputlisting[style=cpp, caption={src/main.cpp}]{code/main.cpp}
+
+\section{MAVLink v2 link}
+
+\lstinputlisting[style=cpp, caption={src/mavlink\_uart.h}]{code/mavlink_uart.h}
+\lstinputlisting[style=cpp, caption={src/mavlink\_uart.cpp}]{code/mavlink_uart.cpp}
+
+\section{FreeRTOS configuration}
+
+The two entries that matter most are \texttt{configTICK\_RATE\_HZ} (2000, for the
+exact \SI{400}{\hertz} period) and
+\texttt{configMAX\_SYSCALL\_INTERRUPT\_PRIORITY} (16; at 0 the ARMv8-M port
+asserts during scheduler start and the device never enumerates).
+
+\lstinputlisting[style=cpp, caption={FreeRTOSConfig.h}]{code/FreeRTOSConfig.h}
+
+\section{Build configuration}
+
+\lstinputlisting[style=py, caption={CMakeLists.txt}]{code/CMakeLists.txt}
+
+\section{Verification programmes}
+
+\lstinputlisting[style=cpp, caption={test/test\_mrac\_parity.cpp (cases 1--5
+legacy, 6--8 ratchet and leak)}]{code/test_mrac_parity.cpp}
+\lstinputlisting[style=sh, caption={test/run\_mrac\_parity.sh}]{code/run_mrac_parity.sh}
+\lstinputlisting[style=cpp, caption={test/test\_mrac\_replay.cpp}]{code/test_mrac_replay.cpp}
+\lstinputlisting[style=sh, caption={test/run\_mrac\_replay.sh}]{code/run_mrac_replay.sh}
+\lstinputlisting[style=py, caption={replay\_prepare.py: \texttt{.BIN} to a
+\SI{400}{\hertz} replay grid}]{code/replay_prepare.py}

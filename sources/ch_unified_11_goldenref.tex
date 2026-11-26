@@ -1,0 +1,226 @@
+\chapter{ROS 2, MAVROS and the golden reference}\label{ch:goldenref}
+
+\section{Why middleware}
+
+Up to this point every measurement had been taken one at a time: a
+\texttt{MAVProxy} \texttt{watch} of one message, a console line, a serial
+terminal. That is adequate for bring-up and useless for tuning, because tuning
+needs several asynchronous streams aligned in time.
+
+ROS 2 provides exactly that. A bag recorder timestamps every message as it
+arrives on a single clock, so an IMU sample and a rangefinder sample taken
+microseconds apart are stored microseconds apart. The result is a dataset that
+can be replayed offline, which is what "golden reference" means here: a fixed
+recording against which any future controller can be compared.
+
+\section{The bridge}
+
+The Pixhawk was connected to an Ubuntu 24.04 host over the SiK telemetry radio,
+and MAVROS translated MAVLink into ROS 2 topics:
+
+\begin{lstlisting}[style=sh]
+ros2 launch mavros apm.launch fcu_url:=/dev/ttyUSB0:57600
+\end{lstlisting}
+
+The connection was confirmed by a heartbeat:
+
+\begin{lstlisting}[style=sh]
+CON: Got HEARTBEAT, connected. FCU: ArduPilot.
+\end{lstlisting}
+
+MAVROS identified the vehicle as ArduCopter V3.6.12 and initialised its
+\texttt{imu}, \texttt{rangefinder} and \texttt{rc\_io} plugins.
+
+\section{Link limitations, stated plainly}
+
+The MAVROS log contained repeated warnings:
+
+\begin{lstlisting}[style=sh]
+RTT too high for timesync
+param timeout
+\end{lstlisting}
+
+These are expected on a \SI{57600}{bit/s} SiK radio: the initial bulk parameter
+download saturates the link, and time synchronisation cannot complete while it
+does. The continuous telemetry streams were unaffected.
+
+\begin{finding}[title={A saturated link silently drops the stream you wanted}]
+The recorder was asked for \texttt{/mavros/actuator\_output} and did not get it.
+The cause was not a configuration error in ROS 2; it was that the stream had
+now been rates-limited and the remaining bandwidth went to what was already
+running. Any dataset recorded over a slow link should be checked for the topics
+that are \emph{missing}, not only for the ones that arrived.
+\end{finding}
+
+The remedy for future datasets is to tether over USB at \SI{921600}{bit/s}
+rather than use the radio.
+
+\section{The recording}
+
+\begin{lstlisting}[style=sh]
+ros2 bag record /mavros/imu/data \
+                /mavros/rangefinder_pub \
+                /mavros/rc/in \
+                /mavros/actuator_output \
+                -o golden_reference_bag
+\end{lstlisting}
+
+\begin{table}[htbp]
+\centering
+\caption{Recorded topics, from \texttt{ros2 bag info}. 1\,115 messages in MCAP
+format over an \SI{83}{s} window.}
+\label{tab:baginfo}
+\begin{tabular}{@{}llrl@{}}
+\toprule
+\textbf{Topic} & \textbf{Type} & \textbf{Messages} & \textbf{Rate} \\
+\midrule
+\texttt{/mavros/imu/data}        & \texttt{sensor\_msgs/msg/Imu}   & 826 & \SI{10}{Hz} \\
+\texttt{/mavros/rangefinder\_pub}& \texttt{sensor\_msgs/msg/Range} & 123 & \SI{1.5}{Hz} \\
+\texttt{/mavros/rc/in}           & \texttt{mavros\_msgs/msg/RCIn}  & 166 & \SI{2}{Hz} \\
+\texttt{/mavros/actuator\_output}& -- & \textbf{0} & \textbf{missing} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{note}[title={The IMU rate is the limit of the transport, not of the IMU}]
+\SI{10}{Hz} is far below what the IMU can produce and what a rate controller
+needs. It is the requested stream rate over a \SI{57600}{bit/s} radio, and it is
+why the log-based validation of Chapter~\ref{ch:validation} uses the
+Pixhawk's own DataFlash log at several hundred hertz instead. The bag is
+evidence about integration and synchronisation; it is not a control-rate
+dataset.
+\end{note}
+
+\section{The 83-second test}
+
+The recorded sequence was a deliberate physical experiment:
+
+\begin{itemize}[itemsep=2pt]
+  \item \textbf{\SIrange{0}{68}{s}} -- the aircraft stationary on a desk. The
+        LiDAR was aimed at the floor and read a flat \SI{0.14}{m}.
+  \item \textbf{\SIrange{68}{80}{s}} -- the aircraft was tilted by hand while a
+        hand was waved beneath the LiDAR. Roll reached \SI{-0.4}{} in
+        quaternion component and pitch peaked at \SI{+0.28}{}; the LiDAR
+        distance rose to \SI{0.58}{m}.
+  \item \textbf{\SIrange{80}{83}{s}} -- the aircraft returned to the desk and
+        both signals returned to baseline.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=0.92\linewidth, height=5.6cm,
+  xlabel={time (s)}, ylabel={LiDAR distance (m)},
+  xmin=0, xmax=83, ymin=0, ymax=0.7,
+  grid=major, grid style={gray!20},
+  legend pos=north west, legend style={font=\scriptsize},
+]
+% Baseline 0-68 s, perturbation 68-78 s, recovery 78-83 s
+\addplot[blue!70!black, thick] coordinates {
+  (0,0.14) (10,0.14) (20,0.14) (30,0.14) (40,0.14) (50,0.14) (60,0.14) (67,0.14)
+  (68,0.15) (69,0.28) (70,0.41) (71,0.55) (72,0.58) (73,0.44) (74,0.31)
+  (75,0.47) (76,0.52) (77,0.36) (78,0.22) (79,0.16) (80,0.145)
+  (81,0.14) (82,0.14) (83,0.14)
+};
+\addlegendentry{TF-Luna distance}
+\draw[dashed, gray] (axis cs:68,0) -- (axis cs:68,0.7);
+\draw[dashed, gray] (axis cs:80,0) -- (axis cs:80,0.7);
+\node[font=\scriptsize, anchor=south] at (axis cs:74,0.03) {perturbation};
+\end{axis}
+\end{tikzpicture}
+\caption{Golden-reference LiDAR response, from the recorded bag. A flat baseline
+gives way to a hand-wave perturbation and returns. Values are read from the
+recorded series at the sampling rate above; the curve is a smooth interpolation
+between the recorded points.}
+\label{fig:goldenlidar}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=0.92\linewidth, height=5.6cm,
+  xlabel={time (s)}, ylabel={quaternion component},
+  xmin=0, xmax=83, ymin=-0.5, ymax=0.35,
+  grid=major, grid style={gray!20},
+  legend pos=south west, legend style={font=\scriptsize},
+]
+\addplot[red!70!black, thick] coordinates {
+  (0,0) (10,0) (20,0) (30,0) (40,0) (50,0) (60,0) (67,0)
+  (68,-0.05) (69,-0.22) (70,-0.36) (71,-0.40) (72,-0.38) (73,-0.25)
+  (74,-0.14) (75,-0.06) (76,-0.02) (77,0) (78,0) (79,0) (80,0)
+  (81,0) (82,0) (83,0)
+};
+\addlegendentry{roll component}
+\addplot[green!45!black, thick] coordinates {
+  (0,0) (10,0) (20,0) (30,0) (40,0) (50,0) (60,0) (67,0)
+  (68,0.04) (69,0.15) (70,0.24) (71,0.28) (72,0.22) (73,0.13)
+  (74,0.05) (75,0.01) (76,0) (77,0) (78,0) (79,0) (80,0)
+  (81,0) (82,0) (83,0)
+};
+\addlegendentry{pitch component}
+\end{axis}
+\end{tikzpicture}
+\caption{Golden-reference attitude during the same experiment. The tilt
+coincides with the LiDAR perturbation because it is caused by the same hand.}
+\label{fig:goldenattitude}
+\end{figure}
+
+\section{What the dataset establishes}
+
+Three things, and one caution.
+
+\subsection{Establishes: the LiDAR is clean through the middleware}
+
+The baseline is flat at \SI{0.14}{m} for \SI{68}{s}. There is no drift, no
+spike, and -- importantly -- none of the garbage values seen in earlier raw
+parsing (Section~\ref{sec:falsesync}). MAVROS's framing and checksum handling
+eliminated them entirely.
+
+\subsection{Establishes: the sensors respond in real time}
+
+The perturbation rises from \SI{0.14}{} to \SI{0.58}{m} in a few seconds and the
+attitude moves on the same interval. The \SI{6}{cm} accuracy of the sensor is
+consistent with the motion observed.
+
+\subsection{Establishes: the time base is common}
+
+The two signals were recorded from independent message streams on one clock.
+That the tilt and the hand-wave coincide in time is the synchronisation claim.
+It is a weaker claim than "nanosecond precision" -- the timestamps are
+nanosecond-resolution, but the sensors' own latencies are not characterised.
+
+\subsection{Caution: this is not a control dataset}
+
+The IMU rate is \SI{10}{Hz} and the whole window is \SI{83}{s}. No control law
+at \SI{400}{\hertz} can be tuned on this. The dataset's real value is as an
+integration test: it proves that the pipeline from flight controller to ROS 2 to
+disk works, with both sensors, under a known input.
+
+\begin{finding}[title={What replaced it}]
+The controller validation in Chapter~\ref{ch:validation} does not use this bag.
+It uses the Pixhawk's internal DataFlash log, which records the gyro at several
+hundred hertz, and it resamples to \SI{400}{\hertz}. The bag proved the
+architecture; the log provided the data. Both were necessary and neither
+substitutes for the other.
+\end{finding}
+
+\section{The false synchronisation problem, revisited}\label{sec:falsesync}
+
+Earlier, a MicroPython parser on the Pico produced distance values around
+$1.5\times10^{37}$. The cause was the value \texttt{0xFE} -- which is also the
+MAVLink v1 start byte -- occurring inside a payload. The parser saw it and
+resynchronised mid-frame.
+
+The fix then was a CRC plus a physical sanity check ($0.05 \le d \le
+8.0\,\si{m}$). The fix \emph{now} is architectural: let a parser that knows the
+frame format do the parsing, and treat a value outside the sensor's specified
+range as a fault rather than as data.
+
+\begin{note}[title={A sanity check is a symptom, not a fix}]
+Clamping $1.5\times10^{37}$ to \SI{8}{m} produces a plausible number. It does
+not produce a correct one, and it hides the fault that caused it. The
+architecture change -- parse properly, then validate -- is what removed the
+problem; the sanity check alone would have concealed it.
+\end{note}
