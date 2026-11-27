@@ -180,7 +180,7 @@ ESC efficiencies, and the endurance is the usable energy divided by that power:
 \begin{equation}
 t_{\text{hover}} = \frac{\eta_{\text{DoD}}\,E}{P_{\text{elec}}},
 \qquad E = C_b V_{\text{nominal}},
-\label{eq:endurance}
+\label{eq:theory:endurance}
 \end{equation}
 
 with $C_b$ the pack capacity. Two terms in that formula are routinely misused.
@@ -205,7 +205,7 @@ disabled entirely.
 For the airframe of Chapter~\ref{ch:propulsion}: \SI{0.6}{kg} all-up,
 a \SI{3}{S} \SI{1300}{mAh} pack ($E = \SI{14.43}{Wh}$ at \SI{11.1}{V}), and the
 document's own reported battery current of \SI{20.93}{A} with
-$\eta_{\text{DoD}} = \num{0.85}$. Equation~\eqref{eq:endurance} gives
+$\eta_{\text{DoD}} = \num{0.85}$. Equation~\eqref{eq:theory:endurance} gives
 $t = 0.85\times 14.43 / (11.1 \times 20.93) = \SI{0.0527}{h} =
 \SI{3.16}{min}$, which is the \SI{3.17}{min} the document reports, so the
 arithmetic there is right. The same model with the current the document's own
