@@ -70,6 +70,75 @@ One sample in 722\,013 was corrupt (\texttt{GyrZ} near \SI{770}{rad/s}, far
 beyond the sensor's full scale, almost certainly a knock). It is rejected by a
 full-scale filter in the replay input preparation.
 
+\section{What kind of experiment this is}
+\label{sec:whatkind}
+
+The chapter calls its method a replay, and that word is accurate but
+understates what the method is. Read as an experiment, it has the standard
+parts of a system-identification study: a recorded input, a recorded response,
+a re-sampling onto the control period, a model run against both, and a
+comparison. Quan's treatment of multicopter identification sets out precisely
+that procedure -- the choice of test input, the scaling to the control period,
+the identification of model parameters from the recorded response, and the
+sensitivity of the result to the operating point \cite[ch.~12]{quan2017}.
+What this chapter does is the identification step applied to a controller's
+own output rather than to a plant model.
+
+Framing it that way changes what the chapter can and cannot claim, and the
+change is favourable.
+
+\begin{enumerate}[itemsep=2pt]
+  \item \textbf{It justifies the resampling.} Resampling onto a \SI{400}{\hertz}
+        grid is not a convenience for the code; it is the necessary step of
+        putting the data into the same discrete-time frame as the model being
+        tested. Identification of a discrete system requires the record to be
+        on the system's own period.
+  \item \textbf{It explains the corruption filter.} A single corrupt sample in
+        722\,013 would bias an identified parameter if it were included; a
+        full-scale rejection before the fit is standard practice, not a
+        nicety.
+  \item \textbf{It names the honest limitation.} An identification study
+        identifies the \emph{plant} that was present during the test. Here the
+        plant is the real aircraft and the model is the Pico's controller, so
+        the fit characterises the controller's response to real inputs. It
+        says nothing about how the vehicle would have responded to that
+        controller's output, because the output never reached the ESCs. The
+        experiment identifies a controller, not a closed loop.
+\end{enumerate}
+
+The distinction matters for the result. What was found -- that the law is a
+one-way ratchet and that the two attempted fixes moved the ratchet rather than
+removing it -- is a property of the law's arithmetic applied to real sensor
+noise. It would have been found by any honest identification of the law against
+realistic input, and it was found here because the record was real and the
+comparison was made sample by sample.
+
+\subsection{This is a bench experiment, not a flight test}
+
+There is an older and more demanding discipline for establishing that an
+aircraft does what it claims, and it is worth saying where this chapter sits
+relative to it. A flight test is a planned experiment with a test card, a
+defined manoeuvre, instrumentation whose calibration is known, and a data
+reduction that produces a number a reader can act on -- Corda's treatment of
+aerospace flight testing is organised around exactly that sequence: test
+technique, instrumentation, and analysis of what was measured
+\cite[ch.~2]{corda2022flighttest}.
+
+By those terms this chapter is not a flight test, and it does not claim to
+be. It has been flown, it has a record, and it has an analysis; it lacks the
+planned manoeuvre and the calibrated instrumentation. It is a bench experiment
+against a flight recording, and its evidence is the size and repeatability of
+the disagreement between what the controller commanded and what the law
+predicts it should have commanded -- not a handling-quality statement about the
+aircraft.
+
+The distinction is not pedantry. A flight test answers ``does the aircraft do
+this?'' A bench experiment answers ``does the software do this?'' This chapter
+answers the second question with unusual force, and the first not at all. That
+is precisely the boundary the verdict of Chapter~\ref{ch:pico} draws, and
+naming it in the language of the flight-test discipline makes it harder to
+overstate by accident.
+
 \section{The replay harness}
 
 \begin{figure}[htbp]
@@ -519,6 +588,62 @@ $\theta_r$ touches $+5$ for \textbf{50 of \SI{25548}{} steps (\SI{0.2}{\%})}
 when a \SI{0.6}{rad/s} sweep is demanded that the board is not actually
 following, then recovers to \SI{3.15}{}. This is a bounded transient rather than
 windup: at \SI{0.3}{rad/s} demand it does not rail at all.
+
+\section{What would have made this a flight, and who has flown}
+
+The honest limits of this chapter are easier to state against a published
+result than against a standard. A small indoor quadrotor of this class has been
+flown under a more sophisticated controller than the one built here, and the
+paper that did it is a fair yardstick for the distance between shadow and
+flight.
+
+Michel and colleagues designed a \emph{tube-based} model-predictive controller
+for the AR.Drone 2.0 and validated it in flight \cite{michel2020tube}. A tube
+formulation is the robust variant of MPC: it computes a nominal trajectory for
+the vehicle after discounting the worst-case disturbance in a bounded set, and
+then drives the real state into a tube around that trajectory, so the guarantee
+is a set of states the vehicle is never allowed to leave rather than an
+error that is merely small on average. What they report is not a command
+comparison; it is the closed-loop behaviour of the aircraft under the
+controller, with the disturbance set treated as the design parameter.
+
+The comparison is specific and not unkind to this thesis.
+
+\begin{enumerate}[itemsep=2pt]
+  \item \textbf{The vehicle class is the same; the experimental claim is not.}
+        The AR.Drone 2.0 and the vehicle here are both small indoor-capable
+        multirotors with a low-cost IMU. The difference is what was claimed:
+        they claimed that the aircraft flies with a bounded deviation from
+        the reference, and proved it by flight; this thesis claims that the
+        controller's arithmetic is right for the recorded input, and proves it
+        by replay. Both are true statements; they are of different strengths.
+  \item \textbf{The controller class differs, and the difference explains the
+        effort.} A tube-MPC needs a model good enough to propagate a
+        disturbance set, which means the model identification this thesis did
+        not do (Section~\ref{sec:notready-model}) becomes a precondition rather
+        than a refinement. The rate loop built here needed no model, only a
+        plant that was monotone in the right direction. That is why the smaller
+        claim was reachable on the smaller budget of work, and why the larger
+        claim was not.
+  \item \textbf{The block between the two is the same in both cases: the
+        actuator.} Neither a robust controller nor an adaptive one can show
+        anything about an aircraft whose control output never arrives. Michel's
+        group had a working actuator path first; this project did not, and no
+        amount of controller sophistication closes that gap. The shadow result
+        is the correct result to publish at this stage, and claiming more would
+        be the wrong choice even if the arithmetic were stronger.
+\end{enumerate}
+
+\begin{note}[title={A stated recommendation for future work}]
+The route from this chapter's position to a flight claim is short and
+specified. It is: close the actuator path from the Pico to the mixer and prove
+it on the bench with the props off; then run the existing rate loop on the
+aircraft in a hover and record the closed loop; then compare, not the commanded
+rate against the reference, but the achieved rate against the demanded one,
+which is the quantity a flight test measures. Each of those is a step this
+thesis did not take. Naming them is not a promise; it is the boundary of what
+the chapter's evidence supports.
+\end{note}
 
 \section{Stability of the original law}
 

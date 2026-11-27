@@ -104,6 +104,33 @@ if (s_last_step_us != 0u) {
 }
 \end{lstlisting}
 
+\subsection{The controller is standard, and that is what makes the bug a bug}
+
+The loop described above is a cascade: an outer law producing a rate demand, an
+inner rate loop, and a discrete implementation with a fixed period and a
+measured $\Delta t$. Quan's treatment of multicopter control from first
+principles gives exactly this structure, with the inner attitude and rate loops
+in their textbook PID form and the outer position loop built on top of them,
+including the relationship between the two \cite[ch.~12]{quan2017}.
+
+There is a reason to say so plainly rather than to derive the loop again here.
+A standard loop is a known-good reference point, so when the implemented loop
+misfires the default explanation is the implementation, not the law. Both faults
+in this chapter are of that kind: a tick conversion that halved the period, and
+a derivative term evaluated on a corrupted value. Neither is a defect in the
+control structure; both are defects in the arithmetic that realises it. An
+implementation of a non-standard law has two places to look when it fails, and
+that is a weakness, not a strength.
+
+The loop's real difficulty is also the textbook one. The plant between a torque
+command and a measured rate is an integrator (torque makes angular
+acceleration) followed by lag (the ESC, the motor, the propeller's inertia),
+and it is the lag that sets how much gain the loop can take before the phase
+margin is gone. Section~\ref{sec:theory-margin} makes that a discrete-time
+argument; here it is enough to say that the design target for the rate loop is
+phase margin, and the measured consequence of missing it is the same whether the
+loop is written with one integrator or three.
+
 \section{The NaN bug}
 
 \subsection{What was wrong}
