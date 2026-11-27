@@ -1,0 +1,56 @@
+@startuml
+' =====================================================================
+' CORRECTED 2026-11-27.
+' Was: a risk register written for the Pico flight-controller plan,
+'      with R01 "PX4 RP2350 port fails" rated Medium likelihood, and
+'      R05 "companion integration" rated Low/Low.
+' Both happened. Corrections:
+'   - R01: the port was never attempted. Recorded as OCCURRED.
+'   - R05: the Pi never enumerated. Low/Low was wrong.
+'   - R02: no triple IMU was fitted, so the risk was never live.
+'   - Added R09, the risk the original matrix omitted: the flown
+'     aircraft carried unsafe parameters (ARMING_CHECK = 0).
+'     This is the thesis's finding in Ch.7.
+' Mitigations are given as a matched table rather than as a second
+' column of boxes, because PlantUML draws those links across the page.
+' =====================================================================
+
+
+skinparam componentStyle rectangle
+skinparam ranksep 30
+skinparam nodesep 12
+skinparam DefaultFontSize 12
+
+package "Risk matrix" #FFFFFF {
+  package "High impact" #FFEBEE {
+    component "R01  Own FC / PX4 port to RP2350\nLikelihood: Med\nOCCURRED: never attempted" as R01 #FFCDD2
+    component "R07  Flight test crash\nLikelihood: Med\nOCCURRED: flew with unsafe params" as R07 #FFCDD2
+    component "R09  Unsafe parameters on the\nflown aircraft  (added)\nLikelihood: Med\nOCCURRED: ARMING_CHECK = 0" as R09 #FFCDD2
+    component "R02  Sensor redundancy fails\nLikelihood: Low\nNOT LIVE: no triple IMU fitted" as R02 #F5F5F5
+  }
+  package "Medium impact" #FFF8E1 {
+    component "R03  Component shortages\nLikelihood: High" as R03
+    component "R04  PID tuning fails\nLikelihood: Med\nnot reached" as R04 #F5F5F5
+    component "R06  EMI / EMC testing fails\nLikelihood: Med\nnot tested" as R06 #F5F5F5
+    component "R08  Regulatory compliance\nLikelihood: Med" as R08
+  }
+  package "Low impact" #F1F8E9 {
+    component "R05  Companion integration\nLikelihood: Low\nOCCURRED: Pi never enumerated" as R05 #FFCDD2
+  }
+}
+
+legend right
+  |= Risk |= Mitigation, as recorded |
+  | R01 | ArduPilot on the Pixhawk flies; Pico demoted to shadow |
+  | R07, R09 | Parameter audit; ARMING_CHECK = 1; BATT_MONITOR = 4; 3S thresholds |
+  | R05 | verify_serial2_pi.py, a two-direction proof |
+  | R02 | None needed: never fitted |
+  | R03, R04, R06, R08 | Not addressed in the project |
+endlegend
+
+note bottom of R04
+  Red = the risk happened.
+  Grey = never became live.
+end note
+
+@enduml

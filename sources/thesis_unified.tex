@@ -168,6 +168,9 @@
 
 \setlength{\parindent}{0pt}
 
+% Figures: plates and diagrams. See ch_plates.tex.
+\input{ch_plates}
+
 \begin{document}
 
 \pagenumbering{arabic}
@@ -471,6 +474,59 @@ crossed; only three wires are used.}
 \bottomrule
 \end{tabular}
 \end{table}
+
+\begin{corrected}[title={The corrected pin map}]
+Table~\ref{tab:hw:pico:pins} reproduces the August presentation, and in one
+respect it is wrong for the board that was built: it assigns GP4 and GP5 to PWM
+outputs 3 and 4. On the built board GP4/GP5 are the UART1 pair that carries
+MAVLink to the Pixhawk (Table~\ref{tab:hw:pico:wire}), and the four ESC signals
+are GP2, GP3, GP14 and GP15 (\texttt{ESC\_PINS} in \texttt{motor\_mixing.py}).
+The same pair cannot be both. Figure~\ref{fig:pins} is the map that matches the
+firmware; the presentation table is kept because it records what was planned,
+and the distance between the two is itself part of the record.
+\end{corrected}
+
+\diagramtall{pin_assignment.png}{RP2350 pin assignment as implemented. UART1
+on GP4/GP5 is the MAVLink link; UART0 on GP0/GP1 is free; the ESC outputs moved
+to GP14/GP15 so that the serial pair stays intact. GP29 is ADC3 on the pinout;
+the SWD header is the separate three-pin connector.}{fig:pins}
+
+\diagramtall{hardware_architecture.png}{Hardware hierarchy: the Pixhawk is
+the autopilot and owns the ESCs and sensors; the Pico 2W and Pi Zero 2W hang
+off it as serial observers and never drive an actuator. The ESC block is drawn
+red because its wiring was never applied from the Pico: the four signal wires
+go to the Pixhawk.}{fig:hwarch}
+
+\diagramtall{software_architecture.png}{Software, split between the part that
+flew and the part that ran. The Pixhawk's ArduCopter stack (ChibiOS, the
+scheduler, the EKF, the attitude controller and the mixer) is on the left; the
+Pico's FreeRTOS application is the four boxes at the right, ending in a
+correction that is computed and never written to an ESC. An earlier drawing
+labelled the left-hand stack ``PX4 / uORB / NuttX''; it is not, and the
+difference is the project's most expensive unbuilt intention
+(Chapter~\ref{ch:hw:stm32}).}{fig:picosw}
+
+\diagramtall{risk_assessment.png}{The project risk register with each risk's
+status at the close of the work. R01 -- the PX4 port that was planned and never
+attempted -- is recorded as having \emph{occurred}: the intent existed, it
+consumed effort, and the delivered system does not contain it. R07 (flying with
+unsafe parameters) and R09, added during the audit, are likewise recorded as
+occurred, because Chapter~\ref{ch:params} found the aircraft armable with every
+check disabled. R05 is occurred in the other sense: the Pi never enumerated.
+Mitigations are listed per risk instead of drawn as links, so the table can be
+read without following arrows.}{fig:risk}
+
+\diagramtall{component_selection.png}{The component-selection matrix, with
+what was rated and what was fitted. The ``selected'' entries inherited from an
+earlier flight-controller design are kept beside what the build actually uses:
+one MPU6050 on the bench rather than three in flight, an MS5611 that was never
+fitted to the airframe, and an autopilot that was never changed.}{fig:component}
+
+\diagram{bom_tree.png}{1.0}{Bill of materials as drawn. The thesis quotes
+prices only where a supplier quoted them and asserts no project total, so the
+diagram prints none: the original's ``grand total'' did not follow from its own
+line items.}{fig:bom}
+
 
 \begin{table}[htbp]
 \centering

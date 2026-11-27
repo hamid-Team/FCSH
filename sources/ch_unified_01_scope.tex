@@ -40,6 +40,39 @@ neither has ever commanded a control surface.}
 \label{fig:tiers}
 \end{figure}
 
+Figure~\ref{fig:sysarch} is the same tiers drawn as the record now stands, with
+the software that actually runs on each part, the electrics that feed it, and
+the verdict on every link. It is the diagram to read first: every other figure
+in this thesis is a detail of one of its boxes.
+
+\diagram{system_architecture.png}{0.92}{The distributed architecture as built.
+Blue solid: verified working. Grey dashed: configured but never observed
+exchanging a frame. Red: a recorded defect in the configuration. Green:
+power, with the Pixhawk's $+5$\,V pin left disconnected by rule.}{fig:sysarch}
+
+\diagramtall{drone_connections.png}{Physical connections and power
+distribution. The Pico 2W and the Pi Zero 2W share a ground with the Pixhawk
+but never take power from it. The Pico has no wire to any ESC: its computed
+roll command is discarded (Chapter~\ref{ch:pico}).}{fig:connections}
+
+\diagram{data_flow.png}{0.95}{Data flow from sensor to consumer. The Pixhawk
+publishes ATTITUDE at the rate it runs its loop; the Pico consumes it at
+$400$\,Hz and the Pi, when the link works, forwards it onward. No arrow
+returns from the Pico to an actuator.}{fig:dataflow}
+
+\diagramtall{mavlink_bridge.png}{The MAVLink topology and the drift of the
+documentation against it. The August design put the Pico on TELEM~2 at
+$57\,600$; the build put it on \texttt{SERIAL4} at $115\,200$, and the Pi on
+TELEM~2 at $921\,600$. The bridge between the Pi and the ground station over
+UDP~14550 was written and installed; it was never observed forwarding a
+frame.}{fig:mavbridge}
+
+\diagram{golden_reference.png}{0.92}{The golden-reference experiment: the
+same roll stimulus replayed through the ArduPilot controller and through the
+Pico's MRAC, comparing output sample by sample. The replay runs on recorded
+data, not on the airframe, and is the basis of
+Chapter~\ref{ch:goldenref2}.}{fig:goldenref}
+
 Figure~\ref{fig:context} is the same vehicle seen from outside. Everything in
 solid outline is part of this project; everything dashed is a plan that was
 written down and not built. The two figures differ by intent -- the first shows
@@ -138,6 +171,24 @@ C & Custom flight controller & Pico 2W & Replace the Pixhawk inner loop with MRA
 \bottomrule
 \end{tabular}
 \end{table}
+
+Phase~C was never attempted, and the record should say so plainly before the
+reader meets the chapters. Figure~\ref{fig:roadmap} is the same plan against
+what was actually delivered; Chapter~\ref{ch:notready} is the item-by-item
+account. Phase~A was reached. Phase~B was configured and never proven: the Pi
+comes up, the bridge is installed, and no frame has been observed crossing
+TELEM~2. Phase~C stops at a control law that runs at $400$\,Hz on the Pico and
+whose output is thrown away.
+
+\diagramtall{roadmap.png}{The development plan against the record. Each
+phase carries its verdict: \textsc{done}, \textsc{partial}, \textsc{not
+proven} or \textsc{not attempted}. The last phase -- the Pico flying the ESCs
+-- is \textsc{not attempted}, and everything downstream of it, including the
+production airframe, inherits that verdict.}{fig:roadmap}
+
+\diagram{deployment.png}{0.62}{Deployment and integration map: what existed at
+each stage. Phase~3 (companion) is drawn as unproven, not as delivered, and the
+production stage was not reached.}{fig:deployment}
 
 Chapters~\ref{ch:propulsion}--\ref{ch:goldenref} are Phase~A work.
 Chapters~\ref{ch:pi} and~\ref{ch:pizerolink} are Phase~B. Chapters

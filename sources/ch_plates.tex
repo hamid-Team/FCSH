@@ -1,0 +1,82 @@
+% ============================================================================
+% Figures: hardware plates and diagrams.
+%
+% Three rules govern both macros:
+%   * a photograph is a freely-licensed stock photo of the module class, never
+%     presented as a photograph of this build; the caption says so and the
+%     credit is generated from figures/hardware/credits.json;
+%   * a module with no free photograph gets no photograph, rather than a
+%     picture of a different part;
+%   * a diagram too wide for its lettering to survive at \linewidth is rotated
+%     on its own page, and a diagram too tall to fit is set to the text height.
+% ============================================================================
+
+% Attribution string for one photograph, e.g. \platesource{\crpico2}.
+\newcommand{\platesource}[1]{%
+  \par\vspace{1pt}{\scriptsize\color{rulegray}Photo: #1.}}%
+
+% \hardwarephoto{key}{width fraction}{caption}{credit}{label}
+% The credit is printed outside \caption: it is not part of the caption and
+% does not belong in the list of figures.
+\newcommand{\hardwarephoto}[5]{%
+  \begin{figure}[htbp]
+  \centering
+  \makebox[\linewidth][c]{\includegraphics[width=#2\textwidth]{../figures/hardware/#1.jpg}}%
+  \caption{#3}\label{#5}%
+  \platesource{#4}%
+  \end{figure}}
+
+% \diagramtall{file}{caption}{label}
+% For a diagram taller than it is wide: the only size at which it fits is
+% upright, scaled to the text height.
+\newcommand{\diagramtall}[3]{%
+  \begin{figure}[htbp]
+  \centering
+  \makebox[\linewidth][c]{\includegraphics[height=0.74\textheight]{../figures/diagrams/#1}}%
+  \caption{#2}\label{#3}%
+  \end{figure}}
+
+% \diagram{file}{width fraction of \textwidth}{caption}{label}
+%
+% The aspect ratio is measured once, on the first LaTeX pass, and the verdict
+% is written to the .aux as \diagvert@<file> = 0, 1 or 2:
+%   0  upright at #2\textwidth (diagram wider than 2.2:1 -> set below)
+%   1  rotated 90 degrees, height 0.84\textheight
+%   2  upright at 0.72\textheight (taller than 2.2:1 the other way)
+% A rotated box is at most 6.31 in tall here against a 0.898\textheight text
+% block of about 7.7 in, so its caption always fits under it.
+\makeatletter
+\newcommand{\diagkindsave}[2]{\expandafter\gdef\csname diagvert@#1\endcsname{#2}}
+\newcount\@diagkind
+\newcommand{\diagram}[4]{%
+  \begin{figure}[p]
+  \centering
+  \begingroup
+  \edef\@diagkey{#1}%
+  \ifcsname diagvert@\@diagkey\endcsname\else
+    \sbox0{\includegraphics{../figures/diagrams/#1}}%
+    \ifdim\wd0>\dimexpr2.2\ht0\relax
+      \@diagkind=1
+    \else\ifdim\ht0>\dimexpr2.2\wd0\relax
+      \@diagkind=2
+    \else
+      \@diagkind=0
+    \fi\fi
+    \protected@write\@auxout{}{\string\diagkindsave{#1}{\the\@diagkind}}%
+  \fi
+  \ifcsname diagvert@\@diagkey\endcsname
+    \@diagkind=\csname diagvert@\@diagkey\endcsname\relax
+  \fi
+  \endgroup
+  \ifcase\@diagkind
+    \makebox[\linewidth][c]{\includegraphics[width=#2\textwidth]{../figures/diagrams/#1}}%
+  \or
+    \rotatebox{90}{\includegraphics[height=0.84\textheight]{../figures/diagrams/#1}}%
+  \or
+    \makebox[\linewidth][c]{\includegraphics[height=0.72\textheight]{../figures/diagrams/#1}}%
+  \fi
+  \caption{#3}\label{#4}%
+  \end{figure}}
+\makeatother
+
+\input{ch_plates_credits}

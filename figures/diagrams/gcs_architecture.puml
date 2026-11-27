@@ -1,0 +1,57 @@
+@startuml
+' =====================================================================
+' CORRECTED 2026-11-27.
+' Was: a full ground station with a React/Flask web UI, a React Native
+'      app and a "MAVLink Router" tier, fed by Wi-Fi, SiK, LTE and USB.
+' None of that stack exists in this project. What exists is a single
+' GCS process (QGroundControl or MAVProxy) on the ground, fed either by
+' a direct telemetry radio or by the Pi Zero bridge over UDP. The Pi
+' bridge is configured but never proven.
+' Kept on purpose: the "MAVLink Router" box, marked as a plan, because
+' it explains why 14550 appears in several places.
+' =====================================================================
+
+
+package "Ground station (used)" {
+  [QGroundControl] as QGC #LightBlue
+  [MAVProxy +\npymavlink scripts] as MP #LightBlue
+}
+
+package "Links (as configured)" {
+  [Wi-Fi / UDP 14550] as WiFi
+  [SiK 433 MHz radio\n(evaluated, not used in flight)] as SiK
+  [4G / LTE via Pi Zero\n(A7670-class, PPP)] as LTE
+  [USB (direct to Pixhawk)] as USB
+}
+
+package "Planned, not built" #F5F5F5 {
+  [MAVLink Router] as Router
+  [Web UI (React/Flask)] as Web
+  [Mobile app (React Native)] as Mobile
+  [GeoAI vision] as GeoAI
+}
+
+QGC -down-> WiFi
+QGC -down-> SiK
+QGC -down-> LTE
+QGC -down-> USB
+MP -down-> WiFi
+MP -down-> USB
+
+Web -down-> Router : planned
+Mobile -down-> Router : planned
+GeoAI -down-> Router : planned
+
+note right of WiFi
+  UDP 14550 is the Pi bridge's port
+  in the thesis. It never ran
+  against a live autopilot.
+end note
+
+note bottom of SiK
+  A SiK radio appears in the
+  deployment plan but the thesis
+  records no flight over it.
+end note
+
+@enduml

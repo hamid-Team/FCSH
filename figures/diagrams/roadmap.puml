@@ -1,0 +1,65 @@
+@startuml
+' =====================================================================
+' CORRECTED 2026-11-27.
+' Was an 8-phase plan (PX4 port, board config, driver porting, flight
+' test, production readiness) with no indication of what was reached.
+' The thesis records what was done. Each phase now carries its verdict.
+' This is drawn as a fixed table rather than an activity diagram because
+' PlantUML staggers activity tracks and the verdicts stop lining up.
+' =====================================================================
+
+
+skinparam componentStyle rectangle
+skinparam ranksep 40
+skinparam nodesep 8
+skinparam DefaultFontSize 12
+
+component "PHASE 1\nHardware bring-up" as H1 #E8F0FB {
+  component "Order and assemble\nI2C scan, sensors found" as H1a
+  component "DONE\nPico 2W + Pixhawk flew" as H1v #C8E6C9
+}
+
+component "PHASE 2\nAutopilot" as H2 #E8F0FB {
+  component "Flash ArduCopter 3.6.12\nAudit all parameters" as H2a
+  component "AUDITED, NOT FIXED\nARMING_CHECK = 0\nBATT_MONITOR = 0" as H2v #FFCDD2
+}
+
+component "PHASE 3\nGolden reference" as H3 #E8F0FB {
+  component "Wire SERIAL4 <=> GP4/GP5\nCapture MAVLink v2, sysid 250\nReplay 25 548 samples" as H3a
+  component "DONE\nparity 22 checks,\n0 failures" as H3v #C8E6C9
+}
+
+component "PHASE 4\nShadow control" as H4 #F3E8F5 {
+  component "MRAC at 400 Hz\nLog, never actuate" as H4a
+  component "PARTIAL\nclosed-loop HIL\nneeds a tether" as H4v #FFF9C4
+}
+
+component "PHASE 5\nCompanion computer" as H5 #F3E8F5 {
+  component "Flash Pi Zero 2W\nSERIAL2 at 921600" as H5a
+  component "NOT PROVEN\nPi never enumerated\nover USB" as H5v #FFCDD2
+}
+
+component "PHASE 6\nOwn flight controller" as H6 #F5F5F5 {
+  component "Port PX4 to RP2350\nPico flies the ESCs" as H6a
+  component "NOT ATTEMPTED\nrisk R01\nPico never flew" as H6v #FFCDD2
+}
+
+H1a --> H1v
+H2a --> H2v
+H3a --> H3v
+H4a --> H4v
+H5a --> H5v
+H6a --> H6v
+
+H1 -[hidden]down- H2
+H2 -[hidden]down- H3
+H3 -[hidden]down- H4
+H4 -[hidden]down- H5
+H5 -[hidden]down- H6
+
+note bottom of H6
+  Green = done. Yellow = partial.
+  Red = not done, not proven, or not attempted.
+end note
+
+@enduml

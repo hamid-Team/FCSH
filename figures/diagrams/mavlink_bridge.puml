@@ -1,0 +1,56 @@
+@startuml
+' =====================================================================
+' CORRECTED 2026-11-27.
+' Was: "Pico 2W (Flight Controller) MAVLink Server UART0 57600" ->
+'      Pi Zero (ttyS0) -> UDP 14550.
+' Corrections:
+'   - The Pico is not the autopilot. It is a MAVLink LISTENER (sysid
+'     250) on SERIAL4, 115200. It publishes HEARTBEAT/STATUSTEXT.
+'   - The bridge that mattered runs on the Pi and talks to the Pixhawk
+'     on SERIAL2/TELEM2 at 921600, /dev/serial0 (PL011, not ttyS0).
+'   - 57600 was the Pixhawk SERIAL2_BAUD that never worked; 921 is the
+'     configured fix, which needs a power cycle to take effect.
+'   - The Pi forwards to the ground station over UDP; QGC does not
+'     connect to 127.0.0.1 from outside the Pi.
+' =====================================================================
+
+
+left to right direction
+skinparam componentStyle rectangle
+skinparam ranksep 60
+skinparam nodesep 20
+skinparam DefaultFontSize 13
+
+component "PIXHAWK 2.4.8\n\r\nAUTOPILOT, sysid 1\nArduCopter 3.6.12\n\r\nSERIAL1  TF-Luna (9)\nSERIAL2  921600 -> Pi\nSERIAL4  115200 -> Pico" as FC #LightBlue
+
+component "PICO 2W\n\r\nSHADOW, sysid 250\nGP5 RX / GP4 TX\n\r\nMRAC 400 Hz\npublishes HEARTBEAT /\nSTATUSTEXT\n\r\nOutput logged only" as PICO #Plum
+
+component "PI ZERO 2W\n\r\ncompanion, sysid 251\nGPIO15 RX / GPIO14 TX\n/dev/serial0 (PL011)\n921600\n\r\nbridge -> UDP 14550" as PI #LightGreen
+
+component "GROUND STATION\n\r\nQGroundControl /\nMAVProxy" as GCS #LightCoral
+
+component "TF-LUNA LiDAR\n\r\nSERIAL1_PROTOCOL = 9\n115200" as LIDAR #FFFCE8
+
+FC <--> PICO : SERIAL4\n115200
+FC ..> PI : SERIAL2 / TELEM2\n921600
+PI ..> GCS : UDP 14550
+FC *-- LIDAR : SERIAL1
+
+note right of PICO
+  Listens and computes.
+  Never commands the vehicle.
+end note
+
+note bottom of PI
+  Never ran against a live autopilot:
+  the Pi never enumerated over USB.
+  SERIAL2_BAUD 57 -> 921 needs a
+  power cycle to take effect.
+end note
+
+note top of GCS
+  solid = verified
+  dashed = configured, unproven
+end note
+
+@enduml

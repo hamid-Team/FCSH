@@ -1,0 +1,89 @@
+@startuml
+' =====================================================================
+' CORRECTED 2026-11-27 against the thesis and the firmware.
+' The previous diagram described an "own flight controller": the Pico
+' 2W flying the ESCs, a PX4 port, camera/VTX/LTE on the Pico. That was
+' never built. What the thesis records instead:
+'   - Pixhawk 2.4.8 flies (ArduCopter 3.6.12). It is the autopilot.
+'   - Pico 2W runs MRAC in SHADOW MODE: listens on SERIAL4 at 115200,
+'     computes at 400 Hz, NEVER drives an ESC.
+'   - Pi Zero 2W is the companion: SERIAL2/TELEM2 at 921600, unproven.
+'   - LTE is an A7670-class module on the Pi (PPP), not BK-7670.
+'   - SiK and OpenHD were evaluated; neither carried MAVLink in flight.
+' Line colour: blue = verified working, grey dashed = not proven,
+'             red = recorded defect, green = power, black = ground.
+' Power is placed above the two consumer groups so no rail crosses a
+' box: the left rail feeds the flight hardware, the right feeds the
+' Pico and the Pi.
+' =====================================================================
+
+
+top to bottom direction
+skinparam componentStyle rectangle
+skinparam nodesep 30
+skinparam ranksep 55
+skinparam DefaultFontSize 12
+
+package "POWER" #E8F5E8 {
+  component "3S LiPo\n5200 mAh" as BAT #Orange
+  component "PDB + 5V BEC" as PDB #Orange
+  component "Power module\n(I2C, 17 A/V)" as PM #Orange
+  BAT -[hidden]right- PDB
+  PDB -[hidden]right- PM
+}
+
+package "FLIGHT (verified)" #E8F0FB {
+  component "Pixhawk 2.4.8\nArduCopter 3.6.12" as FC #LightBlue
+  component "RC receiver FS-iA6B\nTF-Luna LiDAR, SERIAL1 = 9\nGPS (partial lock)" as SENS #FFFCE8
+  component "4x ESC\n50 Hz PWM -> 4x Motor" as ESC #LightCoral
+  FC -[hidden]right- ESC
+}
+
+package "SHADOW / COMPANION" #F3E8F5 {
+  component "Pi Zero 2W\ncompanion" as PIZERO #LightGreen
+  component "Pico 2W (RP2350)\nMRAC 400 Hz, shadow\nsysid 250" as PICO #Plum
+  component "QGroundControl /\nMAVProxy" as GCS #F5F5F5
+  component "LTE modem\nA7670-class, PPP" as LTE #F5F5F5
+  PICO -[hidden]right- PIZERO
+  PIZERO -[hidden]right- GCS
+  GCS -[hidden]right- LTE
+  GCS -[hidden]down- LTE
+}
+
+' ---- power ----
+BAT -[#C03030,thickness=2]-> PDB : 11.1 V
+PDB -[#C03030,thickness=2]-> PM : VBAT (sense)
+PDB -[#C03030,thickness=2]-> ESC : VBAT
+PM -[#C08430,thickness=1]-> FC : V, I sense
+PDB -[#2E8B2E,thickness=2]-> FC : 5 V BEC rail
+PDB -[#2E8B2E,thickness=2]-> PICO : 5 V to VSYS
+PDB -[#2E8B2E,thickness=2]-> PIZERO : 5 V
+PDB -[#000000,thickness=1]-> FC : GND
+PDB -[#000000,thickness=1]-> PICO : GND
+
+' ---- flight ----
+SENS --> FC : PPM, SERIAL1, GPS
+FC --> ESC : SERVO1..4
+
+' ---- shadow and companion ----
+FC <--> PICO : SERIAL4 115200\nGP5 <- pin 2 / GP4 -> pin 3
+FC ..> PIZERO : SERIAL2 / TELEM2\n921600 - NOT PROVEN
+PIZERO ..> GCS : UDP 14550
+PIZERO ..> LTE : PPP
+
+note right of PICO
+  NEVER connect the FC +5V pin
+  (Pixhawk pin 1) to any board.
+  Logic 3.3 V on both sides.
+  No ESC wire leaves the Pico.
+end note
+
+note bottom of FC
+  RECORDED DEFECTS
+  ARMING_CHECK = 0
+  BATT_MONITOR = 0
+  COMPASS_USE = 0
+  BATT_LOW/CRT = 4S values on a 3S pack
+end note
+
+@enduml

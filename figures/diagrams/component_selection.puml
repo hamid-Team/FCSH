@@ -1,0 +1,52 @@
+@startuml
+' =====================================================================
+' CORRECTED 2026-11-27.
+' Was: "SELECTED: Triple MPU6050" while the same panel rates MPU6050 as
+'      "high noise"; also RP2350, MS5611 and INA219 selected for a
+'      flight-controller build that never happened.
+' Corrections:
+'   - The processor decision (RP2350) is real: it is what the Pico 2W
+'     carries. Keep it, but say what it was for: a shadow controller,
+'     not a flight controller.
+'   - "Triple MPU6050" is internally contradictory and was never
+'     built. The thesis's own IMU is the Pixhawk's; the Pico build
+'     used a single MPU6050-class part (GY-521) on the bench only.
+'   - MS5611 (GY-63) and INA219 were wired on the bench; DPS310 was
+'     listed but never used.
+' =====================================================================
+
+
+package "Processor" {
+  rectangle "RP2040\n133 MHz / 264 KB / ~$4" as RP2040
+  rectangle "RP2350\n150 MHz / 520 KB / ~$5" as RP2350 #LightGreen
+  rectangle "STM32F4\n168 MHz / 192 KB / ~$8" as STM32F4
+  rectangle "STM32H7\n480 MHz / 1 MB / ~$15" as STM32H7
+  note right of RP2350 : SELECTED: RP2350 (Pico 2W)\nUsed: yes - as a SHADOW controller
+}
+
+package "IMU (gyro + accel)" {
+  rectangle "MPU6050\nhigh noise / ~$2" as MPU6050 #LightGreen
+  rectangle "ICM-42688-P\nultra-low noise / ~$8" as ICM
+  rectangle "BMI088\nultra-low noise / ~$7" as BMI
+  note right of MPU6050 : USED: single MPU6050 (GY-521), bench only.\nAn earlier note said "Triple MPU6050":\nnever built, and it contradicts the\n"high noise" entry in the same panel.
+}
+
+package "Barometer" {
+  rectangle "MS5611\n+-0.2 m / ~$3" as MS5611 #LightGreen
+  rectangle "BMP580\n+-0.2 m / ~$5" as BMP580
+  rectangle "DPS310\n+-0.2 m / ~$4" as DPS310
+  note right of MS5611 : USED: MS5611 (GY-63), bench.\nDPS310 was listed, never fitted.
+}
+
+package "Power monitor" {
+  rectangle "INA219\n12-bit / ~$1" as INA219 #LightGreen
+  rectangle "INA226\n16-bit / ~$1.50" as INA226
+  note right of INA219 : USED on the Pico bench.\nOn the aircraft: BATT_MONITOR = 0,\nso no current/voltage was measured.
+}
+
+package "Autopilot (unchanged)" {
+  rectangle "Pixhawk 2.4.8\nArduCopter 3.6.12" as PIX #LightBlue
+  note right of PIX : This is the board that flew.\nNo decision was made about it.
+}
+
+@enduml

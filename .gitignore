@@ -38,3 +38,7 @@ thesis_unified_tutorial.fdb_latexmk
 __pycache__/
 *.pyc
 .venv/
+
+# Stray PlantUML copies at the repository root (the tracked set lives in
+# figures/diagrams/ and is listed explicitly)
+/*.puml

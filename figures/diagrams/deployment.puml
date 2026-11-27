@@ -1,0 +1,43 @@
+@startuml
+' =====================================================================
+' CORRECTED 2026-11-27.
+' Was: Phase 2 "Target: Pico 2W running PX4/ArduPilot" and Phase 3 a
+'      production drone built from the Pico as the flight controller.
+' Corrections:
+'   - Phase 1 target is the Pico as a MAVLink listener, not a flight
+'     controller. No PX4/ArduPilot ran on it.
+'   - Phase 2 golden reference is SERIAL4 at 115200, not TELEM2/57600.
+'   - Phase 3 (production) did not happen. The Pi Zero companion never
+'     enumerated; no customer path exists.
+' Each phase is drawn as one left-to-right chain so the stages line up.
+' =====================================================================
+
+
+left to right direction
+skinparam componentStyle rectangle
+skinparam ranksep 55
+skinparam nodesep 14
+skinparam DefaultFontSize 13
+
+package "Not reached" #F5F5F5 {
+  component "Production drone\nPico as flight controller\ncustomer units" as Prod
+}
+package "Phase 3: Companion, unproven" #F3E8F5 {
+  component "Pixhawk\nSERIAL2 / TELEM2" as S2
+  component "Pi Zero 2W\nbridge -> UDP 14550\nLTE PPP" as Pi
+  component "GCS\nQGC / MAVProxy" as GCS
+  S2 ..> Pi : 921600\nnever proven
+  Pi ..> GCS : UDP / Wi-Fi / 4G\nnever proven
+}
+package "Phase 2: Validation" #E8F0FB {
+  component "Golden reference\nPixhawk 2.4.8\nArduCopter 3.6.12" as Golden
+  component "Pico 2W listener\nHEARTBEAT + ATTITUDE\n400 Hz replay" as Target2
+  Golden --> Target2 : SERIAL4 115200\nGP4 / GP5
+}
+package "Phase 1: Development" #E8F0FB {
+  component "Dev workstation\nArduPilot build, KiCad\nQGC / MAVProxy" as Dev
+  component "Pico 2W prototype\nmicrocontroller only\nMRAC shadow code" as Target
+  Dev --> Target : USB (mpremote)\nUART1
+}
+
+@enduml

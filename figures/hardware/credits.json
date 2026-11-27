@@ -1,0 +1,50 @@
+{
+ "frame": {
+  "author": "Lucasbosch",
+  "build": "Equivalent part, not this build",
+  "file": "frame.jpg",
+  "licence": "CC BY-SA 3.0",
+  "page": "https://commons.wikimedia.org/wiki/File%3AXLabs_Shrike_V2_200_mm_quadcopter_frame_with_components.jpg",
+  "title": "XLabs Shrike V2 200 mm quadcopter frame with components.jpg"
+ },
+ "gps_ublox": {
+  "author": "Markus B\u00e4rlocher",
+  "build": "Equivalent part, not this build",
+  "file": "gps_ublox.jpg",
+  "licence": "CC0",
+  "page": "https://commons.wikimedia.org/wiki/File%3AGPS_ublox_NEO-M6_Antenne.jpg",
+  "title": "GPS ublox NEO-M6 Antenne.jpg"
+ },
+ "ina219": {
+  "author": "oomlout",
+  "build": "Equivalent part, not this build",
+  "file": "ina219.jpg",
+  "licence": "CC BY-SA 2.0",
+  "page": "https://commons.wikimedia.org/wiki/File%3AAdafruit_INA219_high_side_DC_current_sensor_module.jpg",
+  "title": "Adafruit INA219 high side DC current sensor module.jpg"
+ },
+ "lipo": {
+  "author": "BrittanyJ",
+  "build": "Equivalent part, not this build",
+  "file": "lipo.jpg",
+  "licence": "CC BY-SA 3.0",
+  "page": "https://commons.wikimedia.org/wiki/File%3A11.1_V_20C_2200mAh_Li-Polymer_Battery.jpg",
+  "title": "11.1 V 20C 2200mAh Li-Polymer Battery.jpg"
+ },
+ "motor": {
+  "author": "Dcaldero8983",
+  "build": "Equivalent part, not this build",
+  "file": "motor.jpg",
+  "licence": "CC BY-SA 3.0",
+  "page": "https://commons.wikimedia.org/wiki/File%3AESC%2C_Motor%2C_and_Arduino_Uno_mounted_on_a_board.jpg",
+  "title": "ESC, Motor, and Arduino Uno mounted on a board.jpg"
+ },
+ "pixhawk": {
+  "author": "Pixhawk project authors",
+  "build": "Hardware family, not this individual unit",
+  "file": "pixhawk.jpg",
+  "licence": "CC BY 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Pixhawk.png",
+  "title": "Pixhawk.png"
+ }
+}

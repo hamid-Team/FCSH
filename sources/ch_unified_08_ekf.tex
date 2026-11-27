@@ -19,6 +19,17 @@ as good as its inputs and its configuration, and a plausible-looking number at
 the wrong magnitude is the hardest kind of error to notice.
 \end{finding}
 
+One of the two inputs is a receiver of the class shown in
+Figure~\ref{fig:gpsphoto}. The compass is the other, and it is inside the
+airframe's own flight controller, next to the power wiring that disturbs it. Its
+partial lock was the input the estimator accepted without question.
+
+\hardwarephoto{gps_ublox}{0.42}{A u-blox receiver and its patch antenna, of
+the family mounted on the mast. The partial lock that produced the
+\SI{9818}{\metre} estimate came from a receiver of this class reporting a fix
+it could not support.}{\crgpsublox}{fig:gpsphoto}
+
+
 \section{The reconfiguration}
 
 The decision was to stop trusting GPS for this platform entirely and derive

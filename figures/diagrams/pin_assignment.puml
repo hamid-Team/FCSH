@@ -1,0 +1,76 @@
+@startuml
+' =====================================================================
+' CORRECTED 2026-11-27.
+' Was: "Pin Assignment - RP2350" giving GP4/GP5 to ESC 3/4, GP0/GP1 to
+'      the Pi at 57600, GPS at 9600, GP29 as SWD.
+' Corrections (firmware code/motor_mixing.py is the authority for ESC
+' pins; thesis Ch.18 Table 18.4 for the MAVLink UART):
+'   - GP4/GP5 are UART1 = MAVLink to the Pixhawk SERIAL4. They cannot
+'     also be ESC outputs. The thesis pin table (tab:hw:pico:pins) still
+'     says ESC 3/4 there: that table is itself wrong.
+'   - GP2/GP3/GP14/GP15 are the ESC PWM pins (motor_mixing.py ESC_PINS).
+'   - GP0/GP1 (UART0) is the boot console; no Pi link was built there.
+'   - GP29 is ADC3, not SWD (SWD is SWCLK/SWDIO = the 3-pin header).
+' Everything marked "not built" was in the early architecture and never
+' connected: availability depends on how you read the source - the
+' thesis says these were planned, and only SERIAL4 + the four ESC pins
+' were ever soldered.
+' =====================================================================
+
+
+top to bottom direction
+rectangle "RP2350 (Pico 2W)" as MCU #LightBlue {
+
+  rectangle "GP2  (PWM)\n-> ESC 1 / Motor 1" as GP2 #LightCoral
+  rectangle "GP3  (PWM)\n-> ESC 2 / Motor 2" as GP3 #LightCoral
+  rectangle "GP14 (PWM)\n-> ESC 3 / Motor 3" as GP14 #LightCoral
+  rectangle "GP15 (PWM)\n-> ESC 4 / Motor 4" as GP15 #LightCoral
+
+  rectangle "GP4  (TX1)\nMAVLink -> Pixhawk pin 3" as GP4 #LightGreen
+  rectangle "GP5  (RX1)\nMAVLink <- Pixhawk pin 2" as GP5 #LightGreen
+
+  rectangle "GP0  (TX0)\nUART0 console (boot)" as GP0
+  rectangle "GP1  (RX0)\nUART0 console (boot)" as GP1
+
+  rectangle "GND\n<- Pixhawk pin 6 (required)" as GND
+
+  GP2 -[hidden]down- GP3
+  GP3 -[hidden]down- GP14
+  GP14 -[hidden]down- GP15
+  GP15 -[hidden]down- GP4
+  GP4 -[hidden]down- GP5
+  GP5 -[hidden]down- GP0
+  GP0 -[hidden]down- GP1
+  GP1 -[hidden]down- GND
+}
+
+note right of GP2 : code/motor_mixing.py\nESC_PINS = [2,3,14,15]\n50 Hz, 1000-2000 us
+
+note right of GP4 : SERIAL4, 115200 bit/s\nMAVLink v2, sysid 250\nUART1
+
+note right of GP0 : Boot path uses UART0.\nDo NOT put the Pixhawk\nlink here (an early\ndocument did).
+
+rectangle "Planned, NOT built" as PLANNED #F0F0F0 {
+  rectangle "GP8/GP9\nGPS NEO-M9N" as GPS
+  rectangle "GP10/GP11\nIMU (I2C1)" as IMU
+  rectangle "GP20/GP21\nBaro + INA219 (I2C0)" as I2C
+  rectangle "GP13\nRC in (PPM)" as RCM
+  rectangle "GP22\nIMU interrupt" as INT
+  rectangle "GP26/GP27/GP28\nADC V / I / spare" as ADC
+  rectangle "GP23-25\nunavailable (wireless)" as WL
+}
+
+MCU -right-> PLANNED : early architecture
+
+note bottom of PLANNED
+  Not connected in the build.
+  GP29 is ADC3, not SWD.
+end note
+
+note bottom of MCU
+  FC +5V pin (Pixhawk pin 1) is LEFT OPEN.
+  GND (Pixhawk pin 6) is REQUIRED.
+  Logic 3.3 V both sides.
+end note
+
+@enduml
