@@ -151,6 +151,41 @@ belongs on a part with a network stack and a Python interpreter. Putting both
 on one processor means the planner can delay the loop, which is the failure
 mode that makes adaptive control dangerous.
 
+\subsection{Why the tier boundary is a protocol decision}
+
+The tiers in Figure~\ref{fig:tiers3} are joined by MAVLink, and this is not an
+afterthought about which message format was convenient. The PIXHAWK system
+\cite{meier2011pixhawk} made the boundary and the protocol together, and its
+authors state the design aim as one sentence that could be a description of
+this chapter's claim: the system's off-board communication should \emph{scale}
+from ``serial to UDP links'', because a communication architecture that assumes
+a particular medium does not survive contact with a small aircraft. The
+protocol was optimised for micro air vehicles, not inherited from a full-size
+avionics bus.
+
+Two of their design consequences are visible in this thesis.
+
+\begin{enumerate}[itemsep=2pt]
+  \item \textbf{The overhead is a design number, not a measurement.}
+        MAVLink was specified with \SI{8}{byte} of overhead per packet,
+        routing both within a system and between systems, with packet-drop
+        detection built in. This thesis measures its own frame overhead on the
+        Pico's UART link (Chapter~\ref{ch:pizerolink}), and the specification
+        is the number to measure against.
+  \item \textbf{The messages are generated from a schema.} The PIXHAWK authors
+        describe a code generator driven by an XML protocol specification, whose
+        purpose is to make message definitions well formed by construction. That
+        is a claim of correctness by construction, and it is the claim that
+        Chapter~\ref{ch:pizerolink} tests against reality: a frame that parses
+        is not a frame that is correct, and a parameter write that is accepted
+        is not a parameter write that took effect.
+\end{enumerate}
+
+Stating both together is the honest form of the argument. The tier boundary is
+a good design decision, made for the reasons Meier and colleagues give; and it
+is no protection against the failure modes that occur \emph{above} the protocol,
+which are the ones this project actually met.
+
 \section{Three phases}
 
 The migration was planned in three phases, each of which produces something

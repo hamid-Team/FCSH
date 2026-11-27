@@ -114,6 +114,7 @@ follows it through with the flow states labelled, and a reader who wants the
 full stream-tube picture should read there.
 
 \subsection{Figure of merit, and why small rotors are inefficient}
+\label{sec:theory-fom}
 
 A real rotor needs more power than induced power, for profile drag and for the
 wake. The ratio is the figure of merit, $FM = P_i / P$, and for a good small
@@ -219,6 +220,48 @@ battery formula faithfully propagates an upstream current that is itself wrong.
 The lesson generalises. An endurance figure is only as good as the current
 feeding it, and a chain of self-consistent arithmetic can carry a single
 erroneous input all the way to a plausible-looking output.
+
+\section{Why a small aircraft is harder to stabilise}
+\label{sec:theory-scaling}
+
+Everything in the previous sections scales with size, and not in the direction
+a designer might expect. A quadrotor half the length of another does not simply
+respond twice as fast; it responds disproportionately faster, and that bears
+directly on why this project's rate loop is its difficult loop.
+
+Mahony, Kumar and Corke derive the scaling on a hover model
+\cite{mahony2012multirotor}. If the characteristic length scales as $d$, the
+rotor radius scales as $d$, the mass as $d^3$ and the moments of inertia as
+$d^5$. Thrust and rotor drag go with the square of the disc area and the square
+of the speed, so at a blade-tip speed held constant the linear acceleration
+scales as $1/d$; the angular acceleration -- thrust times moment arm, divided
+by the moment of inertia -- scales the same way. A smaller aircraft can
+therefore generate proportionally more angular acceleration for the same
+blade-tip speed: \emph{``the angular acceleration scales as $1/d$''}.
+
+Two consequences follow, and this thesis meets both.
+
+\begin{enumerate}[itemsep=2pt]
+  \item \textbf{The rate loop, not the position loop, is where the difficulty
+        moves.} As an airframe shrinks, the disturbance torque relative to the
+        available control authority grows, and the deliberate aerodynamic
+        damping -- rotor drag and flapping, Section~\ref{sec:rotordrag} -- is
+        the term a model of a larger vehicle can afford to omit. A
+        \SI{250}{mm} frame is not a shrunken \SI{450}{mm} frame; it sits closer
+        to the edge of what a low-bandwidth rate loop can hold.
+  \item \textbf{The gyro's noise floor becomes a control constraint.} On a
+        small frame the noise the gyro sees is a larger fraction of the signal
+        the loop controls, because the angular accelerations the frame can
+        produce are larger. The ratchet of Chapter~\ref{ch:validation}, which
+        reaches its limit in \SI{42}{minute} from gyro bias alone, follows: the
+        bias is small in absolute terms, but it is not small relative to the
+        loop's correction authority.
+\end{enumerate}
+
+The scaling is also why this project's figures should not be compared directly
+with published figures for larger aircraft. A gain set that flies a
+\SI{450}{mm} frame is not a validation of the same gains on a \SI{250}{mm}
+frame.
 
 \section{Actuation: the ESC as an interface}
 \label{sec:theory-esc}

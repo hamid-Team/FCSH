@@ -283,6 +283,101 @@ model}, and that any endurance measurement should start from a prediction of
 about eleven minutes rather than three.
 \end{note}
 
+\subsection{The endurance ledger, and why the flat-voltage model is optimistic}
+\label{sec:endurance-ledger}
+
+Endurance arithmetic is usually treated as one equation. It is better read as a
+ledger with three factors, and the standard systems treatments of small UAVs
+write it this way \cite[ch.~4]{fahlstrom2012uav}: the time aloft is the product
+of energy density, propulsive efficiency and the fraction of the take-off mass
+that can be given to energy storage. The last factor is the one that binds on a
+small aircraft. A larger airframe can carry a battery whose mass is a modest
+share of the total; a multirotor with a light frame and four motors has a
+battery mass fraction fixed by the fact that going higher costs thrust, and
+thrust costs more battery, and so on. That is the reason published endurance
+figures for this class of aircraft cluster in a narrow band regardless of whose
+kit they describe, and why \SI{20}{minute} claims in build literature sit at the
+optimistic end of what the mass fraction allows.
+
+Equation~\eqref{eq:endurance} uses two ingredients that deserve separate
+mention, because both are optimistic here.
+
+\textbf{The voltage is assumed flat.} $E = C_b V_{\text{nominal}}$ treats the
+pack as a constant-voltage source for its entire discharge. A lithium-polymer
+cell is not: its open-circuit voltage falls as it discharges, and its
+\emph{internal resistance} rises at low state of charge and at high discharge
+rate, so the terminal voltage under load sags further than the open-circuit
+curve of Equation~\eqref{eq:lipo} alone predicts. Battery-management literature
+treats both effects as first-order \cite{yang2019bms}; for the purposes of this
+chapter the consequence is one-directional. This pack is rated \SI{90}{C},
+meaning it can deliver a very high current, and a high-rate cell trades energy
+density for that capability. At the \SI{6}{A} hover current of
+Section~\ref{sec:hovercorrect} it is running at roughly one-twentieth of its
+rating, so the rate penalty is small; but the terminal voltage will still fall
+below \SI{11.1}{V} over a long discharge, and the endurance is computed at the
+nominal rather than the average voltage.
+
+\textbf{The usable fraction $\kappa = 0.85$ is an assumption, not a measurement.}
+It stands for the cells that are not extracted from the pack: the discharge
+below the low-voltage cutoff, which must be a margin and not an operating point,
+and the capacity that depends on temperature, age and rate. For a pack used cold
+in the field, this fraction is lower.
+
+Neither of these corrections is applied to the \SI{11.1}{minute} figure, and
+that is deliberate: they both reduce it, so \SI{11.1}{minute} is the upper end
+of the honest range. Combined with the airframe's own unmeasured drag, the
+statement this chapter supports is that the aircraft's endurance is \emph{of
+order} ten minutes, and that the originally reported three minutes is not
+within any reasonable error of that.
+
+\begin{table}[htbp]
+\centering
+\caption{The endurance ledger applied to this airframe. Each row is an
+assumption that biases the result in a known direction; only the first is in
+Equation~\eqref{eq:endurance}.}
+\label{tab:enduranceledger}
+\small
+\begin{tabular}{@{}p{0.30\linewidth}p{0.28\linewidth}p{0.34\linewidth}@{}}
+\toprule
+\textbf{Factor} & \textbf{Value used} & \textbf{Bias it introduces} \\
+\midrule
+Energy, at nominal voltage & \SI{14.43}{Wh} & Optimistic: terminal voltage falls under load \\
+Usable fraction $\kappa$   & 0.85                   & Optimistic: rate, temperature and age \\
+Propulsive efficiency      & \SI{75}{\%} motor $\times$ \SI{99}{\%} ESC & Reasonable at hover \\
+Battery mass fraction      & not computed           & The constraint that bounds all small multirotors \\
+Aerodynamic drag in hover   & omitted                & Optimistic \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{A static-thrust prediction that can be bench-checked}
+\label{sec:staticthrust}
+
+The component figures above come from the motor's $K_V$, its winding resistance
+and the propeller's thrust coefficient. There is a second, older way to estimate
+what a propeller can produce at zero airspeed and zero forward speed -- the
+condition of hover -- and it uses only the propeller's diameter and the power
+delivered to the disc: momentum theory applied to a propeller. McCormick's
+flight-testing text develops it as a worked problem asking what maximum static
+thrust a propeller can produce \cite[\S3.9]{mccormick2011flighttest}, and the
+result is the ideal figure that no real propeller exceeds.
+
+The value of the ideal figure is that it is \emph{falsifiable with a scale}.
+Momentum theory predicts a thrust that depends only on the power through the
+disc and the disc area, so a bench measurement of static thrust at the
+predicted power gives a figure of merit directly -- the same ratio of
+Section~\ref{sec:theory-fom}, obtained by measurement rather than by
+coefficient. A measured value well below the ideal is normal and expected; a
+measured value above it indicates a mistake in the power measurement.
+
+This project did not make that measurement, and this is the most useful
+inexpensive experiment left open by the propulsion chapter. It needs the
+aircraft tether-safe, one motor on a scale through its arm, a means of reading
+current, and a throttle sweep at several points. It answers the question the
+whole chapter circles: whether the motor-propeller pair in the kit is close to
+what the arithmetic says, or whether the arithmetic rests on coefficients
+themselves taken from a catalogue.
+
 The full script is printed in Chapter~\ref{ch:powersim} alongside the
 sizing script that produced the original figures, so that the two can be run
 side by side.
