@@ -80,10 +80,10 @@ why the marginal value of another batch is near zero.
 
 | Chapter | Addition                                                                                                           | Source (section)                                           | Status |
 | ------- | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- | ------ |
-| 1       | Why a small aircraft is **rate-hungry**: angular acceleration scales as $1/d$ at fixed tip speed                   | Mahony, Kumar & Corke, IEEE RAM 2012, §Scaling             | [PLAN] |
+| 1       | Why a small aircraft is **rate-hungry**: angular acceleration scales as $1/d$ at fixed tip speed                   | Mahony, Kumar & Corke, IEEE RAM 2012, §Scaling             | [IN] §1.4 `sec:theory-scaling` |
 | 1       | Aerofoil level: lift curve, profile drag, momentum theory of a rotor                                               | Küchemann, _The Aerodynamic Design of Aircraft_ (1978), §3 | [PLAN] |
 | 1       | Rotor figure of merit — what the 0.7–0.8 typical band means                                                        | Leishman / Quan §2 (already owned)                         | [PLAN] |
-| 2       | MAVLink as a **deliberate tier boundary**, chosen with the architecture, not found later (`\SI{8}{byte}` overhead) | Meier et al., PIXHAWK, ICRA 2011                           | [PLAN] |
+| 2       | MAVLink as a **deliberate tier boundary**, chosen with the architecture, not found later (`\SI{8}{byte}` overhead) | Meier et al., PIXHAWK, ICRA 2011                           | [IN] §2.2.1 |
 | 2       | Field overview, replacing weaker surveys                                                                           | Valavanis (ed.), _Advances in UAVs_                        | [PLAN] |
 | 3       | **FIR vs IIR state estimators** — a planted step is forgotten by an FIR window                                     | **Shmaliy & Zhao, ch. 6–8**                                | [IN]   |
 
@@ -99,10 +99,10 @@ first use and it is a **repaired** citation, not padding.
 
 | Chapter | Addition                                                                                                                | Source (section)                                                           | Status |
 | ------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ------ |
-| 4       | Endurance = energy density × propulsive efficiency × mass fraction; the battery mass fraction is the binding constraint | Fahlstrom & Gleason, _Introduction to UAV Systems_, 4e, ch. 4              | [PLAN] |
-| 4       | Flat-voltage model is optimistic: internal resistance rises with discharge, usable capacity falls at high C-rate        | Yang, _Advanced Battery Management System_, ch. on SOC/internal resistance | [PLAN] |
-| 4/5     | **Static thrust by momentum theory** — a prediction that can be bench-checked                                           | McCormick, _Flight Testing and Applied Aerodynamics_, §3.9                 | [PLAN] |
-| 4/5     | The bench measurement that checks it                                                                                    | Norris, teeter-totter thrust rig                                           | [PLAN] |
+| 4       | Endurance = energy density × propulsive efficiency × mass fraction; the battery mass fraction is the binding constraint | Fahlstrom & Gleason, _Introduction to UAV Systems_, 4e, ch. 4              | [IN] §4.8.6 + `tab:enduranceledger` |
+| 4       | Flat-voltage model is optimistic: internal resistance rises with discharge, usable capacity falls at high C-rate        | Yang, _Advanced Battery Management System_, ch. on SOC/internal resistance | [IN] §4.8.6 |
+| 4/5     | **Static thrust by momentum theory** — a prediction that can be bench-checked                                           | McCormick, _Flight Testing and Applied Aerodynamics_, §3.9                 | [IN] §4.8.7 `sec:staticthrust` |
+| 4/5     | The bench measurement that checks it                                                                                    | Norris, teeter-totter thrust rig                                           | [SKIP] not done — see §4.8.7 |
 | 5       | Motor constants, $K_v$, winding resistance                                                                              | Currey, _Aircraft Landing Gear…_ (for mass) / vendor winding physics       | [PLAN] |
 | 7       | Indoor altitude accuracy **measured** on a comparable platform, then programmed                                         | Oskooei, MSc thesis, Politecnico di Milano 2020                            | [PLAN] |
 
@@ -132,7 +132,7 @@ first use and it is a **repaired** citation, not padding.
 | 15      | **Rotor drag** as the honest limitation of the 6-DOF model (see Ch. 10)                                                 | Mahony                                                                                            | [PLAN] |
 | 17      | `SERIAL2 = uartD = TELEM 2` cross-check against a five-UART datasheet                                                   | Geeetech manual                                                                                   | [PLAN] |
 | 17      | **`SERIAL2_BAUD = 921` is the published value** — and the same published instructions then connect at 57600             | Al-Kadhim, _Communicating with Raspberry Pi via MAVLink_ (SSRN 3318130)                           | [PLAN] |
-| 17/22   | **At-most-once, non-idempotent actuation** — the formal name for "the command that returned was not the one that fired" | Koutsoubelias & Lalis, _Programming and Testing Support for Drone Based Applications_, PhD thesis | [PLAN] |
+| 17/22   | **At-most-once, non-idempotent actuation** — the formal name for "the command that returned was not the one that fired" | Koutsoubelias & Lalis, _Programming and Testing Support for Drone Based Applications_, PhD thesis | [IN] §17.6.1; §22.3.1 |
 | 19      | The ROS 2 / MAVROS / Gazebo stack is a published curriculum; the failure to get frames through was project-specific     | Cañas et al., _Electronics_ 2020                                                                  | [PLAN] |
 | 21      | **SIL/HIL ladder exists as a product** — this thesis walked it by hand                                                  | Dai et al., _RflySim_, ICUAS 2021                                                                 | [PLAN] |
 | 21      | HIL with **no network in the loop**                                                                                     | Cho et al., IEEE Access 2022 _(optional)_                                                         | [PLAN] |
@@ -153,7 +153,7 @@ This is where the two strongest results live and where the gap is most visible.
 | 25      | MRAC replay, rail time, sigma sweep framed as a **flight-test technique**, not a simulation                                                                                                                                              | Stevens §9; Tischler ch. 21 in Marqués                                           | [PLAN]                                    |
 | 25      | What a flight test is versus a replay: test cards, instrumentation, data reduction                                                                                                                                                       | Corda, _Intro to Aerospace Engineering with a Flight Test Perspective_ 2e, ch. 2 | [PLAN]                                    |
 | 25      | Someone else **flew** a modern controller on an AR.Drone-class airframe                                                                                                                                                                  | Michel et al., tube-based MPC for AR.Drone 2.0                                   | [PLAN]                                    |
-| 29      | **Fail-safe on controller loss**: a node executes pending calls to completion, then enters fail-safe                                                                                                                                     | Koutsoubelias                                                                    | [PLAN]                                    |
+| 29      | **Fail-safe on controller loss**: a node executes pending calls to completion, then enters fail-safe                                                                                                                                     | Koutsoubelias                                                                    | [IN] §29.4 note |
 
 ---
 
