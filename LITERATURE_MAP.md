@@ -1,0 +1,237 @@
+# Literature map — theory and practice sources for `thesis_unified.tex`
+
+This file is the consolidated record of six rounds of book and paper assessment
+(~215 files examined). It is organised **by chapter of the thesis**, not by book,
+because the only useful question is _"what does chapter N gain, and from where?"_
+
+Rules this map follows:
+
+- **Fit** is judged against the gap in that chapter, never against the book's
+  general merit. A good book that adds nothing is listed under _rejected_.
+- **Best use** always names the section, not the whole book.
+- **Verdict** says whether it is worth writing, and whether it costs a new
+  bibliography entry or only a new `\cite`. Quotes are short and attributed;
+  no book text is reproduced.
+- Every page/section reference was read in the supplied PDF, unless marked
+  _not verified_.
+
+Status legend: **[IN]** inserted and building · **[PLAN]** agreed, not written ·
+**[REPAIR]** correctness fix, not an addition · **[SKIP]** assessed, rejected ·
+**[BLOCKED]** wanted, source not in the collection.
+
+---
+
+## 1. Where the thesis stands
+
+| Item             | Value                                                                                  |
+| ---------------- | -------------------------------------------------------------------------------------- |
+| Pages / words    | 258 / ~101,000                                                                         |
+| Chapters / parts | 41 / 8 parts                                                                           |
+| Bibliography     | 10 entries → **9 now** (one unsafe entry removed, commit `9c8ae87`)                    |
+| Are all cited?   | 3 were never cited (`ai2024`, `joseph2018ros`, `lee2015mavlink`); `cyb2024` was unsafe |
+| Retraction boxes | 23 (c1–c23), indexed in Appendix B                                                     |
+
+**The three real gaps**, which no file in the collection closes:
+
+1. **Estimation.** The EKF is described in four equations and never compared to
+   published practice or validated at this scale.
+2. **Real-time scheduling.** "The loop period caps the bandwidth" is asserted,
+   not derived from scheduling theory.
+3. **Published validation on a small multirotor.** The thesis's honest statement
+   is that the Pico loop was never connected to an ESC; no comparable published
+   result is placed beside it.
+
+The remaining ~90% of the collection is build guides, surveys, fixed-wing texts
+and adjacent domains. That is the normal shape of a downloaded folder, and it is
+why the marginal value of another batch is near zero.
+
+---
+
+## 2. Do not use — and why
+
+| Source                                                                                                                                                                                          | Reason                                                                                                                                                                                                                                        |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`cyb2024`, Cybellium, _Mastering Drone Design and Programming_**                                                                                                                              | Self-published, no ISBN, no named author, no publisher address. Front matter carries only a copyright line. Generic summaries. Was cited in `ch_theory_03_stack.tex`. **Removed** (`9c8ae87`); replaced by Shmaliy & Zhao for the same claim. |
+| _**MAVLink for Dummies**_                                                                                                                                                                       | States the v1 header (`0xFE`, 17-byte packet). The thesis uses MAVLink v2 (`0xFD`). Citing it would contradict the thesis's own correct statement.                                                                                            |
+| **PIXHAWK 2.1 assembly guide (Hex.aero)**                                                                                                                                                       | Reseller sheet for a different board (2.1 "Cube" vs 2.4.8). Not a datasheet.                                                                                                                                                                  |
+| _**Autonomous Drones with Cognitive Deep Learning**_ (Apress)                                                                                                                                   | Subtitle is "Build AI-Enabled **Land** Drones". It is a rover book.                                                                                                                                                                           |
+| **Stoppa, "Building a Drone from Scratch" (ELC 2016)**                                                                                                                                          | He explicitly builds a **4WD ground vehicle**.                                                                                                                                                                                                |
+| **Russon, _How to Build a Quadcopter Drone_**                                                                                                                                                   | Self-published hobbyist ebook — the same weakness just removed from the bibliography.                                                                                                                                                         |
+| **Prociuk** (`.djvu`)                                                                                                                                                                           | Scanned, OCR garbled; cannot quote accurately.                                                                                                                                                                                                |
+| **Radar ×2, _Information-Theoretic Radar_**                                                                                                                                                     | Different domain. Radar appears in the thesis only as an LTE spectrum note.                                                                                                                                                                   |
+| _**Navigation and Control of Autonomous Marine Vehicles**_                                                                                                                                      | Hydrodynamics, not rotors.                                                                                                                                                                                                                    |
+| **Zou et al., _Hybrid Propulsion_**; fixed-wing hybrid report                                                                                                                                   | Powertrain domain not in this build.                                                                                                                                                                                                          |
+| **Bestaoui Sebbane, _Multi-UAV Planning_**; IEEE TAES _Multi-UAV Task Assignment_; Tsourdos, _Cooperative Path Planning_; Yanmaz (for fleets)                                                   | One vehicle. No fleet, no task allocation.                                                                                                                                                                                                    |
+| **Ollero & Siciliano, _Aerial Robotic Manipulation_**                                                                                                                                           | Arms on drones.                                                                                                                                                                                                                               |
+| **Schmidt et al., flutter controllers for a flying-wing; _Structural analysis of fixed-wing_; Barnard (as primary); Lennon, _RC Model Aircraft Design_; Sóbester (×2)**                         | Fixed-wing or model-aircraft aerodynamics.                                                                                                                                                                                                    |
+| **Kitagawa, _Flapping Wing of the Drone Beetle_**                                                                                                                                               | Insect kinematics.                                                                                                                                                                                                                            |
+| **MATLAB UAV Toolbox R2022b**                                                                                                                                                                   | No MATLAB in this build.                                                                                                                                                                                                                      |
+| **ESP8266/ESP32/Max10 SDR; Elektor ×2**                                                                                                                                                         | The thesis states plainly that there is no ESP32 in the build.                                                                                                                                                                                |
+| **Instructables (Navio2, "Autonomous Drone Using RPi"), _Building a Quadcopter with Arduino_, DIY Drones guides**                                                                               | Parts-list tutorials, no citable claim.                                                                                                                                                                                                       |
+| **AI & ML Powering Agents of Automation; GeoAI and Human Geography; insect flight mill**                                                                                                        | Business, geography, entomology.                                                                                                                                                                                                              |
+| **Duplicates** — 92-slide protocol deck; UAV'08 symposium; IGI _Breakthroughs_; Nova _UAV Fundamentals_; Gonzalez Vol. 2; Pradel ×2; Valavanis ×2; Bestaoui ×2; Baichtal ×2; Towaha ×2; Korn ×2 | Already counted once.                                                                                                                                                                                                                         |
+| **`ProjectReportFinal.pdf`**                                                                                                                                                                    | **Not** the project report. A zero-citation ResearchGate preprint (Deeksha Rao, fixed-wing). Must never be cited as a source of this project's results.                                                                                       |
+
+---
+
+## 3. By part — what each chapter gains
+
+### Part I — Foundations (Ch. 1–3)
+
+| Chapter | Addition                                                                                                           | Source (section)                                           | Status |
+| ------- | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- | ------ |
+| 1       | Why a small aircraft is **rate-hungry**: angular acceleration scales as $1/d$ at fixed tip speed                   | Mahony, Kumar & Corke, IEEE RAM 2012, §Scaling             | [PLAN] |
+| 1       | Aerofoil level: lift curve, profile drag, momentum theory of a rotor                                               | Küchemann, _The Aerodynamic Design of Aircraft_ (1978), §3 | [PLAN] |
+| 1       | Rotor figure of merit — what the 0.7–0.8 typical band means                                                        | Leishman / Quan §2 (already owned)                         | [PLAN] |
+| 2       | MAVLink as a **deliberate tier boundary**, chosen with the architecture, not found later (`\SI{8}{byte}` overhead) | Meier et al., PIXHAWK, ICRA 2011                           | [PLAN] |
+| 2       | Field overview, replacing weaker surveys                                                                           | Valavanis (ed.), _Advances in UAVs_                        | [PLAN] |
+| 3       | **FIR vs IIR state estimators** — a planted step is forgotten by an FIR window                                     | **Shmaliy & Zhao, ch. 6–8**                                | [IN]   |
+
+**Note on the Shmaliy insertion.** `ch_theory_03_stack.tex` previously cited
+`cyb2024` for "the same structure at a tutorial level." It now cites
+`shmaliy2022estimation` for a sharper claim: an optimality claim is only as good
+as its assumptions about the process model and the noise. This is the entry's
+first use and it is a **repaired** citation, not padding.
+
+---
+
+### Part II — The airframe (Ch. 4–7)
+
+| Chapter | Addition                                                                                                                | Source (section)                                                           | Status |
+| ------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ------ |
+| 4       | Endurance = energy density × propulsive efficiency × mass fraction; the battery mass fraction is the binding constraint | Fahlstrom & Gleason, _Introduction to UAV Systems_, 4e, ch. 4              | [PLAN] |
+| 4       | Flat-voltage model is optimistic: internal resistance rises with discharge, usable capacity falls at high C-rate        | Yang, _Advanced Battery Management System_, ch. on SOC/internal resistance | [PLAN] |
+| 4/5     | **Static thrust by momentum theory** — a prediction that can be bench-checked                                           | McCormick, _Flight Testing and Applied Aerodynamics_, §3.9                 | [PLAN] |
+| 4/5     | The bench measurement that checks it                                                                                    | Norris, teeter-totter thrust rig                                           | [PLAN] |
+| 5       | Motor constants, $K_v$, winding resistance                                                                              | Currey, _Aircraft Landing Gear…_ (for mass) / vendor winding physics       | [PLAN] |
+| 7       | Indoor altitude accuracy **measured** on a comparable platform, then programmed                                         | Oskooei, MSc thesis, Politecnico di Milano 2020                            | [PLAN] |
+
+---
+
+### Part III — Avionics and software (Ch. 8–14)
+
+| Chapter | Addition                                                                                                                                                 | Source (section)                                                                                | Status |
+| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ------ |
+| 9       | "The indicator lies, the parameter is the truth" — a practitioner statement of the parameter-audit method                                                | Audronis, _Designing Purpose-Built Drones for ArduPilot Pixhawk 2.1_, ch. on the parameter tree | [PLAN] |
+| 10      | **Rotor drag and blade flapping** — a horizontal force in the underactuated directions that high gain cannot dominate. The thesis model has no such term | Mahony, §Blade Flapping and Induced Drag                                                        | [PLAN] |
+| 10      | Underactuation is a **design choice**: the XSF gains two inputs by tilting two rotors                                                                    | Pradel et al., MAV07 2007                                                                       | [PLAN] |
+| 10      | The 4×4 mixer as a special case of general control allocation                                                                                            | Dekoulis, _Generalized Control Allocation Scheme for Multirotor UAVs_                           | [PLAN] |
+| 10      | Flapping is real and has been **estimated at 0.38° / 0.25° RMSE by Kalman filter** — the size of the omitted term                                        | Derbel (ed.) 2019, ch. 16 (already owned)                                                       | [PLAN] |
+| 10      | EKF vs **nonlinear complementary observer**: one states its uncertainty, the other converges deterministically for a few hundred cycles                  | Mahony, §Attitude Estimation                                                                    | [PLAN] |
+| 14      | MCU clock, **5 UARTs** (one high-power), 2× CAN, **STM32F103 failsafe co-processor**, documented LED/arming states                                       | Geeetech PIXHAWK manual 2015 — **reseller manual, Pixhawk 1; flag provenance**                  | [PLAN] |
+| 14      | Crystal selection and load-capacitance                                                                                                                   | ST AN2867 (already assessed, batch 2)                                                           | [PLAN] |
+
+---
+
+### Part IV — The Pico flight controller (Ch. 15–21)
+
+| Chapter | Addition                                                                                                                | Source (section)                                                                                  | Status |
+| ------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ------ |
+| 15      | Quaternion propagation and the 4×4 mixer in state-space form                                                            | Stevens & Lewis, _Aircraft Control and Simulation_ 3e, §8.6                                       | [PLAN] |
+| 15      | Linearisation procedure → hover eigenvalues                                                                             | Stevens §8.6; method cited from Esfandiari §4.6 **or** Yang & Abramova _(pick one)_               | [PLAN] |
+| 15      | **Rotor drag** as the honest limitation of the 6-DOF model (see Ch. 10)                                                 | Mahony                                                                                            | [PLAN] |
+| 17      | `SERIAL2 = uartD = TELEM 2` cross-check against a five-UART datasheet                                                   | Geeetech manual                                                                                   | [PLAN] |
+| 17      | **`SERIAL2_BAUD = 921` is the published value** — and the same published instructions then connect at 57600             | Al-Kadhim, _Communicating with Raspberry Pi via MAVLink_ (SSRN 3318130)                           | [PLAN] |
+| 17/22   | **At-most-once, non-idempotent actuation** — the formal name for "the command that returned was not the one that fired" | Koutsoubelias & Lalis, _Programming and Testing Support for Drone Based Applications_, PhD thesis | [PLAN] |
+| 19      | The ROS 2 / MAVROS / Gazebo stack is a published curriculum; the failure to get frames through was project-specific     | Cañas et al., _Electronics_ 2020                                                                  | [PLAN] |
+| 21      | **SIL/HIL ladder exists as a product** — this thesis walked it by hand                                                  | Dai et al., _RflySim_, ICUAS 2021                                                                 | [PLAN] |
+| 21      | HIL with **no network in the loop**                                                                                     | Cho et al., IEEE Access 2022 _(optional)_                                                         | [PLAN] |
+
+---
+
+### Part V — Custom control (Ch. 22–25)
+
+This is where the two strongest results live and where the gap is most visible.
+
+| Chapter | Addition                                                                                                                                                                                                                                 | Source (section)                                                                 | Status                                    |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ----------------------------------------- |
+| 22      | Discrete stability and the loop-period/bandwidth relation, derived rather than asserted                                                                                                                                                  | Bianchi, _Adaptive Filtering…_; ST AN2867 sampling notes                         | [PLAN]                                    |
+| 22/25   | **Persistent, non-vanishing disturbance → integral windup.** The reference law belongs to the class for which an **extended-state observer / sliding-mode term** is required; without one the integrator absorbs the error without bound | **Zhang, Quan & Cai, IET CTA 2011, doi 10.1049/iet-cta.2010.0273**               | [PLAN] — _highest value single insertion_ |
+| 22/25   | Standard quadrotor PID structure, sourced instead of derived                                                                                                                                                                             | Quan §12.3.1 (already owned)                                                     | [PLAN]                                    |
+| 24      | Rate loop: phase margin is the binding constraint; gain varies with throttle and pack voltage                                                                                                                                            | Quan §12.3.1; Stevens §9                                                         | [PLAN]                                    |
+| 25      | **Replay harness = system identification** experiment                                                                                                                                                                                    | Quan §12.2 (already owned)                                                       | [PLAN]                                    |
+| 25      | MRAC replay, rail time, sigma sweep framed as a **flight-test technique**, not a simulation                                                                                                                                              | Stevens §9; Tischler ch. 21 in Marqués                                           | [PLAN]                                    |
+| 25      | What a flight test is versus a replay: test cards, instrumentation, data reduction                                                                                                                                                       | Corda, _Intro to Aerospace Engineering with a Flight Test Perspective_ 2e, ch. 2 | [PLAN]                                    |
+| 25      | Someone else **flew** a modern controller on an AR.Drone-class airframe                                                                                                                                                                  | Michel et al., tube-based MPC for AR.Drone 2.0                                   | [PLAN]                                    |
+| 29      | **Fail-safe on controller loss**: a node executes pending calls to completion, then enters fail-safe                                                                                                                                     | Koutsoubelias                                                                    | [PLAN]                                    |
+
+---
+
+### Part VI — The link (Ch. 27–28)
+
+| Chapter | Addition                                                                                                   | Source (section)                        | Status |
+| ------- | ---------------------------------------------------------------------------------------------------------- | --------------------------------------- | ------ |
+| 27      | Telemetry is a loss-tolerant, latency-bounded channel by design — a lost frame is normal, not exceptional  | Yanmaz, _Drone Networks_ (Habilitation) | [PLAN] |
+| 27/34   | Air-to-ground path loss is **altitude-dependent**; an indoor bench result cannot be extrapolated to flight | Vinogradov et al., arXiv:1901.02306     | [PLAN] |
+
+---
+
+### Part VII — Hardware and manufacture (Ch. 30–36)
+
+| Chapter      | Addition                                                                                                                                              | Source (section)                                                                     | Status |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ------ |
+| 23/31        | Industry bring-up checklist with a **pass criterion per step** (short-circuit → power → sequencing/reset → board test), versus this build's procedure | Singh et al., _Industrial System Engineering for Drones_, ch. 5                      | [PLAN] |
+| 30/41        | **The certification gate this thesis stops short of**: safety, emissions, immunity, drop/shock/vibration                                              | Singh ch. 7; Pratt, _Flight Control Systems_ (industrial redundancy/DO-178 concerns) | [PLAN] |
+| 31/36        | Designing an RP2040 board — method, not content                                                                                                       | Hinchliffe & Everard, _Design an RP2040 board with KiCad_                            | [PLAN] |
+| 2 (diagrams) | Power tree (battery → PDB → BEC → 5 V rails) is a textbook **systems-integration** object                                                             | Moir & Seabridge, _Aircraft Systems_ 3e                                              | [PLAN] |
+
+---
+
+### Part VIII — Evaluation and conclusions (Ch. 37–41)
+
+| Chapter | Addition                                                                          | Source (section)                                                                      | Status |
+| ------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ------ |
+| 40      | The survey both comparison chapters should have had                               | Ebeid et al., _Survey of Open-Source UAV Flight Controllers and Flight Simulators_    | [PLAN] |
+| 41      | Product claims are engineering claims; the regulatory gate is not solved anywhere | Bartsch & Coyne, _Aviation Law and Drones_ _(optional)_                               | [PLAN] |
+| 26      | Published decomposition of a complete flight controller, laid against Ch. 26      | Cheng, West & Einstein, _End-to-end Analysis and Design of a Drone Flight Controller_ | [PLAN] |
+
+---
+
+## 4. Wanted, but not in the collection — the three real gaps
+
+| Gap                                      | Book                                                           | Why it closes the gap                                                                                                                              | Why nothing uploaded substitutes                                                                                                                                                             |
+| ---------------------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Estimation**                           | **Simon, _Optimal State Estimation_ (Wiley 2006)**             | The standard derivation of the KF/EKF with the assumptions made explicit; the thesis's four-equation section would gain its conditions of validity | Shmaliy & Zhao (now cited) is the FIR/Kalman robust-optimal companion and is **already better than what the thesis had** — but it does not replace Simon for the conventional EKF derivation |
+| **Real-time scheduling**                 | **Liu, _Real-Time Systems_ (Prentice Hall 2000)**              | Derives why a loop period bounds achievable bandwidth — the thesis asserts this                                                                    | Nothing uploaded addresses scheduling                                                                                                                                                        |
+| **Small-aircraft dynamics and autonomy** | **Beard & McLain, _Small Unmanned Aircraft_ (Princeton 2012)** | The canonical small-UAV dynamics, autopilot and estimation text; direct comparison for Ch. 15/22                                                   | Stevens is a full-size aircraft text; Fahlstrom is systems-level; nothing else is close                                                                                                      |
+
+_Note on file name:_ a PDF named `Small_Unmanned_Aircraft_-_Randal_W_Beard.pdf`
+was supplied, but its table of contents is a **fixed-wing design-process book**
+(chapters on wings, fuselages, undercarriages, "The Process of Design"). It is
+**not** Beard & McLain. It is cited above as nothing; Beard & McLain is still
+absent.
+
+---
+
+## 5. Where the proposed work is bounded
+
+|                                           |                                                                |
+| ----------------------------------------- | -------------------------------------------------------------- |
+| New bibliography entries                  | ~18 (taking the file from 9 to ~27)                            |
+| New `\cite` calls to **existing** entries | 6 — Quan §12.2/§12.3.1, Derbel ch. 16, plus the Shmaliy repair |
+| Insertions                                | ~30, all inside existing chapters                              |
+| Words                                     | ~6,000                                                         |
+| New chapters                              | none                                                           |
+| Renumbering                               | none                                                           |
+
+---
+
+## 6. Open work in the thesis itself (not literature)
+
+These are measured defects, independent of the reading list:
+
+| Defect                                                                                                     | Location                                |
+| ---------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| Motor photo caption serves as the credit (wrong name)                                                      | `ch_unified_02_propulsion.tex` line 29  |
+| Every photo credit ends with a double period                                                               | all `\hardwarephoto` call sites         |
+| Stale self-description: "33 chapters / 193 pages / fifteen statements"                                     | `ch_unified_19_conclusions.tex`         |
+| ~15 stale hard-coded `Ch. N` references in the D1–D10 table                                                | `thesis_unified.tex` ~line 2441         |
+| `ai2024`, `joseph2018ros`, `lee2015mavlink` never cited — cite or delete                                   | `refs.bib`                              |
+| GP4/GP5 mislabelled as ESC 3/4                                                                             | `tab:hw:pico:pins`, `pcb_layout_*.puml` |
+| `ARMING_CHECK=0`, `BATT_MONITOR=0`, failed internal compass, `FS_THR_VALUE` 975→1050, no `BATT_FS_LOW_ACT` | flight-safety chapter                   |
+
+---
+
+_Maintained alongside `sources/thesis_unified.tex`. Build state at time of
+writing: 258 pages, `latexmk` rc=0, 0 errors, 0 overfull, 0 missing characters,
+0 undefined references, 23 retraction boxes (c1–c23)._
