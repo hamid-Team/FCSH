@@ -223,6 +223,54 @@ its limit, and with $\theta_x = -5$ a \SI{1}{rad/s} disturbance commands
 
 Put directly: \textbf{the aircraft can be fully wound up before it takes off.}
 
+\subsection{Why this failure class was predictable}
+\label{sec:persistent-disturbance}
+
+The thesis did not set out to test windup; it set out to test a control law.
+It is worth separating the two, because the literature treats them as different
+problems with different standard remedies, and the record above is an instance
+of the second.
+
+Two facts about the disturbance acting on this loop matter. First, it is
+\emph{persistent}: the aircraft is in motion whenever it is powered on, the
+gyro is biased, and the airframe is sitting on a bench until it is not. The
+disturbance does not decay to zero. Second, it is \emph{non-vanishing}: no
+amount of integral action can drive the steady-state error through it to zero,
+because the command it is being compared against is a command the plant cannot
+track -- in the second attempt, a reference model that the rate loop could not
+follow at all.
+
+Zhang, Quan and Cai address exactly this class. They define the problem as
+attitude control of a quadrotor \emph{subject to a class of disturbances} and
+state the restriction explicitly: unlike the disturbances treated in most of
+the existing literature, \emph{``the disturbance considered here is time varying
+and non-vanished''} \cite{zhang2011attitude}. Their remedy is not a better
+integral or a tighter clamp. They treat the disturbance as a new unknown state
+and design an \emph{extended observer} to estimate it, then feed that estimate
+to a feedback controller with a sliding-mode term -- with a modified,
+continuous sliding term to avoid the discontinuity at the switching surface.
+Quan, a co-author, is the same Quan as \cite{quan2017}, which this thesis
+already uses for the momentum-theory derivation.
+
+The asymmetry in the record is the point. Both attempted fixes above altered
+\emph{how the gain moves} -- first by refusing to move it (the conditional
+guard), then by moving it in the correct direction for the wrong reason (the
+regressor change). Neither touched the question of what the loop is being asked
+to reject. A law of this kind needs an estimate of the persistent term before it
+can be asked to reject it; that is the design Zhang, Quan and Cai supply, and it
+is the reason the one-way update in Equation~\eqref{eq:ratchet} has no recovery path
+inside the law itself.
+
+This is not a claim that the sigma-modification of \ref{sec:sigmares} is the
+wrong fix. It bounds what that fix can be. A leak term pulls the gain toward a
+nominal value; it does not reject a disturbance. It buys stability of the gain,
+which is what was needed first. Rejecting the persistent term is a separate
+controller -- an extended-state observer, an integral action with a modelled
+disturbance, or a sliding surface -- and this thesis does not attempt it. It is
+recorded here because the replay harness that found the ratchet would also
+measure such a controller, and nobody should build one on this airframe without
+reading this section first.
+
 \section{First attempted fix: anti-windup, and why it failed}
 
 \subsection{The change}
