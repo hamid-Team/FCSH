@@ -15,7 +15,7 @@ Rules this map follows:
 - Every page/section reference was read in the supplied PDF, unless marked
   _not verified_.
 
-Status legend: **[IN]** inserted and building · **[PLAN]** agreed, not written ·
+Status legend: **[IN]** inserted and building · **[PART]** partly inserted · **[PLAN]** agreed, not written ·
 **[REPAIR]** correctness fix, not an addition · **[SKIP]** assessed, rejected ·
 **[BLOCKED]** wanted, source not in the collection.
 
@@ -81,10 +81,10 @@ why the marginal value of another batch is near zero.
 | Chapter | Addition                                                                                                           | Source (section)                                           | Status |
 | ------- | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- | ------ |
 | 1       | Why a small aircraft is **rate-hungry**: angular acceleration scales as $1/d$ at fixed tip speed                   | Mahony, Kumar & Corke, IEEE RAM 2012, §Scaling             | [IN] §1.4 `sec:theory-scaling` |
-| 1       | Aerofoil level: lift curve, profile drag, momentum theory of a rotor                                               | Küchemann, _The Aerodynamic Design of Aircraft_ (1978), §3 | [PLAN] |
-| 1       | Rotor figure of merit — what the 0.7–0.8 typical band means                                                        | Leishman / Quan §2 (already owned)                         | [PLAN] |
+| 1       | Aerofoil level: lift curve, profile drag, momentum theory of a rotor                                               | Küchemann, _The Aerodynamic Design of Aircraft_ (1978), §3 | [PLAN] Küchemann |
+| 1       | Rotor figure of merit — what the 0.7–0.8 typical band means                                                        | Leishman / Quan §2 (already owned)                         | [SKIP] already covered §1.3.2 |
 | 2       | MAVLink as a **deliberate tier boundary**, chosen with the architecture, not found later (`\SI{8}{byte}` overhead) | Meier et al., PIXHAWK, ICRA 2011                           | [IN] §2.2.1 |
-| 2       | Field overview, replacing weaker surveys                                                                           | Valavanis (ed.), _Advances in UAVs_                        | [PLAN] |
+| 2       | Field overview, replacing weaker surveys                                                                           | Valavanis (ed.), _Advances in UAVs_                        | [SKIP] optional |
 | 3       | **FIR vs IIR state estimators** — a planted step is forgotten by an FIR window                                     | **Shmaliy & Zhao, ch. 6–8**                                | [IN]   |
 
 **Note on the Shmaliy insertion.** `ch_theory_03_stack.tex` previously cited
@@ -115,11 +115,11 @@ first use and it is a **repaired** citation, not padding.
 | 9       | "The indicator lies, the parameter is the truth" — a practitioner statement of the parameter-audit method                                                | Audronis, _Designing Purpose-Built Drones for ArduPilot Pixhawk 2.1_, ch. on the parameter tree | [IN] §9.1.1 |
 | 15 | **Rotor drag and blade flapping** — a horizontal force in the underactuated directions that high gain cannot dominate. The thesis model has no such term | Mahony, §Blade Flapping and Induced Drag                                                        | [IN] §15.5 `sec:rotordrag` |
 | 10      | Underactuation is a **design choice**: the XSF gains two inputs by tilting two rotors                                                                    | Pradel et al., MAV07 2007                                                                       | [IN] §15.3 `alloc` |
-| 10      | The 4×4 mixer as a special case of general control allocation                                                                                            | Dekoulis, _Generalized Control Allocation Scheme for Multirotor UAVs_                           | [PLAN] |
-| 10      | Flapping is real and has been **estimated at 0.38° / 0.25° RMSE by Kalman filter** — the size of the omitted term                                        | Derbel (ed.) 2019, ch. 16 (already owned)                                                       | [PLAN] |
+| 15 | The 4×4 mixer as a special case of general control allocation                                                                                            | Dekoulis, _Generalized Control Allocation Scheme for Multirotor UAVs_                           | [IN] §15.3 |
+| 15 | Flapping is real and has been **estimated at 0.38° / 0.25° RMSE by Kalman filter** — the size of the omitted term                                        | Derbel (ed.) 2019, ch. 16 (already owned)                                                       | [IN] §15.5 |
 | 10      | EKF vs **nonlinear complementary observer**: one states its uncertainty, the other converges deterministically for a few hundred cycles                  | Mahony, §Attitude Estimation                                                                    | [PLAN] |
 | 14      | MCU clock, **5 UARTs** (one high-power), 2× CAN, **STM32F103 failsafe co-processor**, documented LED/arming states                                       | Geeetech PIXHAWK manual 2015 — **reseller manual, Pixhawk 1; flag provenance**                  | [IN] §14.4.1 |
-| 14      | Crystal selection and load-capacitance                                                                                                                   | ST AN2867 (already assessed, batch 2)                                                           | [PLAN] |
+| 14      | Crystal selection and load-capacitance                                                                                                                   | ST AN2867 (already assessed, batch 2)                                                           | [SKIP] not cited |
 
 ---
 
@@ -127,14 +127,14 @@ first use and it is a **repaired** citation, not padding.
 
 | Chapter | Addition                                                                                                                | Source (section)                                                                                  | Status |
 | ------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ------ |
-| 15      | Quaternion propagation and the 4×4 mixer in state-space form                                                            | Stevens & Lewis, _Aircraft Control and Simulation_ 3e, §8.6                                       | [PLAN] |
+| 15      | Quaternion propagation and the 4×4 mixer in state-space form                                                            | Stevens & Lewis, _Aircraft Control and Simulation_ 3e, §8.6                                       | [PLAN] Stevens §8.6 |
 | 15      | Linearisation procedure → hover eigenvalues                                                                             | Stevens §8.6; method cited from Esfandiari §4.6 **or** Yang & Abramova _(pick one)_               | [PLAN] |
-| 17      | `SERIAL2 = uartD = TELEM 2` cross-check against a five-UART datasheet                                                   | Geeetech manual                                                                                   | [PLAN] |
+| 14 | `SERIAL2 = uartD = TELEM 2` cross-check against a five-UART datasheet                                                   | Geeetech manual                                                                                   | [IN] §14.4.1 |
 | 17      | **`SERIAL2_BAUD = 921` is the published value** — and the same published instructions then connect at 57600             | Al-Kadhim, _Communicating with Raspberry Pi via MAVLink_ (SSRN 3318130)                           | [IN] §17.9 |
 | 17/22   | **At-most-once, non-idempotent actuation** — the formal name for "the command that returned was not the one that fired" | Koutsoubelias & Lalis, _Programming and Testing Support for Drone Based Applications_, PhD thesis | [IN] §17.6.1; §22.3.1 |
 | 19      | The ROS 2 / MAVROS / Gazebo stack is a published curriculum; the failure to get frames through was project-specific     | Cañas et al., _Electronics_ 2020                                                                  | [IN] §19.1.1 |
 | 21      | **SIL/HIL ladder exists as a product** — this thesis walked it by hand                                                  | Dai et al., _RflySim_, ICUAS 2021                                                                 | [IN] §23.3.1 |
-| 21      | HIL with **no network in the loop**                                                                                     | Cho et al., IEEE Access 2022 _(optional)_                                                         | [PLAN] |
+| 21      | HIL with **no network in the loop**                                                                                     | Cho et al., IEEE Access 2022 _(optional)_                                                         | [SKIP] optional |
 
 ---
 
@@ -144,14 +144,14 @@ This is where the two strongest results live and where the gap is most visible.
 
 | Chapter | Addition                                                                                                                                                                                                                                 | Source (section)                                                                 | Status                                    |
 | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ----------------------------------------- |
-| 22      | Discrete stability and the loop-period/bandwidth relation, derived rather than asserted                                                                                                                                                  | Bianchi, _Adaptive Filtering…_; ST AN2867 sampling notes                         | [PLAN]                                    |
+| 22      | Discrete stability and the loop-period/bandwidth relation, derived rather than asserted                                                                                                                                                  | Bianchi, _Adaptive Filtering…_; ST AN2867 sampling notes                         | [IN] §22.2 |
 | 22/25   | **Persistent, non-vanishing disturbance → integral windup.** The reference law belongs to the class for which an **extended-state observer / sliding-mode term** is required; without one the integrator absorbs the error without bound | **Zhang, Quan & Cai, IET CTA 2011, doi 10.1049/iet-cta.2010.0273**               | [IN] §25.6.4 `sec:persistent-disturbance` |
-| 22/25   | Standard quadrotor PID structure, sourced instead of derived                                                                                                                                                                             | Quan §12.3.1 (already owned)                                                     | [PLAN]                                    |
-| 24      | Rate loop: phase margin is the binding constraint; gain varies with throttle and pack voltage                                                                                                                                            | Quan §12.3.1; Stevens §9                                                         | [PLAN]                                    |
-| 25      | **Replay harness = system identification** experiment                                                                                                                                                                                    | Quan §12.2 (already owned)                                                       | [PLAN]                                    |
-| 25      | MRAC replay, rail time, sigma sweep framed as a **flight-test technique**, not a simulation                                                                                                                                              | Stevens §9; Tischler ch. 21 in Marqués                                           | [PLAN]                                    |
-| 25      | What a flight test is versus a replay: test cards, instrumentation, data reduction                                                                                                                                                       | Corda, _Intro to Aerospace Engineering with a Flight Test Perspective_ 2e, ch. 2 | [PLAN]                                    |
-| 25      | Someone else **flew** a modern controller on an AR.Drone-class airframe                                                                                                                                                                  | Michel et al., tube-based MPC for AR.Drone 2.0                                   | [PLAN]                                    |
+| 22/25   | Standard quadrotor PID structure, sourced instead of derived                                                                                                                                                                             | Quan §12.3.1 (already owned)                                                     | [IN] §24.2.1 |
+| 24      | Rate loop: phase margin is the binding constraint; gain varies with throttle and pack voltage                                                                                                                                            | Quan §12.3.1; Stevens §9                                                         | [PART] §24.3 (phase margin stated; gain scheduling left open) |
+| 25      | **Replay harness = system identification** experiment                                                                                                                                                                                    | Quan §12.2 (already owned)                                                       | [IN] §25.3 `sec:whatkind` |
+| 25      | MRAC replay, rail time, sigma sweep framed as a **flight-test technique**, not a simulation                                                                                                                                              | Stevens §9; Tischler ch. 21 in Marqués                                           | [IN] §25.3.1 |
+| 25      | What a flight test is versus a replay: test cards, instrumentation, data reduction                                                                                                                                                       | Corda, _Intro to Aerospace Engineering with a Flight Test Perspective_ 2e, ch. 2 | [IN] §25.3.1 |
+| 25      | Someone else **flew** a modern controller on an AR.Drone-class airframe                                                                                                                                                                  | Michel et al., tube-based MPC for AR.Drone 2.0                                   | [IN] §25.10 |
 | 29      | **Fail-safe on controller loss**: a node executes pending calls to completion, then enters fail-safe                                                                                                                                     | Koutsoubelias                                                                    | [IN] §29.4 note |
 
 ---
@@ -160,8 +160,8 @@ This is where the two strongest results live and where the gap is most visible.
 
 | Chapter | Addition                                                                                                   | Source (section)                        | Status |
 | ------- | ---------------------------------------------------------------------------------------------------------- | --------------------------------------- | ------ |
-| 27      | Telemetry is a loss-tolerant, latency-bounded channel by design — a lost frame is normal, not exceptional  | Yanmaz, _Drone Networks_ (Habilitation) | [PLAN] |
-| 27/34   | Air-to-ground path loss is **altitude-dependent**; an indoor bench result cannot be extrapolated to flight | Vinogradov et al., arXiv:1901.02306     | [PLAN] |
+| 27      | Telemetry is a loss-tolerant, latency-bounded channel by design — a lost frame is normal, not exceptional  | Yanmaz, _Drone Networks_ (Habilitation) | [IN] §27.2.1 |
+| 27/34   | Air-to-ground path loss is **altitude-dependent**; an indoor bench result cannot be extrapolated to flight | Vinogradov et al., arXiv:1901.02306     | [BLOCKED] source not in collection |
 
 ---
 
@@ -169,9 +169,9 @@ This is where the two strongest results live and where the gap is most visible.
 
 | Chapter      | Addition                                                                                                                                              | Source (section)                                                                     | Status |
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ------ |
-| 23/31        | Industry bring-up checklist with a **pass criterion per step** (short-circuit → power → sequencing/reset → board test), versus this build's procedure | Singh et al., _Industrial System Engineering for Drones_, ch. 5                      | [PLAN] |
-| 30/41        | **The certification gate this thesis stops short of**: safety, emissions, immunity, drop/shock/vibration                                              | Singh ch. 7; Pratt, _Flight Control Systems_ (industrial redundancy/DO-178 concerns) | [PLAN] |
-| 31/36        | Designing an RP2040 board — method, not content                                                                                                       | Hinchliffe & Everard, _Design an RP2040 board with KiCad_                            | [PLAN] |
+| 23/31        | Industry bring-up checklist with a **pass criterion per step** (short-circuit → power → sequencing/reset → board test), versus this build's procedure | Singh et al., _Industrial System Engineering for Drones_, ch. 5                      | [IN] §30.2.1 |
+| 30/41        | **The certification gate this thesis stops short of**: safety, emissions, immunity, drop/shock/vibration                                              | Singh ch. 7; Pratt, _Flight Control Systems_ (industrial redundancy/DO-178 concerns) | [IN] §30.2.1 |
+| 31/36        | Designing an RP2040 board — method, not content                                                                                                       | Hinchliffe & Everard, _Design an RP2040 board with KiCad_                            | [SKIP] method only — not used |
 | 2 (diagrams) | Power tree (battery → PDB → BEC → 5 V rails) is a textbook **systems-integration** object                                                             | Moir & Seabridge, _Aircraft Systems_ 3e                                              | [PLAN] |
 
 ---
@@ -180,9 +180,9 @@ This is where the two strongest results live and where the gap is most visible.
 
 | Chapter | Addition                                                                          | Source (section)                                                                      | Status |
 | ------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ------ |
-| 40      | The survey both comparison chapters should have had                               | Ebeid et al., _Survey of Open-Source UAV Flight Controllers and Flight Simulators_    | [PLAN] |
-| 41      | Product claims are engineering claims; the regulatory gate is not solved anywhere | Bartsch & Coyne, _Aviation Law and Drones_ _(optional)_                               | [PLAN] |
-| 26      | Published decomposition of a complete flight controller, laid against Ch. 26      | Cheng, West & Einstein, _End-to-end Analysis and Design of a Drone Flight Controller_ | [PLAN] |
+| 40      | The survey both comparison chapters should have had                               | Ebeid et al., _Survey of Open-Source UAV Flight Controllers and Flight Simulators_    | [IN] §41.4.1 |
+| 41      | Product claims are engineering claims; the regulatory gate is not solved anywhere | Bartsch & Coyne, _Aviation Law and Drones_ _(optional)_                               | [SKIP] optional — not used |
+| 26      | Published decomposition of a complete flight controller, laid against Ch. 26      | Cheng, West & Einstein, _End-to-end Analysis and Design of a Drone Flight Controller_ | [IN] §26.1 |
 
 ---
 

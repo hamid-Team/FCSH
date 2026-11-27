@@ -2400,20 +2400,27 @@
     <bcf:citekey order="32" intorder="1">canas2020course</bcf:citekey>
     <bcf:citekey order="33" intorder="1">koutsoubelias2017tecola</bcf:citekey>
     <bcf:citekey order="34" intorder="1">meier2011pixhawk</bcf:citekey>
-    <bcf:citekey order="35" intorder="1">dai2021rflysim</bcf:citekey>
-    <bcf:citekey order="36" intorder="1">koutsoubelias2017tecola</bcf:citekey>
-    <bcf:citekey order="37" intorder="1">geeetech2015pixhawk</bcf:citekey>
-    <bcf:citekey order="38" intorder="1">quan2017</bcf:citekey>
+    <bcf:citekey order="35" intorder="1">ebeid2018survey</bcf:citekey>
+    <bcf:citekey order="36" intorder="1">dai2021rflysim</bcf:citekey>
+    <bcf:citekey order="37" intorder="1">koutsoubelias2017tecola</bcf:citekey>
+    <bcf:citekey order="38" intorder="1">geeetech2015pixhawk</bcf:citekey>
     <bcf:citekey order="39" intorder="1">quan2017</bcf:citekey>
-    <bcf:citekey order="40" intorder="1">corda2022flighttest</bcf:citekey>
-    <bcf:citekey order="41" intorder="1">zhang2011attitude</bcf:citekey>
-    <bcf:citekey order="42" intorder="1">quan2017</bcf:citekey>
-    <bcf:citekey order="43" intorder="1">michel2020tube</bcf:citekey>
-    <bcf:citekey order="44" intorder="1">baichtal2016</bcf:citekey>
-    <bcf:citekey order="45" intorder="1">quan2020practice</bcf:citekey>
-    <bcf:citekey order="46" intorder="1">alkadhim2019raspi</bcf:citekey>
-    <bcf:citekey order="47" intorder="1">koutsoubelias2017tecola</bcf:citekey>
-    <bcf:citekey order="48" intorder="1">koutsoubelias2017tecola</bcf:citekey>
+    <bcf:citekey order="40" intorder="1">quan2017</bcf:citekey>
+    <bcf:citekey order="41" intorder="1">corda2022flighttest</bcf:citekey>
+    <bcf:citekey order="42" intorder="1">zhang2011attitude</bcf:citekey>
+    <bcf:citekey order="43" intorder="1">quan2017</bcf:citekey>
+    <bcf:citekey order="44" intorder="1">michel2020tube</bcf:citekey>
+    <bcf:citekey order="45" intorder="1">cheng2020dronefc</bcf:citekey>
+    <bcf:citekey order="46" intorder="1">yanmaz2016dronenet</bcf:citekey>
+    <bcf:citekey order="47" intorder="1">baichtal2016</bcf:citekey>
+    <bcf:citekey order="48" intorder="1">quan2020practice</bcf:citekey>
+    <bcf:citekey order="49" intorder="1">alkadhim2019raspi</bcf:citekey>
+    <bcf:citekey order="50" intorder="1">koutsoubelias2017tecola</bcf:citekey>
+    <bcf:citekey order="51" intorder="1">koutsoubelias2017tecola</bcf:citekey>
+    <bcf:citekey order="52" intorder="1">singh2019industrial</bcf:citekey>
+    <bcf:citekey order="53" intorder="1">meier2011pixhawk</bcf:citekey>
+    <bcf:citekey order="54" intorder="1">mahony2012multirotor</bcf:citekey>
+    <bcf:citekey order="55" intorder="1">quan2017</bcf:citekey>
   </bcf:section>
   <!-- SORTING TEMPLATES -->
   <bcf:sortingtemplate name="nyt">

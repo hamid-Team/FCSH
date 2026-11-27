@@ -1,5 +1,33 @@
 \chapter{Conclusions}\label{ch:conclusions}
 
+\section*{On the reading}
+
+\begin{enumerate}[itemsep=3pt]
+  \item \textbf{Every design decision in this thesis has been made before,
+        by someone, and usually better.} The tier boundary between an inner
+        flight controller and an outer supervisor is the PIXHAWK system's
+        design \cite{meier2011pixhawk}; the scale dependence of rate authority
+        is Mahony, Kumar and Corke's \cite{mahony2012multirotor}; the
+        discretisation argument for the rate loop is the standard one in
+        Quan's treatment \cite{quan2017}. The value of citing them is not
+        deference. It is that a claim that matches the literature is a claim
+        that an examiner can check, and a claim that contradicts it needs to
+        say why.
+  \item \textbf{Where this thesis contributes is the record, not the theory.}
+        The ratchet in the adaptation law, its persistence under two
+        attempted fixes, and the measured time to wind up from gyro bias are
+        specific to this vehicle and this code. So is the finding that a
+        parameter write accepted as a real number is silently ignored. Neither
+        is in any of the sources cited here; both are in this thesis.
+  \item \textbf{The bibliography is short because the project was narrow.}
+        It runs to some thirty entries, nearly all cited once or twice, and it
+        is deliberately weighted towards the works that speak to the specific
+        claims that were made. Three areas are visibly thin -- rigorous
+        estimation theory, real-time scheduling theory, and published
+        validation at this vehicle scale -- and no source in the collection
+        read for this thesis closes them.
+\end{enumerate}
+
 \section*{On the vehicle}
 
 \begin{enumerate}[itemsep=3pt]

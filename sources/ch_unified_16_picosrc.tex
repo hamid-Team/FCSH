@@ -4,6 +4,63 @@ The firmware exactly as built and flashed for the measurements in
 Chapters~\ref{ch:rate} and~\ref{ch:validation}. It is held in
 \texttt{03\_pico\_mrac\_controller/} and committed as \texttt{84ba3b6}.
 
+\section{What a complete controller is made of}
+
+The firmware printed here is a control law and the plumbing around it. It is
+worth setting it beside a published description of a complete flight
+controller, because the comparison says what is present, what is present in a
+minimal form, and what is absent.
+
+A complete flight controller, treated end to end, is a fixed pipeline: sensors
+produce measurements; an estimator turns those into an attitude and a
+trajectory state with a stated confidence; a controller produces commands from
+the difference between that state and a reference; an allocator turns commands
+into actuator demands; and every stage is logged with a common time base
+\cite{cheng2020dronefc}. The pipeline is not an implementation choice; it is
+what the job requires, and every flight stack in the survey literature
+implements it in some form.
+
+Set the Pico against those five stages.
+
+\begin{table}[htbp]
+\centering
+\caption{The Pico against the five stages of a complete flight controller.}
+\label{tab:picosrcstages}
+\small
+\begin{tabular}{@{}lp{0.33\linewidth}p{0.33\linewidth}@{}}
+\toprule
+\textbf{Stage} & \textbf{In this firmware} & \textbf{Evidence in this thesis} \\
+\midrule
+Sensing     & none -- rates arrive from Pixhawk over MAVLink &
+              \texttt{SERIAL4}, \SI{115200}{bit/s} (Ch.~\ref{ch:pico}) \\
+Estimation  & none -- attitude arrives as a message &
+              \texttt{ATTITUDE} stream; estimator is ArduPilot's \\
+Control     & MRAC rate law, \SI{400}{\Hz}, measured $\Delta t$ &
+              Ch.~\ref{ch:rate}, Ch.~\ref{ch:validation} \\
+Allocation  & none -- output is a command, not a rotor mix &
+              the mixer matrix is ArduPilot's (Ch.~\ref{ch:dynamics}) \\
+Logging     & counters and heartbeat interval &
+              the loop counter is the only record of the run \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The table is the clearest statement of the project's position that this thesis
+can make. Two of the five stages are inherited from a flight controller that
+already implements them well, and this is a deliberate and defensible design:
+the Pico's job is the control stage, and the architecture of Chapter~\ref{ch:scope}
+puts each stage on the tier that can do it. One stage -- control -- is the
+subject of the whole of Part~V. Two stages are missing entirely: the Pico does
+not allocate, and it does not log beyond its own counters.
+
+The consequence is the same one the verdict reaches from the other direction.
+What was precluded was not the control law but the closed loop:
+allocation without an actuator path is arithmetic, and logging without the
+achieved state cannot compare effort with result. The published pipeline says
+plainly what a complete controller needs; the table says which parts of it
+exist.
+
+
 \section{Adaptation law}
 
 \texttt{mrac\_math.h} is the public interface; \texttt{mrac\_math.cpp} is the

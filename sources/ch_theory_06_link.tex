@@ -54,6 +54,32 @@ but that a link that reports no error has not necessarily delivered anything.
 The reliable design is to send less than the link can carry, to monitor the
 delivery, and to accept that the margin has to be paid for.
 
+\subsection{Telemetry is lossy by design, not by accident}
+
+The serial link in this chapter carries packets, and the temptation is to treat
+a dropped packet as a fault. For a link between an aircraft and the ground, it
+is better understood as the normal case, and the transport chosen for the link
+should be read as an answer to it.
+
+A small UAV's telemetry channel is what the networking literature calls a
+loss-tolerant, latency-bounded link: it carries small, time-stamped status
+messages whose value is in their recency, so a late packet is worse than a
+missing one, and a repeated packet adds nothing. Yanmaz's treatment of drone
+networks makes this the organising assumption for the air-to-ground link
+\cite{yanmaz2016dronenet}: the medium is shared, the path can be obstructed,
+and the link budget is a design quantity to be computed rather than a
+capability to be assumed.
+
+What that means for this chapter is precise. The MAVLink link here is
+connectionless and best-effort, with sequence numbers and checksums but no
+retransmission, which is the correct choice for the medium. When it carried
+no frames, that was a failure of the physical and configuration layers -- the
+wrong port, the wrong baud, the wrong write type -- and not a failure of the
+protocol, which was behaving as its design intends. A design that had assumed
+a reliable stream would have hidden those faults behind retransmissions and
+timeouts, and they would have surfaced later, in flight. The link's silence was
+informative only because nothing above it was pretending otherwise.
+
 \section{Electromagnetic compatibility in a small airframe}
 \label{sec:theory-emc}
 

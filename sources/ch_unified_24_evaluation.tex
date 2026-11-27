@@ -92,6 +92,42 @@ way to fly a quadcopter''.
 \end{note}
 
 \section{Cost against the reference projects}
+\subsection{The comparison set is a published survey, and it is broader than this project's}
+
+The reference projects compared in this section were assembled for the purpose
+of this evaluation. That is a defensible method, and it has a known weakness:
+the criteria are the author's. The field has a published survey that can be
+used to check whether the criteria are the right ones, and whether the set of
+compared projects is representative.
+
+Ebeid and colleagues survey open-source flight controllers and simulators
+together \cite{ebeid2018survey}, cataloguing the autopilots in common use, the
+hardware they run on, and the simulation environments that accompany them.
+Their organising observation is that the choice of flight-controller software
+and the choice of simulator are not independent: the simulator is usually
+built around the autopilot's assumptions about timing, sensors and messaging,
+and an autopilot with no faithful simulator is harder to develop against.
+
+Two points from that framing apply to this project's evaluation.
+
+\begin{enumerate}[itemsep=2pt]
+  \item \textbf{The three-tier architecture is over-represented in the survey,
+        not unusual.} A flight controller plus a companion computer plus a
+        ground station is the standard shape for a research-capable stack in
+        that survey, which means this project's architecture is a competent
+        implementation of a norm rather than a novel design. That is fine --
+        the evaluation does not claim novelty -- but the claim in
+        Chapter~\ref{ch:scope} should be read as a correct choice, not an
+        original one.
+  \item \textbf{The simulator matters as much as the autopilot.} This project
+        had ArduPilot's SITL and no faithful simulator for its own control
+        law; the replay harness was the substitute. The survey's framing
+        explains why that substitution was necessary and why it left the
+        project where it is: an autopilot without a closed-loop model of its
+        own aircraft cannot be evaluated on handling, only on arithmetic.
+\end{enumerate}
+
+
 
 Chapter~\ref{ch:scope} gives what this stack cost. This section asks a
 different question: what the reference projects in Chapter~\ref{ch:benchmark}

@@ -12,6 +12,7 @@ is the part of the discipline that the build guides describe and the control
 texts usually omit.
 
 \section{Demonstration, prototype, product}
+\label{sec:impl-demo}
 
 Each of those three words names a different stage of verification, and the
 three are routinely confused.
@@ -41,6 +42,42 @@ equipment and a demonstration-level statement about this airframe with these
 parameters. The Pico's "it runs" is a demonstration-level statement about a
 control law. The F303's "it compiles" is a demonstration-level statement about
 a toolchain.
+
+
+\subsection{This project is a prototype, and the gate it stops short of}
+
+The categories of Section~\ref{sec:impl-demo} are useful because they say what
+a claim is allowed to mean. They are also incomplete, in a way that is worth
+naming on a chapter about the printed circuit board, because the board is
+where a prototype becomes a candidate for a product.
+
+The product engineering literature sets out the sequence explicitly. Singh,
+Muthukrishnan and Sanpini describe a drone product as passing through a design
+flow, a selection stage, hardware development, an assembly and bring-up
+sequence with a defined entry and exit criterion at each step, and finally a
+certification stage \cite{singh2019industrial}. The bring-up stage is
+specific: board power-on, basic inspection, short-circuit checks, power check,
+sequencing and reset check, then board-level function. Each is a gate. A board
+that fails the short-circuit check is not powered on; a board that fails the
+power check is not brought up further.
+
+Read against that list, this project's Pico board was brought up in the right
+order and with no written criterion at any step. The board works, which is
+what the process is for, but the process was carried in the builder's head
+rather than in a checklist, and the record cannot show that a step was not
+skipped. That is the difference between a prototype and a product in one
+sentence: the product has a gate, and someone other than the builder can
+inspect it.
+
+The certification stage is further away again, and this thesis makes no claim
+about it. A multirotor offered for sale in most jurisdictions must demonstrably
+address, among others, safety and emissions of its radio equipment, immunity to
+external fields, and behaviour under drop, shock and vibration. None of those
+was tested. The honest statement is not that the project is incomplete; it is
+that this thesis positions itself, correctly, before the certification gate,
+and that a reader who takes its engineering claims as product claims would be
+overreaching on its behalf.
+
 
 \section{Silicon economics, and why the cheapest part loses}
 
