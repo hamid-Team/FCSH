@@ -1,0 +1,97 @@
+\chapter*{How to read this thesis}
+\addcontentsline{toc}{chapter}{How to read this thesis}
+\markboth{How to read this thesis}{How to read this thesis}
+
+This is a record of one project, written so that a reader who was not present
+can check every claim in it. It is long, and it is arranged so that most of it
+need not be read in order.
+
+\section*{The shape of the document}
+
+The thesis has nine parts. Each part except the last two opens with a
+\emph{theory chapter} and then presents the implementation chapters that
+depend on it. The theory chapters are the standard physics, estimation and
+control that the implementation assumes, written out with this aircraft's
+numbers; they carry citations to the reference texts and no results of their
+own. A reader who already knows the material can skip them; a reader who does
+not can read a theory chapter and its part's implementation chapters without
+another book open.
+
+\begin{description}[itemsep=3pt,leftmargin=1.2em]
+  \item[Part~I, Foundations.] The physical limits of a small quadrotor --
+        rotor theory, the energy budget, the ESC as an interface -- followed by
+        the scope and architecture of this project.
+  \item[Part~II, Vehicle.] Momentum, sensing and range estimation, followed by
+        propulsion, two power simulations, the LiDAR, the gimbal and the
+        parameter audit.
+  \item[Part~III, Flight stack.] Estimation, filtering, the control loop and
+        fixed-step integration, followed by the estimator's failure, the
+        firmware panel, the boot sequence, the 6-DOF simulation and the ROS~2
+        reference recording.
+  \item[Part~IV, Architecture.] Transport, time and the cost of splitting a
+        system in three, followed by the evaluation, the companion computer
+        and the HIL ladder.
+  \item[Part~V, Custom control.] Sampling and discrete stability, followed by
+        the Pico's bring-up, its rate loop, its validation and its source.
+  \item[Part~VI, Link and limits.] Radio, telemetry and the discipline of
+        stating what was not done, followed by the SERIAL2 link and the list of
+        unfinished work.
+  \item[Part~VII, The three implementations.] Pico, STM32F303 and Pixhawk as
+        three answers to one question, with the comparison at the end.
+  \item[Parts~VIII and IX, Conclusions.] What the project was worth, measured
+        against itself and against other open projects.
+\end{description}
+
+\section*{The three callout boxes}
+
+Every implementation chapter uses the same three boxes, and they have fixed
+meanings. They are not decoration; they are how the record keeps its errors
+visible.
+
+\begin{finding}[title={Finding}]
+A conclusion that follows from the evidence in the chapter. It is stated once,
+in a box, precisely so that a reader can argue with it in isolation from the
+prose around it.
+\end{finding}
+
+\begin{corrected}[title={Corrected earlier statement}]
+Something this project's own earlier documents said that is wrong, reproduced
+as it was said and corrected beside it. Nothing is deleted. Appendix~\ref{app:errata}
+lists them all, with the page on which each appears.
+\end{corrected}
+
+\begin{note}[title={Note}]
+A fact that limits the finding beside it: what the evidence does not show, what
+condition has to hold, what would falsify it. The notes are the guard rails on
+the findings.
+\end{note}
+
+A fourth box, \emph{recomputed}, appears where a document's numbers do not
+follow from its own equations. It carries the arithmetic, not only the result,
+and it is always in place of -- never instead of -- the original figure.
+
+\section*{Where to start}
+
+\begin{itemize}[itemsep=3pt]
+  \item A reader who wants the result: Chapter~\ref{ch:scope}, then the
+        conclusions of Part~\ref{part:hw} in Chapter~\ref{ch:hw:conclusion}
+        and Chapter~\ref{ch:benchmark}.
+  \item A reader who wants the method: Chapter~\ref{ch:theory-foundations}
+        and Chapter~\ref{ch:theory-stack}, then the validation of
+        Chapter~\ref{ch:validation} and the HIL taxonomy of
+        Chapter~\ref{ch:hil}.
+  \item A reader who wants to rebuild it: the tables of this chapter's part
+        companions -- parameters in Chapter~\ref{ch:params}, pins in
+        Chapter~\ref{ch:hw:pico}, wiring in Chapter~\ref{ch:hw:schematic} --
+        and the reproduction appendix.
+\end{itemize}
+
+\section*{What this document is not}
+
+It is not a review of multicopter design; the reference texts do that better
+and are cited. It is not a build guide, although it records a build. It is not
+a claim that the architecture described was flown: the chapters say, one at a
+time, which parts ran, which parts flew, and which parts were designed and
+never connected. Where a number could not be verified, the text says so with
+the word \emph{SKIP} in the reproduction appendix, rather than offering a value
+that was not measured.

@@ -55,6 +55,7 @@
 \usepackage{caption}
 \usepackage{enumitem}
 \usepackage[hidelinks]{hyperref}
+\usepackage{csquotes}
 
 \sisetup{detect-all}
 \setlength{\emergencystretch}{2em}
@@ -132,6 +133,7 @@
   \renewcommand{\headrulewidth}{0pt}}
 \renewcommand{\chaptermark}[1]{\markboth{\thechapter.\ #1}{}}
 \newcounter{partno}
+\newcounter{thesischapters}
 \renewcommand{\thepartno}{\Roman{partno}}
 \newcommand{\parttitle}[1]{%
   \phantomsection
@@ -170,6 +172,10 @@
 
 % Figures: plates and diagrams. See ch_plates.tex.
 \input{ch_plates}
+
+% Theory chapters: bibliography and their shared macros. See
+% ch_theory_preamble.tex.
+\input{ch_theory_preamble}
 
 \begin{document}
 
@@ -290,79 +296,16 @@ present wherever the two overlap (see Appendix~\ref{app:errata}).
         around a counter-example.
 \end{enumerate}
 
-\section*{Reading order}
+\input{ch_front_readme}
 
-The chapters are in dependency order, not chronological order. A reader who
-wants only the control result should start at Chapter~\ref{ch:validation}; a
-reader who wants the vehicle should start at Chapter~\ref{ch:propulsion}.
-Table~\ref{tab:chapters} is a map.
-
-\begin{table}[htbp]
-\centering
-\renewcommand{\thetable}{F2}
-\caption{Chapter map.}
-\label{tab:chapters}
-\footnotesize
-\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.7cm}>{\raggedright\arraybackslash}p{0.58\linewidth}@{}}
-\toprule
-\textbf{Part} & \textbf{Ch.} & \textbf{Subject} \\
-\midrule
-I. Foundations & 1 & Project scope, architecture, phases, cost \\
-\midrule
-\multirow{6}{*}{II. Vehicle} & 2 & Propulsion theory and the hover analysis \\
- & 3 & Propulsion simulation and sizing \\
- & 4 & RC integration and what must be measured \\
- & 5 & LiDAR: the TF-Luna \\
- & 6 & The two-axis brushless gimbal \\
- & 7 & The parameter audit: an unsafe aircraft \\
-\midrule
-\multirow{6}{*}{III. Flight stack} & 8 & Indoor configuration and the 9818\,m glitch \\
- & 9 & The \texttt{UserCode} panel and its verification \\
- & 10 & \textbf{The vehicle API and the \texttt{UserCode} template} \\
- & 11 & \textbf{The Pixhawk 2.4.8 boot sequence} \\
- & 12 & Python 6-DOF flight dynamics \\
- & 13 & ROS 2, MAVROS and the recorded golden reference \\
-\midrule
-\multirow{4}{*}{IV. Architecture} & 14 & \textbf{Evaluation of the distributed architecture} \\
- & 15 & \textbf{Phase A: the Golden Reference} \\
- & 16 & The Raspberry Pi Zero 2W companion computer \\
- & 17 & \textbf{HIL and the X-in-the-Loop ladder} \\
-\midrule
-\multirow{4}{*}{V. Custom control} & 18 & The Pico 2W: bring-up and architecture \\
- & 19 & The rate bug, the NaN bug, and parity \\
- & 20 & Validation against real flight data \\
- & 21 & The complete Pico 2W source code \\
-\midrule
-\multirow{2}{*}{VI. Link and limits} & 22 & The SERIAL2 link to the Pi Zero \\
- & 23 & What is not done \\
-\midrule
-\multirow{9}{*}{VII. The three implementations} & 24 & Pico 2W: what was built, and what it became \\
- & 25 & STM32F303: three projects wearing one name \\
- & 26 & Pixhawk 2.4.8: the reference that did the flying \\
- & 27 & Wireless links: LTE, SiK, OpenHD, spectrum \\
- & 28 & Simulation: SITL, JSBSim, AutonomySim \\
- & 29 & The PCB as drawn \\
- & 30 & Improvements and suggestions \\
- & 31 & Systematic comparison of the three boards \\
- & 32 & Conclusion: three boards, one result \\
-\midrule
-\multirow{2}{*}{VIII. Evaluation} & 33 & Evaluation against other open-source projects \\
- & -- & Recommended diagrams and their sources \\
-\midrule
-\multirow{1}{*}{IX. Conclusions} & 34 & Overall conclusions \\
-\midrule
-\multirow{3}{*}{Appendices} & A & Reproduction commands \\
- & B & Errata \\
- & C & The LTE stack, as configured \\
-\bottomrule
-\end{tabular}
-\end{table}
 
 \setcounter{table}{0}
 \parttitle{Foundations}
+\input{ch_theory_01_foundations}
 \input{ch_unified_01_scope}
 
 \parttitle{Vehicle}\label{part:vehicle}
+\input{ch_theory_02_vehicle}
 \input{ch_unified_02_propulsion}
 \input{ch_unified_03_powersim}
 \input{ch_unified_04_powersim2}
@@ -371,6 +314,7 @@ I. Foundations & 1 & Project scope, architecture, phases, cost \\
 \input{ch_unified_07_params}
 
 \parttitle{Flight stack}\label{part:stack}
+\input{ch_theory_03_stack}
 \input{ch_unified_08_ekf}
 \input{ch_unified_09_panel}
 \input{ch_unified_21_vehicleapi}
@@ -379,22 +323,26 @@ I. Foundations & 1 & Project scope, architecture, phases, cost \\
 \input{ch_unified_11_goldenref}
 
 \parttitle{Architecture}\label{part:architecture}
+\input{ch_theory_04_architecture}
 \input{ch_unified_24_evaluation}
 \input{ch_unified_22_goldenref2}
 \input{ch_unified_12_pizero}
 \input{ch_unified_23_hil}
 
 \parttitle{Custom control}\label{part:control}
+\input{ch_theory_05_control}
 \input{ch_unified_13_pico}
 \input{ch_unified_14_rate}
 \input{ch_unified_15_validation}
 \input{ch_unified_16_picosrc}
 
 \parttitle{Link and limits}\label{part:limits}
+\input{ch_theory_06_link}
 \input{ch_unified_17_pizerolink}
 \input{ch_unified_18_notready}
 
 \parttitle{The three implementations}\label{part:hw}
+\input{ch_theory_07_implementations}
 \chapter{Pico 2W (RP2350): what was built, and what it became}
 \label{ch:hw:pico}
 
@@ -2567,9 +2515,18 @@ diagrams of variable quality is worse than one with three that are right.
         readable by a reviewer in one sitting.
 \end{enumerate}
 
-\parttitle{Evaluation against other projects}\label{part:bench}
-
 \parttitle{Conclusions}
 \input{ch_unified_19_conclusions}
+
+% The reference list: every work cited by the theory chapters, plus the
+% project's own external reference (the MAVLink/LabVIEW report). It is set as
+% its own unnumbered chapter after the conclusions and before the appendices,
+% which is where a reader looks for it.
+\cleardoublepage
+\phantomsection
+\chapter*{Bibliography}
+\addcontentsline{toc}{chapter}{Bibliography}
+\markboth{Bibliography}{Bibliography}
+\printbibliography[heading=none]
 
 \end{document}

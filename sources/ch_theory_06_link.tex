@@ -1,0 +1,180 @@
+\chapter{Link and limits: radio, telemetry, and the discipline of saying what was not done}
+\label{ch:theory-link}
+
+Part~\ref{part:limits} has two chapters, and they are the shortest and the
+hardest in the thesis. One describes a serial link that was reported working
+and was not. The other lists what was not done, and has to do so without
+either excuse or inflation. This chapter gives the theory that makes both
+chapters legible: what a radio link contributes and what it takes away, how
+telemetry is measured so that "the link works" becomes a number, and the
+electromagnetic facts that make a rugged flight controller's wiring
+predictable rather than mysterious.
+
+\section{The radio link as a channel}
+\label{sec:theory-radio}
+
+A telemetry radio -- on this project a SiK module and its ground-station
+partner -- is a half-duplex serial bridge: it accepts bytes at a serial port
+and transmits them over the air, at a rate that need not match the serial rate
+it presents to the processor. The two rates are related by the radio's air data
+rate, set in its own configuration, and by the overhead of its framing. The serial rate is therefore no indication of the air rate, and a
+\SI{57600}{bit/s} port setting on both ends can coexist with a radio that
+delivers far less.
+
+Three numbers describe the channel:
+
+\begin{description}[itemsep=2pt]
+  \item[Throughput.] The bytes per second actually delivered, measured with a
+        known message pattern.
+  \item[Latency.] The time between the sender's byte and the receiver's, which
+        on a half-duplex link includes the transmitter's turnaround.
+  \item[Loss.] The fraction of frames that never arrive, which is a function of
+        range, of interference and of the flow-control setting of the radio.
+\end{description}
+
+Only the first is usually measured, and the third dominates the behaviour of a
+flight stack that rates-limits its streams. A MAVLink stream configured at
+\SI{50}{Hz} on a link that delivers \SI{20}{Hz} does not fail visibly; it
+silently delivers two-fifths of the messages, and anything downstream that
+assumes a complete stream is wrong. That is the mechanism behind the missing
+actuator stream in Chapter~\ref{ch:goldenref}, and it is why the link chapter
+measures rather than tests.
+
+\section{Flow control, and why loss is a design decision}
+\label{sec:theory-flow}
+
+A serial link has no congestion signal unless the protocol adds one. MAVLink's
+on a SiK radio is carried by the radio's own RTS/CTS lines, which the
+aircraft's port may or may not have connected. When flow control is absent, the
+sender's buffer overruns silently. When it is present, the sender blocks --
+and a blocked sender in a real-time controller is a stalled task.
+
+Both failure modes appear in the record. The lesson is not which one is worse
+but that a link that reports no error has not necessarily delivered anything.
+The reliable design is to send less than the link can carry, to monitor the
+delivery, and to accept that the margin has to be paid for.
+
+\section{Electromagnetic compatibility in a small airframe}
+\label{sec:theory-emc}
+
+The flight controller sits centimetres from four switching power stages, a
+radio and a GPS receiver, and it reads a magnetometer that measures magnetic
+field to a few hundred milligauss. The interference problem is not exotic; it is
+structural, and three mechanisms account for most of it:
+
+\begin{enumerate}[itemsep=3pt]
+  \item \textbf{Conducted noise on shared power.} A motor's current, drawn
+        through a shared ground, puts a voltage difference across the ground
+        reference that every sensor shares. The cure is star grounding -- one
+        point, thick conductors -- and the practice of keeping the
+        controller's ground separate from the power ground except at the
+        star.
+  \item \textbf{Radiated noise from switching edges.} An ESC switches at tens
+        of kilohertz, and its edges are fast enough to radiate from the
+        harness, which then acts as an antenna. Twisted pairs, short leads and
+        separation from the receiver's antenna are the practical mitigations.
+  \item \textbf{Magnetic field from current in nearby conductors.} A wire
+        carrying \SI{20}{A} at \SI{5}{mm} from a magnetometer produces a field
+        comparable to the Earth's horizontal component. That is the mechanism
+        behind the failed internal compass of Chapter~\ref{ch:ekf}: the
+        magnetometer is inside the airframe and the high-current wiring runs
+        past it.
+\end{enumerate}
+
+The third is worth a number, because it is routinely underestimated. For a
+long straight conductor, the field at a distance $r$ is
+
+\begin{equation}
+B = \frac{\mu_0 I}{2 \pi r},
+\qquad \mu_0 = 4\pi\times10^{-7}\ \si{H/m}.
+\label{eq:bwire}
+\end{equation}
+
+At $I = \SI{20}{A}$ and $r = \SI{0.05}{m}$, $B = \SI{80}{\micro T}$; with the
+Earth's field at roughly \SI{25}{-}\SI{65}{\micro T} depending on latitude and
+a heading estimate that needs perhaps a tenth of that for a usable heading,
+a \SI{5}{cm} separation is not enough. The separation has to be ten or twenty
+centimetres, or the conductor has to be routed as a twisted pair whose fields
+cancel, or the compass has to be external on a mast -- which is exactly why
+external GPS and compass modules are mounted on masts above the propeller
+disc in the build guides; \cite{baichtal2016} mounts the receiver on a mast
+for the same reason.
+
+\begin{note}[title={This is why the mast exists}]
+The GPS module in Chapter~\ref{ch:ekf} sits above the airframe not for a better
+satellite view but for a cleaner magnetic one. The specification that matters
+to the estimator is not the receiver's horizontal accuracy in metres; it is
+the compass's heading error in degrees, and that is set by the distance to the
+nearest current-carrying conductor and the quality of the calibration.
+\end{note}
+
+\section{Calibration, and the difference between a calibration and a correction}
+\label{sec:theory-calibration}
+
+A magnetometer measures a vector: the Earth's field plus a hard-iron offset
+(fixed field from magnetised material) plus a soft-iron distortion (a linear
+map from field to reading from nearby permeable material, plus
+non-linearity). A calibration estimates the offset and the map from a
+turn-table of readings, and applies them. It is a \emph{correction}, applied
+to every subsequent reading, and it is only as good as the coverage of the
+sphere over which it was fitted: a calibration fitted from a flat yaw turn
+constrains the horizontal plane and nothing about tilt.
+
+That is why compass calibrations done on the bench and then repeated in the
+field produce different results, and why a calibration that is fitted with a
+motor running bakes the motor's field into the offset. The latter is exactly
+wrong: the motor is not running during most of a flight, so the calibrated
+offset is wrong for most of the flight. The correct practice is to calibrate
+with the power system present but quiescent, to mount the sensor away from the
+conductors, and to verify by checking that the calibrated field magnitude is
+constant through a full rotation.
+
+\section{Saying what was not done}
+\label{sec:theory-honesty}
+
+The final chapter of this Part exists because a thesis that reports only what
+succeeded is not a record. The theory that makes such a chapter work is
+trivial and rarely practised:
+
+\begin{enumerate}[itemsep=3pt]
+  \item \textbf{Define the boundary.} "Not done" is meaningful only against a
+        stated intent. The intent has to be quoted from the project's own
+        documents, not reconstructed after the fact.
+  \item \textbf{Separate not-done from cannot-be-done.} A task that was not
+        attempted and a task that was attempted and failed are different
+        facts, and both differ from a task that was attempted and partially
+        succeeded. Chapter~\ref{ch:notready} uses these three categories and
+        refuses to blur them.
+  \item \textbf{State the consequence.} A not-done task matters when it blocks
+        something else. The consequence is the part a reader needs: not that
+        the Pi never enumerated, but that the architecture's claim of a
+        supervisor tier therefore rests on a bench prototype.
+  \item \textbf{Do not convert a limitation into a finding.} "The link worked"
+        when it delivered two-fifths of its messages is not a finding; it is a
+        failure of measurement. The distinction between a limitation and a
+        result is the single most useful habit in experimental engineering.
+\end{enumerate}
+
+The experimental series in \cite{quan2020practice} is organised on the same
+principle: each experiment states what is measured, against what reference,
+and what outcome would falsify it. That structure -- an experiment with a
+falsifier -- is the structure the two chapters of this Part follow, and it is
+why Chapter~\ref{ch:notready} can be read as evidence rather than as an
+apology.
+
+\section{What the link chapter tests}
+
+\begin{enumerate}[itemsep=3pt]
+  \item Whether the SERIAL2 link carried what it claimed, measured in both
+        directions rather than inferred from a single acknowledgement
+        (Chapter~\ref{ch:pizerolink}).
+  \item Whether the compass failure of Chapter~\ref{ch:ekf} follows from the
+        field of a current-carrying conductor within the airframe, by the
+        arithmetic of \eqref{eq:bwire}.
+  \item Whether each limitation in Chapter~\ref{ch:notready} is classified as
+        not attempted, attempted and failed, or attempted and partial, with
+        its consequence stated.
+\end{enumerate}
+
+\printbibliography[heading=subbibliography,
+  title={Sources for this chapter}]

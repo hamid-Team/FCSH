@@ -1,0 +1,224 @@
+\chapter{Architecture theory: transport, time and the cost of splitting a system}
+\label{ch:theory-architecture}
+
+Part~\ref{part:architecture} asks whether three processors are better than one:
+a Pixhawk flying the vehicle, a Pi Zero 2W supervising missions, and a Pico 2W
+running an experimental controller alongside. The chapters that follow answer
+for one aircraft. This chapter gives the theory that the answer turns on --
+serial transport and its reliability, message framing and the MAVLink
+protocol, the treatment of time across processors that do not share a clock,
+and the hardware-in-the-loop taxonomy that a split system forces a designer to
+name clearly.
+
+\section{Serial transport, and what a bit/s figure hides}
+\label{sec:theory-uart}
+
+A UART is the simplest digital link there is: a start bit, data bits, an
+optional parity bit and a stop bit, at an agreed rate. The nominal bit rate is
+the rate of the clock that samples the line, and the receiver samples the
+middle of each bit. Two clocks that differ by a fraction $\epsilon$ will
+drift by half a bit over $N$ bits when $N\epsilon/2 = 1/2$, i.e. $N = 1/\epsilon$;
+a \SI{2}{\%} mismatch -- ordinary between a cheap oscillator and a good one --
+limits a frame to fifty bits before the last bit is sampled on the wrong side.
+That is why baud rates are agreed by convention within a few per cent, and why
+a UART link that works at one rate and not another is telling you about its
+clocks, not its wires.
+
+Above the UART sits a protocol. MAVLink frames every message with a start
+byte, a length, sequence number, system and component IDs, message ID, the
+payload and a CRC, so that a receiver can detect a corrupted frame instead of
+acting on it. The CRC is a check, not a correction: a bad frame is discarded,
+and the sender has to retry or accept the loss. On a point-to-point link with
+no acknowledgements -- which describes MAVLink's telemetry streams --
+discarded frames are simply missing samples, and the receiver must be able to
+cope with a stream that has gaps.
+
+The practical budget follows from adding the overheads:
+
+\begin{equation}
+B_{\text{eff}} = B_{\text{line}} \times \left(1 - \frac{N_{\text{overhead}}}{N_{\text{frame}}}\right)
+\times \left(1 - L\right),
+\label{eq:uartefficiency}
+\end{equation}
+
+with $N_{\text{overhead}}$ the bytes of framing and $N_{\text{frame}}$ the total
+frame size, and $L$ the fraction lost to collisions, flow control and
+retransmission. On a MAVLink 1.0 frame carrying an attitude quaternion the
+payload is 28 bytes and the framing is 8, so a quarter of the bandwidth is
+framing; a telemetry stream of ten messages at \SI{50}{Hz} each saturates a
+\SI{57600}{bit/s} link, which is exactly the limitation recorded in
+Chapter~\ref{ch:goldenref} when the actuator-output stream could not be added.
+The lesson generalises: a link's usable throughput is set by the message mix,
+and a stream that is comfortable alone becomes impossible when four more are
+added.
+
+\section{Message modes, and why the command that returns is not the one that fired}
+\label{sec:theory-mavlinkcmd}
+
+MAVLink has two ways to send a command. A \emph{command} (\texttt{COMMAND\_LONG})
+is an action: arm, take off, land. It carries a sequence number, and it is
+followed by an acknowledgement (\texttt{COMMAND\_ACK}) naming the command and a
+result. A \emph{setpoint} (\texttt{SET\_POSITION\_TARGET\_LOCAL\_NED} and its
+siblings) is a state to hold: where to be, how fast, or in which direction to
+point. The first is an event; the second is a stream that must be repeated
+faster than the vehicle's own guidance state decays.
+
+The distinction has a failure mode that appears twice in this thesis. A
+controller that treats a setpoint as a command sends it once and assumes the
+vehicle will hold the reference; the vehicle, receiving no refresh, either
+holds the last setpoint indefinitely or times out, depending on the flight
+mode. ArduCopter's guided mode requires a continuous stream of position
+targets -- a fact stated in the ArduPilot documentation and relearned by the
+Pi Zero's first mission script, which is the subject of
+Chapter~\ref{ch:pizerolink}. The theory is not deep; the discipline is: an
+event is confirmed by an acknowledgement, a stream is confirmed by its
+continuation.
+
+A second distinction is between the command's \emph{acceptance} and its
+\emph{effect}. \texttt{COMMAND\_ACK} with \texttt{ACCEPTED} means the message
+was understood and the request was accepted. It does not mean the action
+completed, and it does not mean the action happened in the airframe. The gap
+between those is where much of this thesis's evidence lives: on this project,
+the commands were accepted (so the link and the protocol were working) while
+the aircraft remained on the bench in the shadow-control phase. Both facts
+are true, and a record that prints only the first is misleading.
+
+\section{Time across processors}
+\label{sec:theory-time}
+
+Two processors that do not share a clock do not share a time. Any comparison
+between their records has three sources of offset -- an initial offset at
+boot, a drift proportional to the difference in their oscillators, and
+latency in the link between them. A timestamp comparison between a Pixhawk log
+and a Pico log is therefore meaningful only to within the uncertainty that
+those three terms give.
+
+Three strategies are available, in increasing order of accuracy and cost:
+
+\begin{enumerate}[itemsep=2pt]
+  \item \textbf{Embedded timestamps.} Each message carries the sender's clock.
+        Cheapest; the receiver's record then knows the sender's time to within
+        the link latency, and different senders' clocks disagree.
+  \item \textbf{Message-exchange synchronisation.} A round trip is timed and its
+        midpoint taken, as in \texttt{NTP} and in MAVLink's timesync messages.
+        Accuracy improves to half the round-trip jitter, and degrades when the
+        link is congested -- which is why \texttt{RTT too high for timesync}
+        appeared in the ROS~2 session of Chapter~\ref{ch:goldenref}.
+  \item \textbf{A shared hardware clock.} A pulse-per-second output or a
+        trigger line. Accurate and expensive; not available between these three
+        boards.
+\end{enumerate}
+
+This project uses the first and attempted the second. The consequence, stated
+plainly so that later chapters do not overclaim: a control-loop result
+attributed to the Pico and a sensor reading attributed to the Pixhawk are
+separated in time by more than the telemetry latency, and their alignment in
+a figure is approximate. That is acceptable for showing that a loop ran and
+what it did; it is not acceptable for estimating a loop's phase margin from a
+cross-correlation.
+
+The deeper point is a design rule. If two subsystems need to be compared at
+tight alignment, they must share a clock or a trigger. If they cannot, they
+must each record enough of their own state that the comparison does not
+depend on alignment. The golden reference of Chapter~\ref{ch:goldenref} is the
+second kind of record; the Pico validation of Chapter~\ref{ch:validation} is
+the first.
+
+\section{The X-in-the-loop ladder}
+\label{sec:theory-xil}
+
+A system of three processors is validated in parts, and the standard
+vocabulary for the parts is a ladder. The rungs are worth naming precisely
+because they are routinely confused, and a confusion between two of them is the
+commonest overclaim in an undergraduate flight project.
+
+\begin{table}[htbp]
+\centering
+\caption{The X-in-the-loop ladder. Each rung is defined by what is real and
+what is simulated at each of its three positions.}
+\label{tab:xladder}
+\small
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}p{0.26\linewidth}@{}}
+\toprule
+\textbf{Rung} & \textbf{Controller} & \textbf{Plant} & \textbf{Sensors} \\
+\midrule
+MIL & model  & model    & model \\
+SIL & real code & model & model \\
+PIL & real code on target processor & model & model \\
+HIL / HITL & real controller on real flight board & model, real-time & model, via the board's own I/O \\
+In-the-air & real controller on the vehicle & real vehicle & real sensors \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Two rungs are frequently conflated. \emph{PIL} runs the controller's compiled
+code on its target processor with the plant simulated on a host; it tests the
+processor and the toolchain. \emph{HIL} runs the real flight controller, with
+its own firmware, connected to a simulator through its sensor inputs; it tests
+the firmware, the sensor model and the wiring, but the plant remains the
+simulator's. Neither is a flight, and a result obtained at either rung is
+evidence about software, not about aerodynamics or actuators.
+
+The ladder matters here for a specific reason. The Pico's controller is not
+part of the ArduPilot stack, so it cannot be run inside ArduPilot's HIL
+structure; it could be run as a PIL on the Pico against a recorded plant, which
+is what the bench replay of Chapter~\ref{ch:validation} effectively is. That
+rung is legitimate and useful; it is one rung below what a reader may assume
+when the word "validation" is used.
+
+\section{What splitting a system costs}
+\label{sec:theory-splitting}
+
+A distributed architecture trades one failure domain for three, and it is
+worth pricing the trade explicitly, because the price is what decides whether a
+split system is better than a single controller.
+
+\begin{description}[itemsep=3pt]
+  \item[Latency.] Every cross-processor control action acquires the link's
+        delay. Bidirectional, that is two message periods plus processing,
+        never less than a few milliseconds and sometimes tens. For a mission
+        supervisor this is irrelevant; for a rate loop it is decisive, which
+        is why the Pi is not in the rate loop.
+  \item[Failure isolation.] A crash of the supervisor should not stop the
+        vehicle flying. This is the main argument for the split, and it is
+        only real if the lower tier keeps flying when the upper tier stops.
+        A supervisor that is part of the arming path is a single point of
+        failure in disguise.
+  \item[Clock and state sync.] As Section~\ref{sec:theory-time}: the split
+        creates a synchronisation problem that a single processor does not
+        have.
+  \item[Test surface.] Three processors can be tested separately, which is
+        genuinely cheaper than testing a monolith. But integration failures --
+        an incorrect baud rate, a crossed wire, a protocol mismatch -- are
+        invisible to the separate tests, and they dominate the debugging time.
+  \item[Power and wiring.] More boards mean more connectors, and connectors are
+        the least reliable component in any system. This project lost more
+        time to a serial connection that never enumerated than to any
+        algorithm.
+\end{description}
+
+The theory gives no general answer. It gives the terms of the trade, which is
+enough to say what a thoughtful split looks like: the tightest loop at the
+bottom on the most deterministic processor, the supervisor above it with no
+authority over attitude, the experimental tier in parallel with no authority
+at all, and every cross-tier path assumed lossy until measured.
+
+That is the architecture this thesis built, and
+Chapter~\ref{ch:evaluation} evaluates it on those terms.
+
+\section{What the architecture chapters test}
+
+\begin{enumerate}[itemsep=3pt]
+  \item Whether the link between the tiers carries what it claims at the rate
+        it claims, by the accounting of \eqref{eq:uartefficiency}
+        (Chapters~\ref{ch:pizerolink} and~\ref{ch:hw:pico}).
+  \item Whether the Pi's commands had an effect on the vehicle or only on the
+        protocol, distinguishing acknowledgement from effect
+        (Chapter~\ref{ch:pizerolink}).
+  \item Whether the results of each tier are labelled with the loop rung of
+        Table~\ref{tab:xladder} at which they were obtained
+        (Chapters~\ref{ch:hil} and~\ref{ch:evaluation}).
+\end{enumerate}
+
+\printbibliography[heading=subbibliography,
+  title={Sources for this chapter}]

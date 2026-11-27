@@ -1,0 +1,253 @@
+\chapter{Vehicle theory: momentum, sensing and range estimation}
+\label{ch:theory-vehicle}
+
+Part~\ref{part:vehicle} contains five implementation chapters: propulsion and
+hover, two power simulations, the LiDAR, the gimbal, and an audit of the
+flight controller's parameters. They draw on four bodies of theory, and this
+chapter states those bodies as a unit -- momentum theory and the
+electro-mechanical chain for propulsion, the energy ledger for the battery,
+the time-of-flight principle for the rangefinder, and the lever rule for a
+vehicle whose centre of gravity is not exactly at the geometric centre.
+
+The chapter is arranged so it can be skipped. Nothing here is required to read
+the implementation chapters; it is what those chapters would have had to
+explain inline, in fragments, if it were not here.
+
+\section{Momentum theory, with the numbers of a small rotor}
+\label{sec:theory-momentum2}
+
+A rotor in hover accelerates air from rest to a velocity $v_i$ at the disc,
+and the momentum theorem over the whole stream tube gives the final velocity
+as $2v_i$. The mass flow is $\rho A v_i$ for disc area $A$, so the thrust is
+$\rho A v_i \cdot 2v_i$. Holding a weight $W$ therefore requires
+
+\begin{equation}
+v_h = \sqrt{\frac{W}{2 \rho A}},
+\qquad P_i = W v_h = \sqrt{\frac{W^3}{2 \rho A}} .
+\label{eq:momentum}
+\end{equation}
+
+The second form is the one to remember: induced power falls as the square
+root of total disc area. Doubling the area of the aircraft's rotors while
+keeping its weight reduces the minimum power by a factor $\sqrt{2}$ -- 29 per
+cent. This is why large, slow propellers are efficient and why a small
+quadrotor is not, and it is a statement about geometry alone, before any
+account of blade profile drag or of the motor.
+
+\cite[ch.~4]{quan2017} derives this result with the flow states labelled and
+extends it to forward flight, where the disc meets air that is already moving
+and the induced velocity falls as the aircraft gains speed -- the reason
+cruise is cheaper than hover per unit distance. This aircraft never cruises
+far enough for that to matter, and it is the only reason the forward-flight
+theory is not developed here.
+
+\begin{worked}[title={Induced power of the thesis airframe, and of a hypothetical larger one}]
+Four rotors of \SI{8}{in} diameter, so $A = 4\pi(\SI{0.2032}{m}/2)^2 =
+\SI{0.1297}{m^2}$; $W = \SI{0.6}{kg}\times\SI{9.81}{m/s^2} = \SI{5.886}{N}$;
+$\rho = \SI{1.184}{kg/m^3}$ at \SI{25}{\celsius}.
+Equation~\eqref{eq:momentum} gives $v_h = \SI{4.38}{m/s}$ and
+$P_i = \SI{25.8}{W}$.
+
+Four rotors of \SI{10}{in} would give $A = \SI{0.2027}{m^2}$,
+$v_h = \SI{3.50}{m/s}$, $P_i = \SI{20.6}{W}$: 20 per cent less induced power
+for the same weight, from \num{1.56} times the area. The \SI{8}{in} airframe of Chapter~\ref{ch:propulsion}
+cannot carry \SI{10}{in} propellers without the discs interfering, which is
+why the option exists on paper and not on the aircraft.
+\end{worked}
+
+\section{The electro-mechanical chain, written out}
+\label{sec:theory-chain}
+
+The power the battery supplies is not the power the air receives. Between
+them stand the ESC, the motor's own losses, and the rotor's profile drag. The
+chain is best written from the shaft outwards:
+
+\begin{align}
+P_{\text{shaft}} &= \frac{P_i}{FM}, \qquad
+P_{\text{elec, motor}} = \frac{P_{\text{shaft}}}{\eta_m}, \qquad
+P_{\text{elec, ESC}} = \frac{P_{\text{elec, motor}}}{\eta_{\text{ESC}}},
+\label{eq:chain}
+\end{align}
+
+with $FM$ the figure of merit of the rotor, $\eta_m$ the motor efficiency and
+$\eta_{\text{ESC}}$ the ESC efficiency. For a DC brushless motor driven by a
+PWM controller, the motor efficiency at a given operating point is
+
+\begin{equation}
+\eta_m = \frac{P_{\text{shaft}}}{P_{\text{shaft}} + I^2 R_m + P_{\text{iron}}
++ P_{\text{friction}}},
+\label{eq:etam}
+\end{equation}
+
+and the ESC, being a switching stage, has an efficiency high in the nineties
+so long as it is not being operated outside its current rating. A duty ratio
+$d$ below unity in a buck stage does not make the stage inefficient; it makes
+it a transformer. That point is worth stating because it is exactly the
+mistake that Chapter~\ref{ch:propulsion} corrects in the project's own
+document, where the ESC's duty ratio was treated as if the ratio of the
+currents were the efficiency, which inverts it.
+
+\begin{note}[title={Duty ratio and current ratio are not efficiencies}]
+For a buck stage with negligible loss, input power equals output power, so
+$V_{\text{in}} I_{\text{in}} = V_{\text{out}} I_{\text{out}}$. The ratio of
+the currents is therefore the inverse of the duty ratio $d = V_{\text{out}}/V_{\text{in}}$:
+a quarter of the input voltage means four times the input current. A healthy
+converter's efficiency is near unity; the duty ratio is not its efficiency and
+neither is the current ratio. Chapter~\ref{ch:propulsion} shows what goes
+wrong when that distinction is lost -- a reported \SI{57}{\%} efficiency is
+in fact a current ratio of about three, which at the stated voltages means a
+duty ratio near a third and an efficiency high in the nineties.
+\end{note}
+
+\section{The battery ledger}
+\label{sec:theory-battery}
+
+A lithium-polymer cell is specified by capacity, continuous discharge rating
+and cell count. Its terminal voltage under load is the open-circuit voltage
+minus the internal-resistance drop:
+
+\begin{equation}
+V_{\text{term}} = V_{\text{oc}}(s) - I R_{\text{int}}, \qquad
+R_{\text{int}} = R_{\text{cell}}/n_s \text{ per pack of } n_s \text{ cells
+in series},
+\label{eq:vtrem}
+\end{equation}
+
+and the state of charge $s$ falls as $s$ integrates the current. The
+open-circuit voltage of a LiPo is not linear in $s$: it is flat from about
+\num{0.9} down to \num{0.3}, steep at both ends, which is why a battery
+percentage computed from voltage is accurate in the middle and wrong at the
+extremes. The empirical curve used in Chapter~\ref{ch:propulsion},
+
+\begin{equation}
+V_{\text{cell}}(s) = -1.031\,e^{-35 s} + 3.685 + 0.2156 s - 0.1178 s^2 + 0.3201 s^3 ,
+\label{eq:lipo}
+\end{equation}
+
+is a fit to a measured discharge and carries that shape: a steep initial sag,
+a plateau near \SI{3.8}{V}, a steep final fall below \SI{3.5}{V}. It is a fit,
+not a model of the internal electrochemistry, and it should not be used
+outside the range over which it was fitted.
+
+Three ledger rules follow, and all three were violated on this airframe
+before the audit of Chapter~\ref{ch:params}:
+
+\begin{enumerate}[itemsep=2pt]
+  \item \textbf{The cell's low-voltage limit is a safety limit, not a
+        performance target.} Flying to \SI{3.3}{V} per cell under load means
+        the pack is at the edge of permanent damage; the failsafe is set
+        well above it, and it is set at all.
+  \item \textbf{A battery monitor that is switched off does not fail safely.}
+        The aircraft will fly until the motors stop, at an attitude that
+        depends on which motor stops first.
+  \item \textbf{Capacity quoted by a supplier is measured at a discharge rate
+        the aircraft does not fly.} A \SI{1300}{mAh} pack's capacity is quoted
+        at a current and temperature the supplier chose; a pack flown hard runs
+        warmer and delivers less usable energy, and an aged pack less again.
+        Capacity is not a constant of the pack.
+\end{enumerate}
+
+\section{The time-of-flight rangefinder}
+\label{sec:theory-tof}
+
+A time-of-flight LiDAR measures distance by timing a pulse of light:
+
+\begin{equation}
+d = \frac{c\,\Delta t}{2},
+\label{eq:tof}
+\end{equation}
+
+with $c = \SI{2.998e8}{m/s}$ and the factor two because the pulse travels out
+and back. The idea is as old as radar and was blocked for decades by the
+difficulty of timing intervals of a few nanoseconds with sufficient precision;
+a \SI{1}{cm} resolution needs $\Delta t$ resolved to about \SI{67}{ps}. What
+made cheap modules possible is not a faster clock but a different measurement:
+photon-counting sensors (SPAD arrays) measure the arrival statistics of many
+pulses rather than the edge of one, and a diode laser with a short pulse is far
+cheaper than a mechanically scanned emitter.
+
+Four consequences follow, and each appears in Chapter~\ref{ch:lidar}:
+
+\begin{enumerate}[itemsep=2pt]
+  \item \textbf{The measurement is a line, not a field.} A single-point
+        rangefinder reports the nearest surface within its narrow cone, which
+        may be a rotor tip, a grass blade, or nothing at all.
+  \item \textbf{There is a minimum range.} The detector is still recovering
+        from the outgoing pulse when the return from a very near surface
+        arrives, so the first centimetres are blind. A sensor mounted
+        centimetres above the ground therefore reads its own blind spot as a
+        large distance, or as no return.
+  \item \textbf{Ambient light and reflectivity matter.} A dark, oblique
+        surface returns little light; direct sun raises the background count.
+        Both reduce the range at which a valid measurement is possible, and
+        both are documented as range specifications that are only reached on a
+        white, perpendicular target.
+  \item \textbf{The measurement is along the beam axis, not vertical.} On a
+        tilted aircraft the reading is the slant range, and converting it to
+        height requires the attitude -- which is why the LiDAR is fused with
+        the attitude estimate rather than read alone.
+\end{enumerate}
+
+The slant-range point is the one that connects the sensor to the estimator.
+For a beam aligned with the body $z$ axis, a rotation of the body by roll
+$\phi$ and pitch $\theta$ makes the vertical height $h = d\cos\theta\cos\phi$
+to first order in small angles -- but a rangefinder mounted a few centimetres
+off the centre of gravity also measures a lever-arm contribution proportional
+to attitude, which at \SI{10}{cm} of lever arm and \SI{10}{\degree} of tilt is
+\SI{1.7}{cm}. That is larger than the sensor's own noise and it is the reason
+the LiDAR is calibrated against attitude in Chapter~\ref{ch:lidar} rather
+than used raw.
+
+\section{The lever rule, and the centre of gravity}
+\label{sec:theory-cg}
+
+A multicopter in hover rotates about its centre of gravity. If the centre of
+gravity is displaced from the geometric centre by a vector $\mathbf{r}$, each
+rotor's thrust line is offset, and the mixer in \eqref{eq:mixing} -- which
+assumes $\mathbf{r} = 0$ -- leaves a residual torque
+
+\begin{equation}
+\boldsymbol{\tau}_{\text{res}} = \mathbf{r} \times \mathbf{F}_{\text{thrust}},
+\label{eq:levertorque}
+\end{equation}
+
+which the attitude controller must cancel with a permanent differential thrust
+between rotors. The cancellation costs authority and, more importantly, it
+costs the controller a bias that changes with throttle: at low thrust the
+residual torque is small and trimmable, at high thrust the controller saturates
+one side. A displaced centre of gravity therefore presents as an aircraft that
+is stable in hover and rolls on climb-out, and the fault is mechanical.
+
+The build guides treat this by balance: \cite{baichtal2016} describes hanging
+the frame from a string to find its centre of gravity, and \cite{norris2014}
+places the battery as the trimming mass. The control texts treat it as a
+disturbance with a known structure \cite[ch.~2]{quan2017}. Both are describing
+the same lever equation from opposite ends.
+
+A related lever effect appears in the propulsion chapter and is worth naming
+here: a thrust vector that does not pass through the centre of gravity is a
+torque even when all four thrusts are equal. A bent arm, a motor tilted by a
+mounting error, or a propeller on backwards (which reverses both thrust and
+$\kappa$, and therefore the yaw trim) all produce it. None of these is visible
+in telemetry. Each is visible as a constant attitude offset at a fixed
+throttle, and that is the signature to look for.
+
+\section{What the vehicle chapters test}
+
+\begin{enumerate}[itemsep=3pt]
+  \item Whether the reported hover figures follow from the document's own
+        equations, and where they do not, which stage of the chain is
+        responsible (Chapter~\ref{ch:propulsion}).
+  \item Whether the power model reproduces the flight the aircraft can
+        actually perform, and how sensitive endurance is to the depth of
+        discharge (Chapters~\ref{ch:powersim} and~\ref{ch:powersim2}).
+  \item Whether the LiDAR's reading is usable as a height, given its blind
+        spot, its mounting offset and the aircraft's attitude
+        (Chapter~\ref{ch:lidar}).
+  \item Whether the flight controller as delivered was safe to arm, judged
+        against the ledger rules of Section~\ref{sec:theory-battery}
+        (Chapter~\ref{ch:params}).
+\end{enumerate}
+
+\printbibliography[heading=subbibliography,
+  title={Sources for this chapter}]

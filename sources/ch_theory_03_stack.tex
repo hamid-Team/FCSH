@@ -1,0 +1,308 @@
+\chapter{Flight-stack theory: estimation, filtering and a control loop}
+\label{ch:theory-stack}
+
+Part~\ref{part:stack} is the largest part of the record and, at first sight,
+the most miscellaneous: an estimator that failed in a hall, a firmware panel
+written to prove a servo pass-through, twelve API incompatibilities, a boot
+sequence, a six-degree-of-freedom simulation and a ROS~2 dataset. What holds
+them together is that all six chapters are about one machine -- the flight
+stack -- and the same four pieces of theory recur in all of them: how a
+Kalman filter works, how a proportional-integral-derivative loop behaves, how a
+scheduler turns a control law into a sequence of calls, and how a fixed-step
+integrator advances the vehicle's state.
+
+The versions of each given here are deliberately the standard ones. A reader
+who knows the Kalman recursion can skip Section~\ref{sec:theory-kf}. What the
+section is for is the later chapters' terminology: the distinction between a
+covariance and a gain, between a residual and a bias, and between "the filter
+rejected the measurement" and "the filter never received one".
+
+\section{Why a vehicle must estimate its own state}
+\label{sec:theory-estimation}
+
+A flight controller needs attitude and position at control rate. No sensor
+provides either directly at that rate:
+
+\begin{itemize}[itemsep=2pt]
+  \item a rate gyroscope provides angular rate, which must be integrated --
+        and integration of a biased rate diverges linearly;
+  \item an accelerometer provides specific force, which in flight includes
+        gravity, and which must be double-integrated to give position -- and
+        double integration of a bias diverges quadratically;
+  \item a magnetometer provides a heading reference, but not a good one near
+        motors, wiring or steel;
+  \item a barometer provides an altitude, but drifts with weather over minutes
+        and is unusable indoors where pressure is dominated by building air;
+  \item a GPS receiver provides a position, but only outdoors, slowly, and, as
+        Chapter~\ref{ch:ekf} shows, sometimes with a plausible-looking lie;
+  \item a rangefinder provides a height directly, but only to one surface
+        below it, and only within its field of view.
+\end{itemize}
+
+The state estimator's job is to combine these into the best available estimate
+of attitude and position, and to \emph{state its own uncertainty}. The second
+half is what a naive complement or average fails to do, and it is why EKF
+variance is a flight-critical quantity rather than a diagnostic.
+
+\section{The Kalman filter in four equations}
+\label{sec:theory-kf}
+
+Let the state be $\mathbf{x}$ with covariance $\mathbf{P}$, a process model
+$\mathbf{x}_{k} = \mathbf{F}\mathbf{x}_{k-1} + \mathbf{B}\mathbf{u}_{k-1}$, and
+a measurement $\mathbf{z}_k = \mathbf{H}\mathbf{x}_k + \mathbf{v}_k$ with noise
+covariance $\mathbf{R}$. The recursion alternates a prediction and a
+correction:
+
+\begin{align}
+&\text{predict:} &
+  \hat{\mathbf{x}}^-_k &= \mathbf{F}\hat{\mathbf{x}}_{k-1} + \mathbf{B}\mathbf{u}_{k-1}, &
+  \mathbf{P}^-_k &= \mathbf{F}\mathbf{P}_{k-1}\mathbf{F}^\top + \mathbf{Q},
+\label{eq:kfpredict}\\[2pt]
+&\text{correct:} &
+  \mathbf{K}_k &= \mathbf{P}^-_k\mathbf{H}^\top(\mathbf{H}\mathbf{P}^-_k\mathbf{H}^\top + \mathbf{R})^{-1}, &
+  \hat{\mathbf{x}}_k &= \hat{\mathbf{x}}^-_k + \mathbf{K}_k(\mathbf{z}_k - \mathbf{H}\hat{\mathbf{x}}^-_k),
+\label{eq:kfcorrect}
+\end{align}
+\begin{equation}
+\mathbf{P}_k = (\mathbf{I} - \mathbf{K}_k\mathbf{H})\,\mathbf{P}^-_k .
+\label{eq:kfcov}
+\end{equation}
+
+The three quantities behave differently under failure, and the difference is
+the practical content of the filter:
+
+\begin{description}[itemsep=2pt]
+  \item[$\mathbf{Q}$, the process noise.] How much the state is allowed to
+        change between updates in ways the model does not capture. Set too
+        small, the filter trusts its model and ignores real motion; set too
+        large, it chases noise. On a multirotor, the dominant unmodelled
+        inputs are vibration and unmeasured wind.
+  \item[$\mathbf{R}$, the measurement noise.] How much a sensor is trusted.
+        A receiver that reports a covariant \emph{and} accurate position is
+        trusted; one that reports a precise but wrong position biases the
+        estimate, and no value of $\mathbf{R}$ detects that, because the
+        filter has no way to know the sensor lied.
+  \item[$\mathbf{K}$, the gain.] The consequence of $\mathbf{P}$ and
+        $\mathbf{R}$: how much of an innovation to apply. It is a
+        ratio-of-uncertainties, not a tuning knob, and a gain that is badly
+        out of range is a symptom, not a cause.
+\end{description}
+
+The innovation $\mathbf{z}_k - \mathbf{H}\hat{\mathbf{x}}^-_k$ is the
+quantity to watch. A filter that is working produces innovations under the
+range its own $\mathbf{H}\mathbf{P}^-\mathbf{H}^\top + \mathbf{R}$ predicts;
+a filter that is being fed a bad sensor produces innovations that are large
+for as long as the bad reading lasts. ArduPilot's EKF2 does exactly this
+monitoring internally and raises its \texttt{ekf\_variance} flags when the
+normalised innovations exceed a threshold. The flags are not arbitrary; they
+are the filter saying, in the only language it has, that it does not know
+where it is.
+
+\begin{note}[title={What ``EKF variance'' does and does not mean}]
+Variance is a property of the estimate, not of the sensor. A high variance can
+mean the aircraft is moving fast, the sensors are noisy, or one of them is
+wrong. It cannot by itself say which. Chapter~\ref{ch:ekf} diagnoses one
+particular case -- a GPS receiver reporting a fix it could not support -- and
+the diagnosis comes from comparing the filter's own disagreement to the
+external evidence (a LiDAR and a laser level on the floor), not from the
+variance number.
+\end{note}
+
+Extended Kalman filters linearise a nonlinear model about the current estimate
+and apply the same recursion to the Jacobians. The estimate's $\mathbf{P}$ is
+therefore only as honest as the linearisation; when the vehicle is far from
+level or moving fast, the linearisation error can exceed the modelled noise,
+and a filter that says it is confident can then be wrong. That is the
+well-known failure mode, and it is why flight stacks carry multiple estimators
+and a comparison between them.
+
+The relevant literature is large. \cite[ch.~5]{quan2017} develops the Kalman
+filter and its extended form in the multicopter context, and
+\cite{derbel2019} collects estimation and control contributions for robotic
+systems that run the same structure at a different time scale.
+
+\section{The PID loop, and what each term actually does}
+\label{sec:theory-pid}
+
+A rate loop is the simplest controller that a quadrotor needs and the hardest
+to tune. Its output is a torque; its input is an angular-rate error; the plant
+between them is an integrator (torque makes angular acceleration) with a
+delay (the ESC, the motor and the blade's inertia). The classical controller
+is
+
+\begin{equation}
+u(t) = K_p e(t) + K_i \int_0^t e(\tau)\,d\tau + K_d \frac{de}{dt},
+\qquad e = \omega_{\text{sp}} - \omega ,
+\label{eq:pid}
+\end{equation}
+
+and the four statements about it that matter for the chapters that follow are
+these:
+
+\begin{enumerate}[itemsep=3pt]
+  \item \textbf{Proportional gain alone leaves a steady error against a
+        constant disturbance.} A hover needs a constant differential torque to
+        trim the centre-of-gravity offset of Section~\ref{sec:theory-cg};
+        $K_p$ alone makes that offset into a persistent tilt, and the integral
+        term is what removes it. The cost of the integral term is that it
+        must be anti-windup-limited, because a saturating ESC cannot accept
+        the integral it would otherwise accumulate.
+  \item \textbf{Derivative gain is where the delay bites.} On a plant with
+        delay $\Delta$, the derivative amplifies noise at high frequency, and
+        a loop tuned for a fast derivative response on a modelled plant will
+        oscillate on the real one. That is exactly what
+        Chapter~\ref{ch:validation} finds when synthetic validation is followed
+        by real data: the synthetic plant has no delay and the real one does.
+  \item \textbf{The loop must be sampled well above its bandwidth.} A rule of
+        thumb is ten samples per period of the highest frequency the loop
+        must damp. The Pico's rate loop runs at \SI{400}{Hz} -- a period of
+        \SI{2.5}{ms} -- and the delay through a PWM ESC plus a brushless motor
+        is a substantial fraction of that period, which is why the phase
+        margin is the binding constraint rather than the gain margin.
+  \item \textbf{Gain scheduling is not optional on a quadrotor.} The plant
+        gain depends on throttle, because the derivative of thrust with
+        throttle is not constant, and on battery voltage. A single set of
+        gains is a compromise; a scheduled set is a mapping, and after a
+        crash that mapping is at least readable.
+\end{enumerate}
+
+\cite[ch.~9]{quan2017} gives the multicopter-specific form of this argument,
+including the relation between the attitude loop and the position loop, and
+Chapter~2 of \cite{cyb2024} presents the same structure at a tutorial level.
+Chapter~\ref{ch:rate} of this thesis implements it and Chapter~\ref{ch:validation}
+audits it.
+
+\section{Model reference adaptive control, briefly}
+\label{sec:theory-mrac}
+
+The chart in the Pico chapters refers to MRAC, and this section says what it
+means without deriving it, because \cite{derbel2019} derives it properly and
+the thesis does not implement it to completion.
+
+A model-reference adaptive controller carries a reference model -- the
+response you want -- and adjusts its own gains so the plant's output approaches
+it. The adjustment law is a function of the tracking error and the reference
+signal,
+
+\begin{equation}
+\dot{\boldsymbol{\theta}} = -\Gamma\, e\, \boldsymbol{\phi}^\top ,
+\label{eq:mrac}
+\end{equation}
+
+with $\Gamma$ a positive-definite adaptation gain and $\boldsymbol{\phi}$ the
+regressor, designed so that $e\rightarrow 0$ follows from a Lyapunov function.
+The gain $\Gamma$ appears here where a designer would expect a learning rate:
+small values adapt slowly and are stable, large values adapt quickly and can
+be destabilised by delay. The structure is attractive for a vehicle whose mass
+or battery changes, and it is demanding to validate, because the failure mode
+is a slow divergence that looks like a trim problem until it is not.
+
+That is the honest summary of MRAC's relevance here. The Pico computes a
+correction from a reference model and a measured response, and that correction
+is evaluated but never applied to an ESC
+(Chapter~\ref{ch:pico}); the theory is cited, not implemented.
+
+\section{Real time, scheduling and jitter}
+\label{sec:theory-realtime}
+
+A control loop that runs on average at \SI{400}{Hz} but occasionally takes
+twice its period is not a \SI{400}{Hz} loop. It has an effective delay set by
+the worst-case execution time, and a phase margin set by the jitter. Three
+structures appear across this thesis:
+
+\begin{description}[itemsep=2pt]
+  \item[Cooperative scheduling.] ArduPilot's ChibiOS scheduler runs tasks in
+        fixed slots and records overruns as \texttt{PERF} counters. It is
+        deterministic by construction and its determinism is measurable, which
+        is why Chapter~\ref{ch:boot} can quote scheduling figures from the
+        firmware rather than estimate them.
+  \item[RTOS with priorities.] The Pico runs FreeRTOS with the control task at
+        the highest priority and the MAVLink listener below it. Priority
+        inversion and unbounded blocking are the failure modes, and each has
+        a standard cure; what matters for the record is that they are
+        measurable as jitter on the loop period, which is what the Pico's
+        heartbeat interval and loop counter expose.
+  \item[Linux, best effort.] A Raspberry Pi is not a real-time platform. Its
+        scheduler gives no bound, and a Python process on it runs when the
+        kernel's timing says so. Chapter~\ref{ch:pizerolink} treats the Pi as
+        a supervisor with latency, not as a controller, and that is why the
+        architecture puts it one tier above the control loop.
+\end{description}
+
+The rule that emerges is design-level rather than code-level: \emph{the
+tightest loop goes on the most deterministic platform}. On this project the
+tightest loop that actually runs is ArduPilot's on the Pixhawk; the tightest
+loop on a custom platform is the Pico's; the Pi runs none.
+
+\section{Fixed-step integration and the 6-DOF model}
+\label{sec:theory-ode}
+
+Chapter~\ref{ch:dynamics} writes the vehicle as ordinary differential equations
+and integrates them. Any integrator used at a fixed step introduces error of a
+known order. Forward Euler integrates $\dot{\mathbf{x}} = f(\mathbf{x})$ as
+$\mathbf{x}_{k+1} = \mathbf{x}_k + h f(\mathbf{x}_k)$ and has local error
+$O(h^2)$, global error $O(h)$; the classical fourth-order Runge--Kutta scheme
+uses four evaluations per step and has global error $O(h^4)$, but only if $f$
+is smooth and the step is within its stability region. The practical rule for
+a controller simulation is that the integration step must be far shorter than
+the fastest closed-loop time constant, not merely shorter than the control
+period, because the controller's output is a discontinuous function of the
+state at every sample boundary.
+
+Two further points apply to the simulation in Chapter~\ref{ch:dynamics}:
+
+\begin{itemize}[itemsep=2pt]
+  \item The attitude state is a rotation. Integrating a rotation matrix or a
+        quaternion requires renormalisation; a quaternion that drifts from unit
+        norm introduces attitude error that grows with time and is easy to
+        mistake for a control error.
+  \item A simulation with no sensor model cannot validate a filter. The
+        simulator can validate a controller -- if the controller is what is
+        being modelled -- but the EKF's behaviour depends on the noise
+        characteristics of real sensors, which the simulator supplies by
+        assumption.
+\end{itemize}
+
+That second point is the reason Chapter~\ref{ch:hil} classifies validation
+by what is real and what is modelled rather than by how convincing the result
+looks. It is part of the good practices collected by
+\cite{quan2020practice}, whose simulation exercises assume precisely this
+separation between plant, controller and sensor.
+
+\subsection{What a "golden reference" is for}
+
+A recorded dataset is valuable only if it is fixed. If the refinement of a
+controller is measured against a recording replayed through it, then the
+comparison is a comparison of controllers, not of flights. That is the idea of
+the golden reference in Chapter~\ref{ch:goldenref}: one recording, kept, and
+replayed through every later implementation. The concept is standard in
+software engineering -- a golden test is a test whose expected output is
+committed -- and its adaptation to flight data is a consequence of the same
+requirement: the reference must not move.
+
+The recording in this thesis has a property that limits what it can prove,
+and the chapter states it: the telemetry link was too slow to carry the
+actuator outputs, so the golden reference contains the sensors' side of the
+loop and not the controller's. A dataset missing the actuator channel can
+validate a filter's behaviour on real noise; it cannot close a controller
+loop.
+
+\section{What the flight-stack chapters test}
+
+\begin{enumerate}[itemsep=3pt]
+  \item Whether the estimator's failure in Chapter~\ref{ch:ekf} is a sensor
+        fault or a configuration fault, judged by the innovation behaviour of
+        Section~\ref{sec:theory-kf} rather than by the variance alone.
+  \item Whether the firmware's reported state can be trusted when the
+        telemetry does not carry it, which is the panel of
+        Chapter~\ref{ch:panel}.
+  \item Whether a custom loop placed inside an existing scheduler is bounded,
+        which is the boot analysis of Chapter~\ref{ch:boot}.
+  \item Whether a simulation validated against the classical loop is a
+        simulation of the right plant, which is Chapter~\ref{ch:dynamics}.
+  \item Whether a recorded dataset can support the claims made from it, which
+        is Chapter~\ref{ch:goldenref}.
+\end{enumerate}
+
+\printbibliography[heading=subbibliography,
+  title={Sources for this chapter}]

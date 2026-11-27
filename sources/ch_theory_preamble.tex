@@ -1,0 +1,45 @@
+% ===========================================================================
+%  Theory chapters: the shared preamble.
+%
+%  Each Part of the thesis opens with one theory chapter, placed ahead of
+%  the implementation chapters it underpins. Their job is to make the
+%  implementation self-contained: a reader who does not already know the
+%  flame-glow drag model, the PID loop, or the time-of-flight equation should
+%  be able to follow the chapters that follow without another book open.
+%
+%  Three rules:
+%    * the theory is not attributed to this project. Nothing here was
+%      measured on this airframe unless the text says so and names the
+%      chapter where the measurement appears;
+%    * where a standard result is taken from one of the supplied reference
+%      texts, it is cited. Quotation is limited to a sentence or two, in
+%      quotes, and no figure or table is copied from a copyrighted work;
+%    * where a number in a later chapter does not follow from the theory in
+%      this one, that discrepancy is the subject of a `recomputed` box --
+%      the same rule the rest of the thesis follows.
+% ===========================================================================
+
+\usepackage[style=numeric-comp,sorting=nyt,giveninits=true,
+            maxnames=3,minnames=1,backend=biber]{biblatex}
+\addbibresource{refs.bib}
+
+% Subject dividers inside a theory chapter. Set as a small rule with a rule
+% above, so that a long chapter reads as a sequence of sections rather than
+% one wall of text.
+\newcommand{\theorypart}[1]{%
+  \par\vspace{1.2ex}%
+  {\color{rulegray}\hrule height 0.4pt}%
+  \par\nopagebreak\vspace{0.6ex}\noindent\textbf{#1}\par\nopagebreak\vspace{0.4ex}}
+
+% A worked example, set off from the text. The captioned title carries the
+% input values so that the arithmetic can be followed without hunting for
+% numbers in the prose.
+\newtcolorbox{worked}[1][]{
+  colback=black!2, colframe=black!35, boxrule=0.5pt,
+  fonttitle=\bfseries, title=Worked example, #1}
+
+% An equation that belongs to the argument: numbered, and referred to by
+% chapter-relative number. Standard \equation already does this; this
+% reminder macro exists so that the theory chapters can mark the handful of
+% results later chapters cite by name.
+\newcommand{\result}[1]{\textup{(#1)}}

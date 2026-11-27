@@ -1,0 +1,290 @@
+\chapter{Foundations: the physical limits of a small quadrotor}
+\label{ch:theory-foundations}
+
+This chapter establishes the vocabulary and the physics that every later
+chapter assumes: what a quadrotor can and cannot do, where its numbers come
+from, and which of those numbers dominate the design. It contains no results
+from this project. Where a chapter later measures something, the measurement is
+there, with its own evidence; this chapter says only what the measurement
+should look like if the aerodynamics, the electronics and the actuators behave
+as established practice says they do.
+
+The principal references are Quan's \emph{Introduction to Multicopter Design
+and Control} \cite{quan2017}, its practical companion \cite{quan2020practice},
+and two McGraw-Hill build guides \cite{evils2017, norris2014}. Where the build
+guides and the control text describe different aircraft they are not
+reconciled; both descriptions are accurate about their own subject.
+
+\section{What a quadrotor is, and why four}
+\label{sec:theory-whyfour}
+
+A quadrotor has four rotors and four control inputs: total thrust and three
+torques -- roll, pitch and yaw. That is the whole of its authority. It has no
+aerodynamic control surface, no cyclic pitch and no collective. Cyclic and
+collective pitch are what make a helicopter a helicopter, and
+\cite{evils2017} spends part of its first chapter distinguishing the two
+because the first reflex of anyone who has watched a helicopter is to look for
+a swash plate.
+
+The consequence is that a quadrotor is \emph{underactuated}: six degrees of
+freedom in pose, four actuators. Horizontal position is not commanded directly.
+It is produced by tilting the thrust vector, which is produced by pitching and
+rolling, which is produced by differential thrust. A translational command
+therefore passes through the rotational dynamics before it can act, and a
+controller that commands position must also, somewhere inside itself, command
+attitude. Chapters~\ref{ch:powersim} and~\ref{ch:dynamics} build that cascade in
+two different ways, one as a sizing and power model, the other as six
+differential equations.
+
+Four rotors rather than three or six is a choice of arithmetic, not of
+fashion. Three fixed-pitch rotors cannot cancel their combined yaw torque; a
+third rotor must be tilted or a servo fitted, and either costs an actuator and a
+failure mode. Six rotors buy redundancy at the cost of splitting the same
+weight over more disc, with the efficiency penalty
+Section~\ref{sec:theory-rotors} quantifies. Four is the smallest number that
+gives full attitude authority with fixed-pitch rotors and simple mixing, and it
+is what a first aircraft in every build guide is
+\cite{norris2014, baichtal2016}.
+
+\subsection{The rotor frame and the mixer}
+
+Take the body frame with $x$ forward, $y$ to the right and $z$ down --
+ArduPilot's convention, and the one Chapter~\ref{ch:dynamics} uses. Number the
+rotors from the front-right and go anticlockwise seen from above: rotors 1 and
+3 turn clockwise, rotors 2 and 4 anticlockwise. Each rotor, at a distance $L$
+from the centre, applies a thrust $T_i$ along $-z$ and a reaction torque
+$\tau_{Q,i}$ about $+z$ whose sign alternates with the direction of spin.
+
+The mixing that turns four rotor thrusts into the four commands is then
+
+\begin{equation}
+\begin{bmatrix} T \\ \tau_\phi \\ \tau_\theta \\ \tau_\psi \end{bmatrix}
+=
+\begin{bmatrix}
+ +1 & +1 & +1 & +1\\
+ -L & +L & +L & -L\\
+ -L & -L & +L & +L\\
+ -\kappa & +\kappa & -\kappa & +\kappa
+\end{bmatrix}
+\begin{bmatrix} T_1 \\ T_2 \\ T_3 \\ T_4 \end{bmatrix},
+\qquad \kappa = \frac{\tau_{Q,i}}{T_i}.
+\label{eq:mixing}
+\end{equation}
+
+This is not a textbook equation in this arrangement; it is the standard mixer
+of every open flight stack, and the signs depend on the frame convention and
+the direction of positive rotation chosen. What matters for the argument is the
+second row. A \emph{roll} is produced by increasing thrust on one side and
+decreasing it on the other, so the total thrust is unchanged and the aircraft
+does not climb while it rolls. Attitude authority that costs no altitude is the
+reason the fixed-pitch quadrotor flies at all, and the reason the rate loop of
+Chapter~\ref{ch:rate} can be tuned without fighting the altitude loop.
+
+The fourth row carries the yaw. Because $\kappa$ is small -- of order
+\num{e-2}\,m in the units of \eqref{eq:ctcq} below -- yaw authority is far
+weaker than roll and pitch. A quadrotor yaws slowly, and its yaw loop is always
+the one that runs out of authority first. That asymmetry appears in every later
+chapter and is not a tuning error.
+
+\section{The rotor: thrust, torque and figure of merit}
+\label{sec:theory-rotors}
+
+\subsection{Momentum theory in one paragraph}
+
+A rotor is a compressor of air. In hover it takes quiescent air and gives it a
+downward velocity $v_i$ at the disc. The mass flow through a disc of area $A$
+is $\rho A v_i$, and the thrust is the rate of change of momentum,
+$T = \rho A v_i (2v_i)$: twice $v_i$, because the momentum theorem applied over
+the whole stream tube puts the final velocity at twice the velocity at the disc.
+Setting $T = W = mg$ for hover gives the induced velocity
+
+\begin{equation}
+v_h = \sqrt{\frac{W}{2\rho A}},
+\label{eq:vinduced}
+\end{equation}
+
+and the induced power $P_i = W v_h$ that the rotor must add to the air. The
+minimum power to hold a mass $m$ up therefore does not depend on the number of
+rotors -- $W$ and total disc area $A$ are unchanged by subdivision -- which is
+the first surprise of multicopter design and the reason that adding rotors does
+not make an aircraft more efficient. What subdivision does change is the
+\emph{radius} of each disc, and the next subsection shows what that costs. The
+derivation above is the standard momentum result; \cite[ch.~4]{quan2017}
+follows it through with the flow states labelled, and a reader who wants the
+full stream-tube picture should read there.
+
+\subsection{Figure of merit, and why small rotors are inefficient}
+
+A real rotor needs more power than induced power, for profile drag and for the
+wake. The ratio is the figure of merit, $FM = P_i / P$, and for a good small
+propeller it lies between \num{0.4} and \num{0.7}. The remainder -- the profile
+power -- does not fall with rotor radius as induced power does: it scales with
+blade area and with the square of tip speed, so at fixed disc area, splitting
+the area among more and smaller rotors raises the profile power and lowers the
+figure of merit.
+
+\begin{finding}[title={Small rotors are inefficient by construction}]
+For a fixed total disc area, more and smaller rotors mean more profile loss, a
+lower figure of merit, and a larger fraction of the electrical power spent
+beating the air aside rather than lifting the aircraft. No controller and no
+tuning recovers that; it is a property of the propeller. The efficiency a
+large rotor has is bought back on a small aircraft by larger propellers run
+more slowly, which that aircraft usually cannot do, because the propellers
+would strike each other and the ground.
+\end{finding}
+
+The rotor's thrust and torque are characterised by coefficients $C_T$ and $C_Q$
+defined by
+
+\begin{equation}
+T = C_T \rho n^2 D^4, \qquad
+Q = C_Q \rho n^2 D^5,
+\label{eq:ctcq}
+\end{equation}
+
+with $n$ the rotational speed in revolutions per second and $D$ the diameter
+\cite[ch.~4]{quan2017}. The ratio $Q/T = (C_Q/C_T)\,D$ is independent of speed,
+which is why $\kappa$ in \eqref{eq:mixing} is a constant for a given propeller,
+and why a yaw command is a monotone function of thrust. At the low Reynolds
+number of a small blade $C_T$ and $C_Q$ are not quite constant, $C_Q$ falls
+slightly faster than $C_T$ with speed, and $\kappa$ therefore drifts with
+throttle. That drift is a real effect on small aircraft and one more reason the
+yaw loop is the hard one.
+
+\subsection{Battery voltage as a design variable}
+
+The one rotor variable that is really an electrical decision is the cell count.
+Raising the voltage makes the motor turn faster at any throttle, so $T$ rises
+as $n^2$ at fixed throttle -- except that it does not, because the motor's
+back-EMF also rises with $n$ and the operating point settles where the motor
+torque curve crosses the propeller's load. For the same motor and propeller,
+the hover point moves to a higher rotational speed and a lower current per unit
+thrust, with the electrical power roughly flat: the extra voltage buys rpm and
+gives back efficiency. On a small airframe the felt difference between a
+\SI{3}{S} and a \SI{4}{S} pack is therefore authority -- the aircraft can
+accelerate harder -- more than endurance. \cite{quan2020practice} makes this
+comparison directly on a test rig, and the numbers there are the numbers a
+designer should expect.
+
+This project flies \SI{3}{S} because the kit's ESCs, motors and airframe were
+rated for it, not because the choice was optimised. Chapter~\ref{ch:propulsion}
+recomputes hover from the airframe's own stated parameters and examines what the
+reported figures imply.
+
+\section{Electrical power and the energy budget}
+\label{sec:theory-energy}
+
+The electrical power drawn at hover is the shaft power divided by the motor and
+ESC efficiencies, and the endurance is the usable energy divided by that power:
+
+\begin{equation}
+t_{\text{hover}} = \frac{\eta_{\text{DoD}}\,E}{P_{\text{elec}}},
+\qquad E = C_b V_{\text{nominal}},
+\label{eq:endurance}
+\end{equation}
+
+with $C_b$ the pack capacity. Two terms in that formula are routinely misused.
+The first is $\eta_{\text{DoD}}$, depth of discharge. A lithium-polymer pack
+delivered to its nominal capacity every cycle ages several times faster than one
+discharged to \num{0.8}, and the last part of a discharge curve is delivered at a
+voltage so low that the motors can no longer hold rpm. A usable fraction of
+\num{0.8} is optimistic for a pack flown to cut-off and \num{0.7} is realistic;
+Chapter~\ref{ch:propulsion} uses \num{0.85} and says so.
+
+The second is that $P_{\text{elec}}$ is not constant. It rises as the pack
+discharges, because the aircraft must hold rpm against falling voltage and the
+current rises to compensate. Endurance computed from a nominal voltage and a
+current measured at mid-charge is therefore several per cent optimistic. Both
+effects are discussed in the build guides -- \cite{norris2014} and
+\cite{baichtal2016} both warn against discharging past about
+\num{3.5}\,V per cell -- and both matter here because, as
+Chapter~\ref{ch:params} records, the battery failsafe on this airframe was
+disabled entirely.
+
+\begin{worked}[title={Two quoted endurances for one aircraft}]
+For the airframe of Chapter~\ref{ch:propulsion}: \SI{0.6}{kg} all-up,
+a \SI{3}{S} \SI{1300}{mAh} pack ($E = \SI{14.43}{Wh}$ at \SI{11.1}{V}), and the
+document's own reported battery current of \SI{20.93}{A} with
+$\eta_{\text{DoD}} = \num{0.85}$. Equation~\eqref{eq:endurance} gives
+$t = 0.85\times 14.43 / (11.1 \times 20.93) = \SI{0.0527}{h} =
+\SI{3.16}{min}$, which is the \SI{3.17}{min} the document reports, so the
+arithmetic there is right. The same model with the current the document's own
+motor equations produce -- \SI{5.97}{A} -- gives \SI{11.1}{min}.
+\end{worked}
+
+The worked example is deliberately two numbers from one equation. Both cannot
+describe the same aircraft, and Chapter~\ref{ch:propulsion} locates the
+discrepancy in the ESC stage of the chain rather than in the battery: the
+battery formula faithfully propagates an upstream current that is itself wrong.
+The lesson generalises. An endurance figure is only as good as the current
+feeding it, and a chain of self-consistent arithmetic can carry a single
+erroneous input all the way to a plausible-looking output.
+
+\section{Actuation: the ESC as an interface}
+\label{sec:theory-esc}
+
+The flight controller does not drive a motor. It sends a pulse-width-modulated
+signal to an electronic speed controller, which commutates the three phases of
+a brushless motor at a rate the pulse width sets. \cite{norris2014} states the
+interface plainly: ``The primary purpose of an electronic speed controller
+(ESC) is to supply power to a motor that is proportional to its control input,
+which is normally a servo-type signal.''
+
+That sentence contains a whole class of failure. The ESC's output is
+\emph{proportional to its input}, not to thrust: pulse width maps roughly
+linearly to rotor speed above a dead band, rotor speed maps quadratically to
+thrust, and both depend on pack voltage. A controller commanding an ESC is
+therefore commanding, at best, rpm. Every thrust linearisation happens in the
+controller, and all of it is approximate.
+
+Three properties of the interface matter more than its transfer function:
+
+\begin{enumerate}[itemsep=2pt]
+  \item \textbf{It is unidirectional.} A conventional ESC does not report back.
+        Whether the motor turns, and how fast, is unknown to the controller
+        unless a separate sensor says so. Telemetry-capable ESCs and serial
+        protocols such as DShot change this; neither is present on this
+        airframe.
+  \item \textbf{It is a power device beside a signal wire.} An ESC switching
+        tens of amperes at tens of kilohertz radiates into the same harness that
+        carries the IMU bus and the receiver's pulses.
+        Chapter~\ref{ch:theory-link} treats that as its own subject, because it
+        is the commonest source of the interference that estimators later have
+        to reject.
+  \item \textbf{It fails silently or catastrophically.} A fixed-pitch
+        quadrotor has no graceful degradation: losing one rotor of four removes
+        both its thrust and its share of the yaw balance. It cannot glide.
+\end{enumerate}
+
+The third property is why the arming checks audited in Chapter~\ref{ch:params}
+matter as much as they do. With four rotors and no redundancy, the pre-flight
+check is not a formality; it is the only defence against the class of failure
+the aircraft cannot survive.
+
+\section{What this chapter predicts}
+\label{sec:theory-foundations-predict}
+
+Four predictions follow from the physics above, and each is tested in a later
+chapter:
+
+\begin{enumerate}[itemsep=3pt]
+  \item Rotor profile drag dominates the power budget at this disc loading, so
+        a quoted kit endurance is optimistic
+        (tested in Chapter~\ref{ch:propulsion}).
+  \item Yaw is the weakest axis, because $\kappa$ is small and drifts with
+        throttle (tested in Chapter~\ref{ch:rate}).
+  \item Endurance is sensitive to depth of discharge and to pack age, so a
+        flown endurance shorter than the prediction is expected and not by
+        itself a fault (Chapter~\ref{ch:params}).
+  \item Vertical position cannot be held from an accelerometer alone, because
+        double integration amplifies bias without bound, so an independent range
+        sensor is required indoors -- which is why a time-of-flight LiDAR is
+        fitted at all (Chapter~\ref{ch:lidar}).
+\end{enumerate}
+
+None of these is a result of this project. They are the ordinary behaviour of a
+small quadrotor. The later chapters are worth reading because they show an
+aircraft doing, or failing to do, exactly what this chapter says it should.
+
+\printbibliography[heading=subbibliography,
+  title={Sources for this chapter}]

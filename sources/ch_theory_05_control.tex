@@ -1,0 +1,190 @@
+\chapter{Custom-control theory: sampling, discrete stability and the limits of what a board can do}
+\label{ch:theory-control}
+
+Part~\ref{part:control} contains the only controller in this thesis that was
+written by its author and run on real hardware: a rate loop on a Raspberry Pi
+Pico 2W, computed at \SI{400}{Hz}, validated against recorded data, and never
+connected to an ESC. The four implementation chapters are about that loop --
+its bring-up, its gains, its evidence, and its source. This chapter is about
+the theory a reader needs to judge those four, and about one question that
+the implementation chapters raise but do not answer: what does it mean to run a
+control law at a stated rate on a particular processor, and when does that
+claim stop being true?
+
+\section{A control law is a discrete-time system}
+\label{sec:theory-discrete}
+
+A loop implemented in software is not the continuous controller of
+\eqref{eq:pid}. It is sampled: the sensor is read at $t_k$, the output is
+computed and held until $t_{k+1}$. The $\mathcal{Z}$-domain equivalent of a
+proportional--integral--derivative loop sampled at $T$ is
+
+\begin{equation}
+C(z) = K_p + K_i \frac{T}{2}\,\frac{z+1}{z-1}
++ \frac{K_d}{T}\,\frac{z-1}{z},
+\label{eq:pidz}
+\end{equation}
+
+and the last term is where discretisation bites. The exact derivative gain in
+continuous time becomes an amplification of the difference between consecutive
+samples, divided by $T$. It scales as $1/T$ while the noise between samples
+does not, so halving the period doubles the derivative gain against noise
+unless $K_d$ is scaled with it. Every headache of derivative filtering is in
+that one ratio.
+
+The integral term is the other half. In the discrete form it is not a
+continuous accumulation but a sum of products, and its anti-windup must be
+implemented explicitly: the output commanded of an ESC is bounded, and an
+integrator that keeps summing while the output is saturated will take as long
+to unwind as it took to wind. On this project's loop the integrator is bounded
+and the loop is saturable, which is the right order of defensive design; the
+chapters do not claim more than that.
+
+Two further rules apply to the loop as written in the Pico chapters:
+
+\begin{enumerate}[itemsep=2pt]
+  \item \textbf{The sample period must be measured, not assumed.} A loop that
+        calls a timer and trusts its nominal period reports \SI{400}{Hz} while
+        running at whatever the timer delivers. The Pico's loop is instrumented:
+        Chapter~\ref{ch:pico} reports the loop counter and the heartbeat
+        interval, and Chapter~\ref{ch:validation} uses those counters as
+        evidence about rate.
+  \item \textbf{The plant between samples is a zero-order hold.} The ESC
+        receives a command and holds it until the next; the motor's response
+        contains a first-order lag whose time constant is comparable to the
+        sample period. A discrete stability analysis that ignores the hold
+        will overstate the achievable bandwidth, and by more than a factor of
+        two at the frequencies of interest here.
+\end{enumerate}
+
+\section{Discrete stability, and why the margin shrinks}
+\label{sec:theory-margin}
+
+A sampled loop is stable when its closed-loop poles lie inside the unit circle.
+Gain margin and phase margin remain meaningful, but they must be evaluated with
+the sample rate included. Practically, a loop keeps roughly the margin it was
+designed for up to about a tenth of its sample frequency and loses phase margin
+quickly beyond that, because the zero-order hold adds half a sample of delay. A
+\SI{400}{Hz} loop therefore has its intended margin up to about \SI{40}{Hz} of
+crossover and little beyond \SI{80}{Hz}.
+
+The same statement in engineering terms is the one the rate chapter needs:
+
+\begin{finding}[title={The loop period caps the bandwidth}]
+A \SI{400}{Hz} loop keeps its intended phase margin up to about \SI{40}{Hz} of
+crossover and little beyond \SI{80}{Hz}. The period sets a ceiling on bandwidth,
+not a target. If a plant's
+phase lag at the intended crossover exceeds what a \SI{45}{\degree} margin
+allows at that sample rate, the cure is a higher rate or a slower loop -- it
+is not a larger gain. The chapters that tune this loop use the sample rate to
+explain why a gain that looked correct in simulation destabilised the
+crossover in reality, and the reason is always phase, never amplitude.
+\end{finding}
+
+\section{Validation against recorded data, and what it can prove}
+\label{sec:theory-replay}
+
+The Pico's controller was validated by replaying recorded attitude responses
+through it. That is a legitimate and cheap form of evidence, and it has two
+limits that must be stated whenever a replay result is quoted.
+
+\begin{enumerate}[itemsep=3pt]
+  \item \textbf{A replay has no feedback.} The recorded attitude was produced
+        by the real vehicle under the real controller, not under the
+        controller being tested. Replaying the record through a different
+        controller computes what the different controller \emph{would have
+        commanded}, not what the vehicle would have done. That is a
+        feedforward test of the controller's arithmetic, and it is useful
+        for that; it cannot close the loop.
+  \item \textbf{A replay inherits the record's sensor noise.} The noise that
+        made the derivative term work hard in the real aircraft is present in
+        the record, which is an advantage: a replay tests the loop's
+        robustness against the real noise, and a loop that survives it is
+        better understood than one tested only on clean simulation input.
+\end{enumerate}
+
+The combination -- synthetic closed-loop simulation for the loop's behaviour,
+real-record replay for its arithmetic and its noise tolerance -- is exactly
+the two-source evidence that the validation chapter uses. Neither source alone
+is sufficient, and the chapter is careful not to present either as a flight.
+
+\section{Shadow control, and the ethics of a controller that is not connected}
+\label{sec:theory-shadow}
+
+A controller running in parallel with the real one, comparing its output to
+the real one's and never commanding the actuators, is a \emph{shadow}
+controller. It is the standard way to bring a new control law onto an
+aircraft that already flies, and it isolates the new law from the aircraft's
+behaviour entirely: whatever the shadow controller computes cannot affect the
+flight.
+
+The structure has a price that the Pico chapters state openly. A shadow
+controller's evidence is a comparison of two command streams, and a
+comparison cannot show that the new controller would have controlled the
+aircraft -- only that it would have commanded a similar signal in the same
+conditions. The step from ``similar command'' to ``would have flown'' is a
+step that has to be taken by someone flying it, with the knowledge that the
+comparison supports it and no more. On this project that step was never taken,
+and the verdict of Chapter~\ref{ch:pico} says so.
+
+There is a second cost, less often admitted: a shadow controller that is
+computed at \SI{400}{Hz} and never used still consumes the processor's
+attention. On the Pico, the control task has the highest priority and the
+MAVLink listener sits below it, so a shadow loop that overruns starves the
+link. The loop counter and the heartbeat interval are therefore not
+instrumentation -- they are the evidence of whether the experiment was even
+running as intended.
+
+\section{The limits of a microcontroller as a flight controller}
+\label{sec:theory-mcu}
+
+The Pico 2W chapter recites the intent of the August presentation: a
+clean-sheet Pico airframe with a new flight stack. It was not carried out, and
+the reasons are worth stating in theory rather than as a list of
+inconveniences.
+
+\begin{enumerate}[itemsep=3pt]
+  \item \textbf{Every capability of a flight stack must be reimplemented.}
+        ArduPilot is not one controller; it is a scheduler, an estimator, a
+        parameter system, a telemetry layer, an arming logic, a failsafe
+        system, a logging system and a mixer. A clean-sheet flight controller
+        is a reimplementation of all of them, and the project that intends it
+        usually discovers the list's length after the control law works.
+  \item \textbf{Safety functions take precedence over control functions.} The
+        arming checks, the failsafes and the logging are not features to add
+        later; they are the conditions under which a control law may run at
+        all.
+  \item \textbf{The processor is rarely the binding constraint.} An RP2350 has
+        ample arithmetic capacity for a rate loop and ample memory for a
+        mixer. The constraint is the software above the loop, and the amount of
+        validated code behind it.
+  \item \textbf{A dual-architecture micro-controller is not a flight controller.}
+        The Pico 2W's wireless module and its two ARM cores make it an
+        excellent platform for a supervisor or an experimental tier. They do
+        not provide the redundancy, the brown-out behaviour or the failsafe
+        authority that a flight controller needs, and designing those is the
+        task the clean-sheet intent skipped.
+\end{enumerate}
+
+That is why this thesis's contribution sits where it does: a real control law,
+run at a real rate on a real processor, with its evidence explicit and its
+authority zero. A negative result, honestly bounded, is the correct outcome of
+that design, and it is more useful to the next person than a positive claim
+without evidence.
+
+\section{What the custom-control chapters test}
+
+\begin{enumerate}[itemsep=3pt]
+  \item Whether the loop runs at its stated rate, measured rather than assumed
+        (Chapter~\ref{ch:pico}).
+  \item Whether the gains are stable on the real plant's delay and noise, and
+        where they fail (Chapter~\ref{ch:rate}).
+  \item Whether a replay validates the loop or merely exercises its arithmetic
+        (Chapter~\ref{ch:validation}).
+  \item Whether a law with no authority over an actuator has been described as
+        what it is (Chapter~\ref{ch:pico}, and the verdict in
+        Chapter~\ref{ch:notready}).
+\end{enumerate}
+
+\printbibliography[heading=subbibliography,
+  title={Sources for this chapter}]

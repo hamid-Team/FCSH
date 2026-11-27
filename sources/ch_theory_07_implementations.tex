@@ -1,0 +1,135 @@
+\chapter{From a part to an article}
+\label{ch:theory-integration}
+
+Part~\ref{part:hw} describes three implementations and compares them. This
+short chapter is about the step that all three have in common and none of them
+completed: turning a part that works on a bench into an aircraft that can be
+flown, and eventually into an article that someone else could buy or build.
+It contains no results from this project. It is here because
+Part~\ref{part:hw} is full of parts -- a processor, a dev board, an autopilot, a
+radio, a printed circuit board -- and the theory of how parts become an article
+is the part of the discipline that the build guides describe and the control
+texts usually omit.
+
+\section{Demonstration, prototype, product}
+
+Each of those three words names a different stage of verification, and the
+three are routinely confused.
+
+\begin{description}[itemsep=3pt]
+  \item[Demonstration.] The behaviour was shown once, under stated conditions,
+        by the author. Evidence: a log, a photograph, a video. It is a valid
+        and useful stage, and it says nothing about repeatability.
+  \item[Prototype.] The behaviour was shown repeatedly, by someone other than
+        the author or by the author on a stated procedure, with the conditions
+        recorded. Evidence: repeated logs, a procedure, a stated failure rate.
+  \item[Product.] The behaviour is guaranteed within a stated envelope, and
+        outside it the system fails to a stated safe state. Evidence: a
+        qualification record, a failure-modes analysis, an envelope statement.
+\end{description}
+
+Almost every claim in an undergraduate thesis is a demonstration, and there is
+nothing wrong with that -- provided the word is used. The failure mode is a
+demonstration described as if it were a product, and the reason it is common
+is that the sentence ``it worked'' is the same in all three cases. The
+discipline is to add the third clause: for this aircraft, at what conditions,
+and with what authority.
+
+The board descriptions in this Part adopt that discipline explicitly. The
+Pixhawk's "it flies" is a product-level statement about a piece of commercial
+equipment and a demonstration-level statement about this airframe with these
+parameters. The Pico's "it runs" is a demonstration-level statement about a
+control law. The F303's "it compiles" is a demonstration-level statement about
+a toolchain.
+
+\section{Silicon economics, and why the cheapest part loses}
+
+A processor costs what it costs; the system around it costs what the
+engineer's time costs. On this project the Pico 2W sells for about
+\SI{7}{USD} and the Pixhawk 2.4.8 for about \SI{60}{USD}, and the Pico took
+substantially more engineering time to reach a working state than the Pixhawk
+-- because the Pixhawk arrived with a flight stack already inside it. That
+is the whole of the comparison in one paragraph, and it is the
+most transferable lesson in this thesis.
+
+The economics is the reverse of the usual intuition. In a car, a cheap sensor
+is cheap because millions are made; in a flight controller, the bill of
+materials is a small fraction of the cost, and the dominant term is
+\emph{validated software}. A child board does not contain a flight stack, and
+the effort to write one is measured in person-years. Where a validated stack
+exists and can be used, using it is almost always correct, and the engineering
+effort goes into the application layer. Where no stack exists -- a novel
+actuator, an unusual sensor, a constraint no autopilot supports -- the option
+of writing one opens, and it is a large project, not a small one.
+
+\section{The printed circuit board as the end of a prototype}
+
+A breadboard is a model of a circuit; a printed circuit board is the circuit.
+Between them are the decisions that determine whether the model was adequate:
+
+\begin{enumerate}[itemsep=2pt]
+  \item \textbf{The connector is part of the design.} Spring contacts and
+        jumper wires introduce resistance, inductance and intermittent faults
+        that no amount of firmware cures. A board that mates through a proper
+        connector is a different object from the same schematic on a
+        breadboard.
+  \item \textbf{Grounds carry a design.} On a board, the ground plane is a
+        statement about return paths, and a signal crossed by a ground
+        discontinuity radiates. On a breadboard the same signal simply works,
+        which is not evidence about the board.
+  \item \textbf{The first article is the test.} No board is proven until one
+        instance has been assembled, powered with a current-limited supply,
+        brought up with the firmware it was designed for, and found to fail in
+        the ways the designer anticipated. A schematic review is not a test.
+\end{enumerate}
+
+The PCB chapter of this Part records a design that was drawn, checked,
+re-laid-out and never fabricated. That is a demonstration of a design method,
+not of a board, and it is labelled as such.
+
+\section{Choosing a technology: the honest comparison}
+
+The comparison chapter of this Part, and its decision matrix, compare the three
+processors on seven axes. A weighted matrix is not a proof, and the thesis says
+so. What a comparison can legitimately do is:
+
+\begin{itemize}[itemsep=2pt]
+  \item make the criteria explicit, so that a reader who weights them
+        differently can recompute;
+  \item preserve the raw scores, so that the conclusion can be checked;
+  \item state which of the criteria were \emph{measured} and which were
+        \emph{judged}.
+\end{itemize}
+
+The last is the one that matters most. "Actuation proven: Pixhawk 5, Pico 1" is
+a measurement on this project -- the Pixhawk had flown and the Pico had not.
+"Ecosystem: Pixhawk 5, Pico 2" is a judgement, well-founded but not measured.
+Mixing the two into a single total makes the judgement look measured, and that
+is the specific dishonesty a good comparison avoids. Where a total is given at
+all, it is given to make the reasoning visible and not as a verdict; that
+sentence appears in the comparison chapter, and it is meant.
+
+\section{What this chapter predicts for the three implementations}
+
+Against the vocabulary above, this project's three boards are:
+
+\begin{description}[itemsep=2pt]
+  \item[The Pixhawk] a product of commercial equipment, used with a
+        demonstration-level configuration for this airframe. Its verdict is
+        ``flew'', with the parameters it flew with audited separately.
+  \item[The Pico] a demonstration of a control law on a real processor, with
+        the law's authority stated as zero. Its verdict is ``runs, and was
+        never allowed to fly''.
+  \item[The STM32F303] a demonstration of a toolchain, in three variants
+        under one name, none of which includes the specific device that the
+        project's documents describe. Its verdict is ``compiles, not
+        brought up''.
+\end{description}
+
+The value of the Part is not the verdicts individually; it is that the three
+verdicts are expressed in a single vocabulary, on the same aircraft, in the
+same project. That is what makes a comparison possible at all, and it is the
+reason the comparison is not a table of adjectives.
+
+\printbibliography[heading=subbibliography,
+  title={Sources for this chapter}]
