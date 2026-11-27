@@ -9,42 +9,49 @@
 ' =====================================================================
 
 
-state "Pixhawk - ArduCopter 3.6.12" as Pixhawk {
+state "Pixhawk (ArduCopter)" as Pixhawk {
   [*] --> BOOT
   BOOT --> INIT : power on
   INIT --> CALIBRATE : board init, sensors
   CALIBRATE --> PRE_ARM : parameters loaded
   PRE_ARM --> ARMED : ARMING_CHECK\n(= 0 in this build)
-  ARMED --> READY : DISARM
-  READY --> PRE_ARM : throttle low + arm switch
+  ARMED -down-> READY : DISARM
+  READY -left-> PRE_ARM : throttle low + arm switch
   ARMED --> FAILSAFE : RC loss / throttle failsafe
-  FAILSAFE --> READY : recover / disarm
+  FAILSAFE -up-> READY : recover / disarm
 }
 
-state "Pico 2W - shadow, never arms" as Pico {
+state "Pico 2W (shadow)" as Pico {
   [*] --> PICO_BOOT
   PICO_BOOT --> LINK_SEARCH : UART1 up
-  LINK_SEARCH --> LISTENING : HEARTBEAT from sysid 1
-  LISTENING --> MRAC_RUN : ATTITUDE stream, 400 Hz
+  LINK_SEARCH --> LISTENING : HEARTBEAT, sysid 1
+  LISTENING --> MRAC_RUN : ATTITUDE, 400 Hz
   MRAC_RUN --> LISTENING : link lost
-  MRAC_RUN --> LOGGING : replay 25 548 samples
+  MRAC_RUN --> LOGGING : replay
 }
 
-Pixhawk -right-> Pico : SERIAL4 115200\n(read-only observer)
+Pixhawk -down-> Pico : SERIAL4 115200\nobserver only
 
-note right of ARMED
-  Defects recorded in the
-  flown configuration:
-  ARMING_CHECK = 0
-  COMPASS_USE = 0
+note bottom of ARMED
+  Flown configuration:
+  ARMING_CHECK = 0, COMPASS_USE = 0
 end note
 
-note right of MRAC_RUN
-  Computes a correction.
-  No armed state, no output
-  path to an ESC.
+
+note bottom of MRAC_RUN
+  Computes a correction: no armed
+  state, no output path to an ESC.
 end note
 
+skinparam nodesep 10
+skinparam ranksep 20
+skinparam state {
+  BackgroundColor #F7F7F7
+  BorderColor #555555
+  FontSize 14
+}
+skinparam ArrowFontSize 12
+skinparam Padding 2
 note bottom of FAILSAFE
   FS_THR_VALUE was 975,
   later 1050.

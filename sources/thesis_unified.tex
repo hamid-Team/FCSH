@@ -423,7 +423,7 @@ crossed; only three wires are used.}
 \end{tabular}
 \end{table}
 
-\begin{corrected}[title={The corrected pin map}]
+\begin{corrected}[title={Corrected earlier statement; number c15: The corrected pin map}]
 Table~\ref{tab:hw:pico:pins} reproduces the August presentation, and in one
 respect it is wrong for the board that was built: it assigns GP4 and GP5 to PWM
 outputs 3 and 4. On the built board GP4/GP5 are the UART1 pair that carries
@@ -733,7 +733,7 @@ unambiguous: it ``sends a simple `HEARTBEAT 1' string over USB every second
 \texttt{mavlink-router} can forward a text string; a ground station cannot use
 it.
 
-\begin{corrected}[title={``Telemetry over LTE'' is a transport result}]
+\begin{corrected}[title={Corrected earlier statement; number c16: ``Telemetry over LTE'' is a transport result}]
 The success criterion in the LTE documents -- ``the ground station shows a
 heartbeat from the flight controller over the LTE link'' -- is met by a string
 that begins with the word HEARTBEAT. It demonstrates the cellular path. It does
@@ -782,7 +782,7 @@ which is exactly the right first bring-up instrument. The July HITL tutorial
 described in Section~\ref{sec:hw:hitl} goes further and closes the mixer loop;
 what follows here is the August work, which did not.
 
-\begin{corrected}[title={``The PWM driver never pulsed''}]
+\begin{corrected}[title={Corrected earlier statement; number c17: ``The PWM driver never pulsed''}]
 This chapter first stated that the PWM stage produced no measurable pulse and
 that the documents gave no resolution. That is true of the August FreeRTOS-era
 bring-up but not of the board. The July HITL bench
@@ -1093,7 +1093,7 @@ parameter definitions and the 13--14 November dump (\texttt{pixNov13.param}).}
 \end{tabular}
 \end{table}
 
-\begin{corrected}[title={\texttt{FRAME\_TYPE = 10} is not an X configuration}]
+\begin{corrected}[title={Corrected earlier statement; number c18: \texttt{FRAME\_TYPE = 10} is not an X configuration}]
 In ArduCopter 3.6.12 the parameter takes \texttt{0:Plus, 1:X, 2:V, 3:H,
 4:V-Tail, 5:A-Tail, 10:Y6B}. A value of 10 selects the six-motor Y frame, so
 the quad would be mixing four outputs for a six-motor geometry. The aircraft
@@ -1216,7 +1216,7 @@ Custom firmware & panel built and flashed; 12 API errors resolved \\
 Two incidents are recorded in the project's own documents and both are the same
 mistake: \emph{a claim of success whose evidence could not fail}.
 
-\begin{corrected}[title={Incident 1: the companion-computer link}]
+\begin{corrected}[title={Corrected earlier statement; number c19: Incident 1: the companion-computer link}]
 The Pi Zero bridge printed \texttt{MAVLink connection ready} on every start.
 The message came from a line that ran unconditionally, after opening the wrong
 UART at the wrong baud. \texttt{SERIAL2\_BAUD} was 57 when the intended value
@@ -1225,7 +1225,7 @@ produced identical output. The link is now checked by a tool that proves both
 directions and exits non-zero on silence.
 \end{corrected}
 
-\begin{corrected}[title={Incident 2: the compass}]
+\begin{corrected}[title={Corrected earlier statement; number c20: Incident 2: the compass}]
 The first parameter audit recorded the internal compass as ``permanently
 failed''. The second audit, on the same airframe, read a valid field from it.
 The first measurement was wrong, and the conclusion built on it -- that only
@@ -1296,7 +1296,7 @@ decision function with hysteresis and a defined behaviour when two links
 disagree. The project has three transports and a fourth component, the RTL-SDR,
 that can watch the spectrum but is not connected to any switch.
 
-\begin{corrected}[title={A failover rule \emph{was} specified; it was never built}]
+\begin{corrected}[title={Corrected earlier statement; number c21: A failover rule \emph{was} specified; it was never built}]
 This finding first said the decision function ``was never written'', as though no
 one had considered it. One document specifies it precisely: \emph{if LTE
 latency exceeds \SI{200}{ms}, fall back to the SiK radio}, with a stated success
@@ -1453,7 +1453,7 @@ fail loudly instead of hanging: without them a busy or missing carrier waits
 out the timeout and appears to succeed.
 \end{finding}
 
-\begin{corrected}[title={The PLMN mismatch was resolved, not outstanding}]
+\begin{corrected}[title={Corrected earlier statement; number c22: The PLMN mismatch was resolved, not outstanding}]
 The paragraph above calls the PLMN mismatch the chapter's most discussed fault.
 A later summary of the project records it under \emph{completed} work --
 ``PLMN correction to 001/01'' -- and a document reporting the S1 Setup
@@ -1502,7 +1502,7 @@ place in the project where an independent instrument confirmed the eNodeB was
 transmitting, and the agreement is a stronger check than the scripts
 themselves claim.
 
-\begin{corrected}[title={The eNodeB is on EARFCN 1200, not 2685}]
+\begin{corrected}[title={Corrected earlier statement; number c23: The eNodeB is on EARFCN 1200, not 2685}]
 Table~\ref{tab:hw:links:lte} gave the srsRAN eNodeB as ``Band~3, EARFCN 2685''.
 Every source document gives 1200 for the downlink and 19500 for the uplink, and
 the \texttt{enb.conf} of Appendix~\ref{app:lte} confirms it. The two figures are

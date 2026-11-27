@@ -153,7 +153,7 @@ bench log of this project.
 \end{tabular}
 \end{table}
 
-\begin{corrected}[title={\texttt{spool} state is not readable here}]
+\begin{corrected}[title={Corrected earlier statement; number c7: \texttt{spool} state is not readable here}]
 The template calls \texttt{motors->get\_spool\_state()}. It compiled only after
 the spool field was removed, because on this build the method is not reachable
 through the \texttt{AP\_MotorsMulticopter} pointer as used here (panel error~10,
@@ -177,7 +177,7 @@ Chapter~\ref{ch:panel}). The API table above records what the reference document
 \end{tabular}
 \end{table}
 
-\begin{corrected}[title={\texttt{battery.remaining()} is not available on 3.6.12}]
+\begin{corrected}[title={Corrected earlier statement; number c8: \texttt{battery.remaining()} is not available on 3.6.12}]
 The percentage call was added to \texttt{AP\_BattMonitor} after this firmware
 version (panel error~11). It was removed from the panel. Percentage has to come
 from the ground station's \texttt{status BATTERY}, or be computed from
@@ -307,7 +307,7 @@ Total & -- & $\mathbf{>\SI{110}{\degree}}$ \\
 The logging extension adds a message type \texttt{0x51} carrying roll, pitch,
 yaw, position, volts, amps and arm state.
 
-\begin{corrected}[title={``Message type 0x51 coexists with Appendix~4's 0x50.''}]
+\begin{corrected}[title={Corrected earlier statement; number c9: ``Message type 0x51 coexists with Appendix~4's 0x50.''}]
 On 3.6.12, a user log message is registered with
 \texttt{DataFlash\_Logging::add\_log\_message()} and the numeric type is assigned
 by the logger from the available block range; it is not chosen by the caller. The
