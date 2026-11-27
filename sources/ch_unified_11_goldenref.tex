@@ -13,6 +13,32 @@ microseconds apart are stored microseconds apart. The result is a dataset that
 can be replayed offline, which is what "golden reference" means here: a fixed
 recording against which any future controller can be compared.
 
+\subsection{The stack is a taught one, and that is part of the route's case}
+
+The choice of ROS~2 with a MAVLink bridge was not this project's invention.
+The same combination -- ROS middleware, the Gazebo simulator, Python, and a
+MAVLink bridge to a flight controller -- is the published basis of a remote,
+project-based drone course that has been run for university students
+\cite{canas2020course}. Its authors describe the curriculum as built on the
+middleware that they call, fairly, the de-facto standard for robot
+programming.
+
+Two uses of that fact.
+
+\begin{enumerate}[itemsep=2pt]
+  \item \textbf{It supports the choice rather than excusing it.} Phase~A's
+        route was correct: a standard, documented, widely used stack, with
+        material that can be followed and tools that can be asked for help.
+        That the frames did not flow is therefore not evidence against the
+        stack, and this thesis does not claim it.
+  \item \textbf{It locates the fault precisely.} A taught stack that works in
+        a course, with the same bridge and the same message definitions, means
+        the failure here was in configuration and in the link -- which is where
+        the rest of Part~IV found it: a port opened that existed but was the
+        wrong one, a parameter accepted and ignored. A novel stack failing is
+        ambiguous; a standard stack failing is a specific, findable defect.
+\end{enumerate}
+
 \section{The bridge}
 
 The Pixhawk was connected to an Ubuntu 24.04 host over the SiK telemetry radio,

@@ -107,6 +107,49 @@ Its first row produces thrust; the next three produce roll, pitch and yaw
 moments. This is the whole of the mixer's model, and it is where a wrong motor
 direction or a wrong frame copy would show up as a sign error.
 
+The matrix is square here, and that is what makes it easy to read offline: four
+rotor speeds, four commands, and a sign error shows as a sign error. It is a
+special case of a problem the multirotor literature treats more generally.
+Control allocation -- distributing a demanded force and moment across whatever
+actuators an airframe has -- is what \emph{any} rotor configuration requires:
+the number of rotors may exceed the number of commands, the arms may be
+unequal, and the thrust axis of each rotor need not be vertical
+\cite{dekoulis2021allocation}. When the actuator count differs from the command
+count, $M_4$ becomes a rectangular allocation matrix, and which rotor speeds to
+command is no longer unique: one usually asks for the solution of least power
+for the demand.
+
+Two consequences follow, and the second is more interesting than the first.
+
+\begin{enumerate}[itemsep=2pt]
+  \item \textbf{Nothing here generalises for free.} The 4$\times$4 matrix is
+        invertible and its inverse is a fixed table of constants, which is why
+        ArduPilot's mixer for an X-frame is a small array of gains. A
+        hexacopter or octocopter does not use this matrix, and a reformulation
+        that imaged a different airframe onto it would be wrong in a way a bench
+        hover might not reveal.
+  \item \textbf{Underactuation is a choice, not a property of the airframe.}
+        A quadrotor has four actuators and four commands, and its translation
+        comes only from tilting the thrust vector: the vehicle cannot accelerate
+        without rotating, nor rotate without changing its thrust. That follows
+        from fixing the rotors in a common plane, not from having four of them.
+        An airframe that tilts two of its rotors gains two independent inputs
+        while keeping four lifting surfaces; the XSF vehicle is exactly this
+        design, built and flown for indoor use \cite{pradel2007xsf}. The example
+        locates the limitation precisely: this mixer loses two degrees of
+        freedom to a mechanical mounting choice, not to physics.
+\end{enumerate}
+
+\begin{note}[title={Why the general form is not used here}]
+The allocation is solved in closed form for the X-frame, and that solution is
+checked against the vehicle's own mixer in the parity tests of
+Chapter~\ref{ch:rate}. A general allocation solver inside the Pico's
+\SI{400}{Hz} loop would trade that checkability for flexibility the airframe
+does not need. The general form is cited because it says what the 4$\times$4
+matrix \emph{is}, which matters when the matrix is used as evidence rather than
+as a convenience.
+\end{note}
+
 \subsection{Motor lag}
 
 The propellers do not reach a commanded speed instantly. Each is modelled as a

@@ -22,6 +22,32 @@ flew every validated test in this thesis. Its printed case and connector set
 are the ones described in this chapter; the sensor board inside is the part
 that decides how well the loop can be flown.}{\crpixhawk}{fig:pixphoto}
 
+\subsection{The audit's premise is standard practice, not a discovery}
+
+The finding of this chapter is stark: the aircraft would arm and fly, and it was
+configured in a way that would have hurt someone. It is worth separating the
+finding from its method, because the method is older than this project and
+saying so makes the chapter stronger rather than weaker.
+
+Practical guides written by people who bring up multirotors for a living make
+the same point in the same way. Audronis, in a build book for a later
+Pixhawk in the same family, walks the reader through the firmware's full
+parameter tree and describes the case where a status indicator disagrees with
+the state it claims to report: the display does not reflect what the
+configuration actually is \cite{audronis2017pixhawk}. That is the same
+conclusion the dump produced here, reached by a different route and published
+before this project started. The configuration, not the indicator, is the
+truth.
+
+The method that follows from it is the one used throughout this chapter:
+enumerate every parameter that gates a safety function, read its value with
+\texttt{PARAM\_REQUEST\_READ}, and compare against the value the parameter's
+documentation says it should have. It is unglamorous, it takes an hour, and on
+this aircraft it found the arming check disabled, the battery monitor disabled,
+the compass restricted to an internal magnetometer that had failed its own
+calibration, and a throttle failsafe threshold below the trigger of any
+real transmitter. Those are recorded in the c-boxes of this part.
+
 \section{Critical findings}
 
 \begin{table}[htbp]

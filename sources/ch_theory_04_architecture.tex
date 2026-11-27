@@ -83,6 +83,33 @@ the commands were accepted (so the link and the protocol were working) while
 the aircraft remained on the bench in the shadow-control phase. Both facts
 are true, and a record that prints only the first is misleading.
 
+\subsection{The same distinction in distributed systems, and its name}
+
+Acceptance and effect are different events, and the difference does not depend
+on MAVLink. A service call made over a link that can fail is usually given
+\emph{at-most-once} semantics: if the caller does not receive a reply it knows
+only that the operation was not performed twice, not that it was not performed
+at all. Koutsoubelias and Lalis, building a mission framework for a group of
+cooperating drones, state why this matters more for drones than for servers:
+the calls in question ``lead to critical actuation operations, which may be
+non-idempotent'' \cite{koutsoubelias2017tecola}.
+
+The word is the useful part. An operation is \emph{idempotent} if performing it
+twice has the same effect as performing it once. Reading a parameter is
+idempotent; setting the throttle to \SI{0.5}{} is idempotent; \emph{increasing}
+the throttle by a tenth is not. Their framework's answer is to make each node
+execute a call it has already accepted to completion, and then stop rather than
+act on anything further once it detects that its controller has gone. The
+aircraft does not try to guess what the last command meant.
+
+This thesis arrived at the same conclusion empirically, in
+Chapter~\ref{ch:pizerolink}: a write accepted as a real number was silently
+ignored, and only reading the value back could tell the two apart. The
+distributed-systems statement gives that finding a general form -- an
+acknowledgement reports \emph{acceptance}, and acceptance is not effect for any
+non-idempotent operation -- and it explains why the verification tool in that
+chapter reads back rather than trusting the reply.
+
 \section{Time across processors}
 \label{sec:theory-time}
 
@@ -205,6 +232,35 @@ at all, and every cross-tier path assumed lossy until measured.
 
 That is the architecture this thesis built, and
 Chapter~\ref{ch:evaluation} evaluates it on those terms.
+
+That is the architecture this thesis built, and
+Chapter~\ref{ch:evaluation} evaluates it on those terms.
+
+\subsection{Part of this trade was decided before the project began}
+
+The argument above is a list of costs and no comparative evidence, and it
+would be weaker if it were presented as if the author had weighed the options
+from first principles. The boundary between a flight controller and an
+off-board companion is not new, and the system that established it for this
+class of aircraft documented its reasons.
+
+The PIXHAWK system places a fast, time-deterministic onboard computer next to
+the flight controller, and separates the two from whatever the operator or a
+higher-level planner runs remotely \cite{meier2011pixhawk}. Its authors'
+design statement is that the off-board architecture must \emph{scale down} to
+radio modems -- the same boundary has to work over a short-range serial link,
+over UDP, and over a long-range radio -- because the vehicles in question fly
+beyond the range of a WiFi hotspot. They also note the safety argument that
+motivates the split in the first place: a human operator should always be able
+to intervene, which requires that the tier a human talks to is not the tier
+that holds the attitude loop.
+
+What that establishes is that the split is a reasonable default with a
+documented rationale, not that it is strictly better. What it does not
+establish, and what this chapter adds, is the \emph{cost}: three processors,
+three clocks, a lossy link between each pair, and integration failures that
+no separate test sees. The PIXHAWK paper describes the design; this thesis
+lived in it and counted what it cost.
 
 \section{What the architecture chapters test}
 

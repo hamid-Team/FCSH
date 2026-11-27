@@ -115,6 +115,45 @@ roll rate from \texttt{ins.get\_gyro().x}. Those two facts define what the Pico
 must reproduce -- and, as Chapter~\ref{ch:validation} shows, the adaptation
 law's \emph{choice of regressor} is what must not be reproduced.
 
+\subsection{What the host actually is}
+
+The claim that the Pixhawk is "running close to its limit" is worth
+substantiating from its specification rather than from how the logs feel. The
+Pixhawk family's published specification lists three processors: a 32-bit
+STM32F427 Cortex-M4 with FPU at \SI{168}{\mega\hertz} with \SI{256}{KB} of RAM
+and \SI{2}{MB} of flash, a smaller STM32F103 that serves as a failsafe
+co-processor, and \SI{5}{} UARTs, of which one is high-power capable and two
+support hardware flow control \cite{geeetech2015pixhawk}.
+
+Three of those numbers bear on this part of the thesis.
+
+\begin{enumerate}[itemsep=2pt]
+  \item \textbf{The failsafe co-processor is the reason boot behaviour and
+        single-core reasoning disagree.} A processor that is deliberately
+        independent of the main one and holds the failsafe path explains why
+        the board's startup sequence and its arming indicators do not behave
+        like a single microcontroller's. The parameter audit of
+        Chapter~\ref{ch:params} found arming blocked by conditions whose
+        source is not always in the main firmware's own code.
+  \item \textbf{Five UARTs are why the port map is a real design space.}
+        \texttt{SERIAL2} on \texttt{uartD}, and \texttt{TELEM 2} on the
+        connector, are three names for one of five; the assignment is a build
+        choice and not a physical property of the board
+        (Chapter~\ref{ch:pizerolink}).
+  \item \textbf{\SI{168}{\mega\hertz} is the number a loop budget is written
+        against.} At \SI{400}{\Hz} the loop period is \SI{2.5}{ms}, and every
+        statement in Part~IV about how much computation fits is a statement
+        about a fraction of \SI{168}{} million cycles per second shared with
+        estimation, logging and the MAVLink stack.
+\end{enumerate}
+
+The provenance matters and is stated here because the discipline of this thesis
+elsewhere demands it. The source is a reseller's manual for the Pixhawk board,
+dated 2015. It describes the processor and interface set accurately, and it is
+not the manufacturer's official documentation; where a claim in this thesis
+turns on a board detail, the board was inspected or read back rather than
+trusted to the manual.
+
 \section{The link to the Pixhawk}
 
 The Pico listens on SERIAL4, configured as MAVLink v2 at \SI{115200}{bit/s}:

@@ -273,6 +273,45 @@ VERIFIED:
   SERIAL4_BAUD       = 115.0
 \end{lstlisting}
 
+\subsection{The value 921 is documented, and so is the mistake}
+
+The value 921 is not a guess. A published tutorial for this exact
+configuration -- an ArduPilot-class autopilot talking to a Raspberry Pi over a
+serial port -- instructs the reader to set \texttt{SERIAL2\_BAUD} to 921 so
+that the two ends communicate at \SI{921600}{bit/s}
+\cite{alkadhim2019raspi}. That settles the question of what the correct value
+is; it does not settle the question of whether this link worked, which is the
+subject of this chapter.
+
+The same tutorial is also a clean illustration of the failure mode this
+chapter documents. Having set the port's baud parameter to 921, its example
+command then opens the connection at 57600:
+
+\begin{lstlisting}[style=sh]
+mavproxy.py --master=/dev/ttyAMA0 --baudrate 57600 --aircraft MyCopter
+\end{lstlisting}
+
+Configured at 921, run at 57600. A person following the instructions
+literally would configure one end for \SI{921600}{bit/s} and open the other
+end expecting \SI{57600}{bit/s}, and the result is a link that reports itself
+as ready and carries nothing. This is not a criticism of the tutorial's
+authors any more than it is of this project: it is the same class of mistake,
+made in print, by someone who knew the setting. It is why this thesis treats
+a success message as evidence of nothing on its own.
+
+\begin{note}[title={Two comparisons with the published instructions}]
+There are two places where this project's rules are \emph{stricter} than the
+published tutorial, and they are deliberate. First, the tutorial powers the
+Pi from its own regulated USB input and advises not to connect the +5 V pin
+from the autopilot at the same time; Table~\ref{tab:pins2} goes further and
+leaves the \SI{5}{V} pin open unconditionally, because a companion computer
+that draws its power from the flight controller's regulated rail couples its
+current demand into the same supply the servos use. Second, the tutorial's
+procedure ends at a running \texttt{MAVProxy}; this project's ends at a
+verification tool that proves both directions on every boot, for the reason
+recorded above -- a link that starts is not a link that works.
+\end{note}
+
 \section{Why the link had been misreported}
 
 Three properties combined to make a non-working link look working:

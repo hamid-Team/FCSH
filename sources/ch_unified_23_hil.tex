@@ -180,6 +180,43 @@ closed-loop flight is not reached by any board in a distributed configuration.}
 \label{fig:ladder}
 \end{figure}
 
+\subsection{The ladder exists as a product; this thesis climbed it by hand}
+
+The levels in Table~\ref{tab:xil} are not a theoretical construct. A system
+that implements all four -- model-based development on top of a Pixhawk-class
+flight controller, with SIL and HIL generated from the same Simulink model and
+the controller code auto-generated and flashed to the board -- has been built
+and published for teaching and research \cite{dai2021rflysim}. Its authors
+state their aim as making the transition between simulation levels a
+configuration change rather than an engineering exercise, and they are
+explicit that the HIL controller runs the same generated code as the SIL one.
+
+That comparison is worth making against this thesis, and it is not
+unfavourable to it. A platform of that kind gets its consistency from
+generating code: the model is the single source of truth, and every level
+runs a derivative of it. This project got its consistency from the opposite
+direction -- every level was built by hand, checked against the level below
+it, and recorded when it disagreed. The ladder was climbed one rung at a
+time, and each rung's claim rests on a specific artefact: the SITL log, the
+83-second ROS bag, the replay on the Pico.
+
+Two things follow honestly.
+
+\begin{enumerate}[itemsep=2pt]
+  \item \textbf{The final rung was not reached, and the platform comparison
+        shows why that matters.} A generated-code workflow would have taken
+        the controller from SIL to HIL without a hand-written port. Here the
+        port was hand-written, and it is where the time went
+        (Chapter~\ref{ch:pico}).
+  \item \textbf{The lower rungs are cheaper to build than to buy.} A replay of
+        recorded flight data against a candidate controller needed no RTOS, no
+        special hardware and no model-based toolchain; it needed a log and an
+        interpreter. That is why it exists in this thesis and the HIL rig does
+        not: the cheap rung was climbed first, and it found the ratchet that
+        the ladder's upper rungs would have taken far longer to reveal.
+\end{enumerate}
+
+
 \begin{finding}[title={The project has done algorithm-design and software-implementation HIL, and stopped there}]
 Applying the paper's matrix to Chapters~\ref{ch:rate}--\ref{ch:validation}:
 
