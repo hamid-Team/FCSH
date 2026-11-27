@@ -54,6 +54,20 @@ demonstrated end-to-end exchange. Three faults were found and fixed
 (Chapter~\ref{ch:pizerolink}). Power-cycling the Pixhawk is required before the
 new baud takes effect, and the Pico must be restarted afterwards.
 
+\begin{note}[title={What the link must answer before it is used for actuation}]
+The link as built carries telemetry and parameter traffic. Before it is trusted
+with a command that moves the aircraft, one design question has to be answered
+that the current verification tool does not ask: \textbf{what should happen if
+the link dies with a command in flight?} A command sent with at-most-once
+semantics and interrupted before its reply may or may not have been executed,
+and a control command is not idempotent, so the safe answer cannot be to resend
+it \cite{koutsoubelias2017tecola}. The standard answer in the distributed
+robotics literature is to let a node that detects loss of its controller
+complete the calls it has already accepted and then enter a fail-safe state,
+rather than to act on new ones. That policy is specified here as the
+precondition for using this link for control, and it was not implemented.
+\end{note}
+
 \section{5. ArduCopter will not arm on the bench}
 
 Arming is blocked by \texttt{PreArm: Check FS\_THR\_VALUE}, a radio failsafe, and

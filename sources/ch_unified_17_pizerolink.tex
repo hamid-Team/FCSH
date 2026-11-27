@@ -196,6 +196,7 @@ dialect is pinned to \texttt{ardupilotmega}; the \texttt{common} dialect causes
 constant CRC failures that look exactly like a bad cable.
 
 \subsection{A verification tool that proves both directions}
+\label{sec:pizerolink:verify}
 
 Receiving proves one wire. The check that matters is that the Pixhawk
 \emph{parsed something we sent}:
@@ -289,6 +290,33 @@ Each is individually easy to overlook. Together they defeat any review that read
 the code without executing it against known-good data -- the same lesson as
 Chapter~\ref{ch:validation}, arrived at independently and on a different layer of
 the system.
+
+\subsection{The failure has a name in the distributed-systems literature}
+
+The property just described is worth isolating, because it recurs everywhere a
+ground station or a companion computer commands an aircraft, and it has a
+formal name and a standard set of design answers.
+
+A request that is sent once and whose effect is uncertain -- the reply was
+lost, or the peer died before replying -- is handled by a protocol with
+\emph{at-most-once} semantics. Koutsoubelias and Lalis define this for a
+distributed drone application framework and state the consequence directly:
+a client that receives an error ``does not know whether the node actually
+executed the call'', but it is certain the call did not execute more than once,
+which they note is \emph{``particularly important for calls that lead to
+critical actuation operations, which may be non-idempotent''}
+\cite{koutsoubelias2017tecola}.
+
+That is the situation of this chapter stated precisely. A \texttt{PARAM\_SET}
+accepted as \texttt{REAL32} is not merely a write that failed; it is a
+non-idempotent actuation request whose acknowledgement carried no
+information about whether it had taken effect. The rule this chapter derives
+empirically -- never trust a parameter write without reading the value back --
+is the read-after-write variant of the remedy the same literature prescribes.
+The value of saying so is not decoration. It tells the next person that this is
+not a quirk of one firmware version; it is a property of any
+command-and-acknowledge link carrying actuation, and it is the reason the
+verification tool of Section~\ref{sec:pizerolink:verify} exists at all.
 
 \begin{figure}[htbp]
 \centering

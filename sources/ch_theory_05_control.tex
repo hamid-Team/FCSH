@@ -108,6 +108,32 @@ real-record replay for its arithmetic and its noise tolerance -- is exactly
 the two-source evidence that the validation chapter uses. Neither source alone
 is sufficient, and the chapter is careful not to present either as a flight.
 
+\subsection{A replay asks the controller one question, and it is not a safe one}
+
+There is a third limit, and it concerns what the replay hands back rather than
+what it measures. A shadower's output is a command, and the chapter that
+audits the Pico's controller found that a command which returns from a link is
+not necessarily a command that took effect
+(Chapter~\ref{ch:pizerolink}). The same distinction applies one layer down: a
+command stream that is plausible is not a command stream that was executed.
+
+The systems literature names the underlying problem for distributed
+actuation. A service call with at-most-once semantics, issued to a node that
+may fail before replying, leaves the caller certain only that the call did not
+run twice -- not whether it ran at all -- and Koutsoubelias and Lalis isolate
+the reason it matters: critical actuation operations ``may be non-idempotent'',
+so repeating one to resolve the uncertainty is itself unsafe
+\cite{koutsoubelias2017tecola}. A control command has exactly this shape. A
+roll-rate demand applied twice is not the same as a roll-rate demand applied
+once.
+
+This is why the replay result in Chapter~\ref{ch:validation} is presented as a
+statement about the controller's arithmetic and not about the aircraft, and why
+the harness compares against a recorded stream rather than trusting an
+acknowledgement. The replay is safe precisely because it is the one link in
+this project where the command is known to have been executed: it was
+executed by this program, on this machine, at the moment it was compared.
+
 \section{Shadow control, and the ethics of a controller that is not connected}
 \label{sec:theory-shadow}
 
