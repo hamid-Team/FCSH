@@ -1,0 +1,614 @@
+\chapter{Background: the theory the chapters assume}
+\label{app:background}
+
+The theory chapters state results; they do not all state where the results
+come from. Each of them was written to support a specific implementation
+chapter, and each stops where its own chapter stopped needing it. What is
+left is a handful of standard results -- the linear-quadratic regulator, the
+sensitivity functions, the group of gyro specifications, the noise terms of an
+inertial sensor, the split between a managed component and its manager, and
+the cell model behind a battery ledger -- that appear in this thesis as
+consequences without their derivations.
+
+This appendix supplies those derivations. It is background, not contribution:
+none of the results below is new, and none of them is evidence about this
+vehicle. Its purpose is that a reader who follows a chapter's argument into
+one of these results can arrive at the equation without leaving the thesis.
+
+Each section has the same shape:
+
+\begin{description}[itemsep=2pt,leftmargin=1.4em]
+  \item[Where it is used] the chapter and section in this thesis that depend
+        on the result, and the sentence that depends on it.
+  \item[The result] the derivation, with each assumption named where it is
+        made rather than at the end.
+  \item[What it does not buy] the condition under which the result stops
+        applying, which is the part most often dropped.
+\end{description}
+
+Where a source in this thesis's own collection derives the result properly,
+that source is cited. Where the collection does not have one, the source is
+named and the result is stated from the literature rather than reproduced from
+a text this project could not read and verify -- a deliberate choice explained
+in Section~\ref{sec:app:missing}.
+
+\section{Linear quadratic regulation, and the gain between PID and MRAC}
+\label{sec:app:lqr}
+
+\paragraph{Where it is used.} Chapter~\ref{ch:theory-foundations},
+Section~\ref{sec:theory-scaling}, takes the claim that angular acceleration
+scales as $1/d$ from Mahony, Kumar and Corke \cite{mahony2012multirotor}; their
+derivation is an LQR on a linearised rate model, so the claim is only as good
+as the regulator behind it. Chapter~\ref{ch:theory-control} then moves from the
+PID of Section~\ref{sec:theory-pid} to model reference adaptive control
+without passing through the optimal-control route in between. This section is
+that route.
+
+\paragraph{The plant.} Linearise the body-rate dynamics about hover and write
+them in the form every modern control statement assumes:
+
+\begin{equation}
+\dot{\mathbf{x}} = \mathbf{A}\mathbf{x} + \mathbf{B}\mathbf{u},
+\qquad \mathbf{y} = \mathbf{C}\mathbf{x},
+\label{eq:app:ss}
+\end{equation}
+with $\mathbf{x}$ the state, $\mathbf{u}$ the input and $\mathbf{y}$ the
+output. The claim that this is legitimate for a multirotor at a trim point is
+itself a result: Mahony, Kumar and Corke show that the attitude dynamics of a
+multirotor decouple into a fast attitude loop and a slow translational loop at
+the time scales that matter for control
+\cite{mahony2012multirotor}. The whole of this section lives in the fast
+loop.
+
+\paragraph{The cost.} The linear-quadratic regulator chooses $\mathbf{u}(t)$ to
+minimise
+
+\begin{equation}
+J = \int_0^\infty \bigl(\mathbf{x}^\top\mathbf{Q}\mathbf{x}
+      + \mathbf{u}^\top\mathbf{R}\mathbf{u}\bigr)\,dt ,
+\label{eq:app:cost}
+\end{equation}
+where $\mathbf{Q} \succeq 0$ weights how badly a state error is to be
+tolerated and $\mathbf{R} \succ 0$ weights how expensive control effort is.
+The solution of the associated matrix Riccati equation,
+\begin{equation}
+\mathbf{A}^\top\mathbf{P} + \mathbf{P}\mathbf{A}
+  - \mathbf{P}\mathbf{B}\mathbf{R}^{-1}\mathbf{B}^\top\mathbf{P} + \mathbf{Q}
+  = \mathbf{0},
+\label{eq:app:riccati}
+\end{equation}
+gives the optimal gain $\mathbf{K}$ through
+\begin{equation}
+\mathbf{K} = \mathbf{R}^{-1}\mathbf{B}^\top\mathbf{P},
+\qquad \mathbf{u} = -\mathbf{K}\mathbf{x}.
+\label{eq:app:lqrgain}
+\end{equation}
+The matrix Riccati equation is nonlinear in $\mathbf{P}$ but quadratic, and it
+is solved once, offline, for a given $(\mathbf{A},\mathbf{B},\mathbf{Q},
+\mathbf{R})$. A flight controller therefore does not solve it in flight; it
+carries the resulting $\mathbf{K}$ as a coefficient table.
+
+Three properties matter for the argument in
+Chapter~\ref{ch:theory-foundations}, and all three follow from
+Equations~\eqref{eq:app:cost}--\eqref{eq:app:lqrgain}:
+
+\begin{enumerate}[itemsep=2pt]
+  \item \textbf{The gain is a ratio of costs, not a tuning knob.} Scaling
+        $\mathbf{Q} \to c\mathbf{Q}$ and $\mathbf{R} \to c\mathbf{R}$ leaves
+        $\mathbf{K}$ unchanged, so only the relative weights matter. This is
+        the same observation the thesis makes about the Kalman gain in
+        Section~\ref{sec:theory-kf}: a gain is a ratio of uncertainties, and a
+        gain that is wildly out of range is a symptom of a mis-stated
+        problem, not a thing to be adjusted.
+  \item \textbf{Stability is a property of the solution, not a step.} For
+        $\mathbf{Q} \succeq 0$ the closed loop
+        $\dot{\mathbf{x}} = (\mathbf{A} - \mathbf{B}\mathbf{K})\mathbf{x}$ has
+        all its eigenvalues in the left half-plane. An LQR cannot be tuned
+        unstable, which is exactly why it is used to argue that a \\emph{tighter}
+        loop is achievable on a smaller airframe: the feasible $\mathbf{K}$ set
+        is not limited by tuning skill.
+  \item \textbf{The LQR does not measure anything.} $\mathbf{u} = -\mathbf{K}
+        \mathbf{x}$ assumes every state is known. In practice the states are
+        estimated, and the estimate's error feeds back through the gain. This
+        is why the thesis pairs the LQR argument with an estimator argument
+        and never with one alone.
+\end{enumerate}
+
+\paragraph{What it does not buy.} The gain of
+Equation~\eqref{eq:app:lqrgain} is optimal for the linear model and the
+quadratic cost and for nothing else. A quadratic cost penalises large errors
+more than a pilot would, so an LQR will happily trade a brief large excursion
+for a small persistent one. On a rate loop that means the regulator is the
+right shape for small motions about hover and the wrong one for recovering
+from a large upset -- and the chapters that fly this aircraft are about the
+latter. The ArduCopter 3.6.12 tree that this thesis runs has no LQR rate
+controller: its rate loop is the PID of Section~\ref{sec:theory-pid}, and the
+later firmware's selectable LQR rate controller is a change this vehicle does
+not have. The LQR enters this thesis as the reason the scaling claim in
+Section~\ref{sec:theory-scaling} is true, not as a controller the aircraft
+flies.
+
+\section{Sensitivity functions, and why every symptom has the same knob}
+\label{sec:app:sens}
+
+\paragraph{Where it is used.} Chapter~\ref{ch:theory-control},
+Section~\ref{sec:theory-margin}, claims that the loop period caps bandwidth and
+that a \SI{400}{Hz} loop keeps roughly \SI{40}{Hz} of crossover. The chapter
+before it explains vibration as a disturbance. Neither chapter names the two
+transfer functions that make both statements quantitative, and the effect of
+the rate bug and the vibration finding cannot be reasoned about without them.
+
+\paragraph{The two loops.} Take the standard unity-feedback connection: a plant
+$P(s)$, a controller $C(s)$, the loop transfer function
+\begin{equation}
+L(s) = P(s)\,C(s),
+\label{eq:app:loopgain}
+\end{equation}
+and the two functions that describe the closed loop:
+\begin{equation}
+S(s) = \frac{1}{1 + L(s)}, \qquad
+T(s) = \frac{L(s)}{1 + L(s)} = 1 - S(s).
+\label{eq:app:st}
+\end{equation}
+$S$ is the \emph{sensitivity} function and $T$ the \emph{complementary
+sensitivity}. Every claim in the thesis about "the loop" is a claim about one
+of them:
+
+\begin{description}[itemsep=2pt]
+  \item[Disturbances at the plant] -- a wind gust, a thrust asymmetry from a
+        centre-of-gravity offset, a bent propeller. These enter through $S$:
+        the plant output due to a disturbance $d$ is $S \cdot P \cdot d$, so
+        rejection requires $|L|$ \emph{large} where the disturbance lives.
+  \item[Noise at the sensor] -- the gyro noise that
+        Section~\ref{sec:theory-scaling} turns into a control constraint.
+        This enters through $T$: the closed loop passes sensor noise to the
+        output multiplied by $T$, so rejection requires $|L|$ \emph{small}
+        where the noise lives.
+  \item[Commands] -- the setpoint from the outer loop. These also pass
+        through $T$, so the same trade covers tracking.
+\end{description}
+
+Because $S + T = 1$ at every frequency, the two requirements cannot both be
+met at the same frequency: raising the loop gain somewhere makes
+disturbance rejection better and noise transmission worse by exactly as much.
+This identity, not any property of a PID, is why derivative gain on a noisy
+rate loop is dangerous (it raises $|L|$ at high frequency into the band where
+the gyro noise sits, so $T$ there goes to one and the motors receive the
+noise), and why lowering the gains "fixes" oscillation at the cost of a
+sluggish response.
+
+\paragraph{The reason a period sets a band.} $T$ is a low-pass to the extent
+that $|L|$ falls with frequency. Sample the loop at period $h$ and the
+zero-order hold in the digital-to-analogue path and the one-sample delay in
+the measurement path add, to first order, a phase lag
+\begin{equation}
+\phi_{\text{sample}}(\omega) \approx -\frac{3}{2}\,\omega h ,
+\label{eq:app:lag}
+\end{equation}
+half a sample from the hold and one sample from the measurement. A design that
+assumed a $\SI{45}{\degree}$ phase margin therefore loses half of it when
+$\phi_{\text{sample}} = \SI{45}{\degree}$, i.e.\ at
+\begin{equation}
+\omega_{45} \approx \frac{\pi/4}{3h/2} = \frac{\pi}{6h},
+\qquad
+f_{45} \approx \frac{1}{12h}.
+\label{eq:app:f45}
+\end{equation}
+At $h = \SI{2.5}{ms}$ this is $f_{45} \approx \SI{33}{Hz}$, and the loop can
+retain the intended margin a little beyond it before the linearisation of
+Equation~\eqref{eq:app:lag} stops holding. That computation is the content of
+the "roughly \SI{40}{Hz}" sentence in Section~\ref{sec:theory-margin}; the
+sentence is a rounded form of Equation~\eqref{eq:app:f45}.
+
+The gain margin is the same loop at the frequency where the phase has fallen
+to $-\SI{180}{\degree}$. On a rate loop whose plant is close to an integrator,
+the phase falls slowly until the sampling lag and the ESC-plus-motor delay
+take hold, both of which dominate the total phase, so the safety margin that
+actually binds is the phase margin and not the gain margin. That is the
+statement "the phase margin is the binding constraint" in
+Section~\ref{sec:theory-pid}, and it follows from where the plant's poles are,
+not from the controller.
+
+\paragraph{What it does not buy.} $S$ and $T$ are defined for a linear,
+time-invariant loop. A rate loop with saturation, anti-windup and a
+throttle-dependent gain is none of these, and the functions describe it only
+in the small-signal sense in which the gains were tuned. A large change in
+attitude, or a saturated mixer, puts the loop outside the region where the
+phase margin computed here says anything. The rate bug of
+Chapter~\ref{ch:rate} is an example: the loop was still linear, but it
+was sampled at a rate no one had declared, so the $h$ in
+Equation~\eqref{eq:app:f45} was wrong and the margin it implied did not exist.
+
+\section{Rotorcraft theory beyond momentum theory}
+\label{sec:app:rotorcraft}
+
+\paragraph{Where it is used.} Chapter~\ref{ch:theory-vehicle},
+Section~\ref{sec:theory-momentum2}, derives induced power from momentum theory
+and then states that "cruise is cheaper than hover per unit distance" and that
+"forward-flight theory is not developed here". That is a real result with a
+real derivation, and leaving it as an assertion is the single weakest point in
+the vehicle chapter. Chapter~\ref{ch:theory-foundations} also assumes that a
+rotor deflected by relative wind produces a pitching moment; that is
+rotorcraft theory, not momentum theory.
+
+Momentum theory itself gives the second half of the account. In axisymmetric
+climb and descent the induced velocity $v_i$ and the climb rate $V_c$ satisfy
+\begin{equation}
+v_i = \frac{v_h^2}{V_c + v_i},
+\label{eq:app:climb}
+\end{equation}
+so $v_i$ falls faster than linearly with $V_c$ and the induced power
+$P_i = T(V_c + v_i)$ stays close to constant while the useful product $T V_c$
+rises. The physical content is that the rotor meets its own wake, and the
+faster the aircraft climbs away from it the less of the wake there is to work
+against.
+
+Forward flight is the same argument with the wake swept backwards. The disc
+meets air already moving at $V$ relative to it, and the momentum balance gives
+the induced velocity in implicit form,
+\begin{equation}
+v_i = \frac{v_h^2}{\sqrt{V^2 + v_i^2}},
+\label{eq:app:glauert}
+\end{equation}
+which is the classical actuator-disc relation for a rotor in edgewise flight
+\cite[ch.~4]{quan2017} and \cite[ch.~5,7]{corda2022flighttest}. At $V$ large compared
+with $v_h$ it reduces to $v_i \approx v_h^2/V$, i.e.\ induced power falls as
+$1/V$ -- halving every time the speed doubles.
+
+The complete power curve is the sum of induced power, which decreases with
+speed, and parasite power, which increases as $V^3$, so it has a minimum at
+the speed where $\partial P/\partial V = 0$. That minimum is the reason a
+multirotor's best endurance speed is well above hover: on the thesis airframe
+the induced power is a large fraction of the total, so the $1/V$ term is
+worth chasing. This is the theory behind the endurance ledger of
+Chapter~\ref{ch:propulsion}, and the appendix records it because the thesis
+does not.
+
+For a rotor in forward flight the lift is not axisymmetric, and the
+difference between the two halves of the disc produces a hub moment that acts
+to oppose the aircraft's rotation -- blade flapping and rotor drag. Mahony,
+Kumar and Corke carry this term in the hover model
+\cite{mahony2012multirotor}, and the thesis uses it in
+Section~\ref{sec:rotordrag} as the reason a small airframe's lateral
+stability cannot be modelled by a pure integrator.
+
+\paragraph{What it does not buy.} All of it is steady-state theory: it assumes
+the wake has developed and the flow is uniform over the disc. A quadrotor
+that changes its attitude in a tenth of a second does not have such a wake,
+so the relations above are the right ones to quote for endurance, range and
+the time-averaged power in the ledger, and the wrong ones for interpreting
+the high-frequency content of a rate loop.
+
+\section{From a specification to a noise model: the Allan curve}
+\label{sec:app:allan}
+
+\paragraph{Where it is used.} Chapter~\ref{ch:theory-stack},
+Section~\ref{sec:theory-kf}, presents the Kalman filter with process noise
+$\mathbf{Q}$ and measurement noise $\mathbf{R}$, and says that on a multirotor
+the dominant unmodelled inputs are vibration and wind. That is a statement
+about what belongs in $\mathbf{Q}$; it says nothing about what the sensor
+contributes to $\mathbf{R}$. The gyro datasheet gives \emph{rate noise density}
+and \emph{bias stability}, which are different quantities in different units,
+and the thesis uses both without saying which enters where. The bridge is the
+Allan variance.
+
+\paragraph{The estimator of the datasheet.} A stationary signal $y(t)$ that is
+"white noise with density $N$" has samples whose variance per unit time is
+independent of the time between them. A signal that is "random walk with
+density $K$" has integrated samples whose variance grows linearly with time.
+The gyro is neither: its output is white noise plus a slowly wandering bias.
+
+Allan defines the statistic to separate them. Split the record of length $T$
+into $K$ clusters of duration $\tau = T/K$, average each cluster to a mean
+value, and form the \emph{Allan variance}
+\begin{equation}
+\sigma^2(\tau) = \frac{1}{2}\,\overline{(\bar y_{k+1} - \bar y_k)^2},
+\label{eq:app:adev}
+\end{equation}
+the half-mean-square difference of adjacent cluster averages. The square root,
+$\sigma(\tau)$, is the Allan deviation, and plotting it against $\tau$ on log
+axes gives a curve whose straight segments each identify one noise term.
+
+For an ideal white-noise rate measurement with density $N$ the average of a
+cluster of duration $\tau$ has standard deviation $N/\sqrt{\tau}$, and the
+Allan deviation is
+\begin{equation}
+\sigma(\tau) = \frac{N}{\sqrt{\tau}}
+\quad\Longrightarrow\quad
+\sigma^2(\tau) = \frac{N^2}{\tau},
+\qquad \text{slope } -\tfrac12.
+\label{eq:app:arw}
+\end{equation}
+For an ideal random-walk bias with density $K$ the cluster averages differ by
+a step of standard deviation $K\sqrt{\tau}$, and
+\begin{equation}
+\sigma(\tau) = K\sqrt{\frac{\tau}{3}}
+\quad\Longrightarrow\quad
+\sigma^2(\tau) = \frac{K^2 \tau}{3},
+\qquad \text{slope } +\tfrac12 .
+\label{eq:app:rw}
+\end{equation}
+The minimum of the curve between the two is the \emph{bias instability},
+reported as a rate, either in units of \si{\degree\per\hour} or in \si{rad/s}, and
+for a good MEMS part it is the value that the datasheet calls "bias
+stability". The IEEE standards for laser and fibre-optic gyros fix this
+terminology and the test procedures that produce the curve
+\cite{ieee647_2006,ieee952_2020}; they are about ring-laser and IFOG sensors,
+which are better than a MEMS part, but the statistic and the units are the
+same.
+
+\paragraph{What the thesis uses, and where.} The two parameters in
+Equation~\eqref{eq:app:arw} and \eqref{eq:app:rw} are exactly the two terms the
+rate loop and the estimator respectively consume:
+
+\begin{itemize}[itemsep=2pt]
+  \item $N$ enters the rate loop as noise on the measured rate. In
+        Equation~\eqref{eq:app:st} it is the high-frequency content of the
+        measurement, and $T$ passes it to the motor demand. A gyro whose $N$
+        is too large for a given $K_d$ and loop rate is a
+        Section~\ref{sec:app:sens} problem, not a Section~\ref{sec:theory-pid}
+        one.
+  \item $K$ enters the estimator as the random-walk component of the gyro
+        bias. It is what the Kalman filter's $\mathbf{Q}$ is for when the
+        state includes a bias, and it is what makes the mechanical estimate in
+        Section~\ref{sec:theory-scaling} ("the bias is small in absolute
+        terms, but not relative to the loop's correction authority") a
+        statement about $K$ rather than about a datum on the label.
+\end{itemize}
+
+\paragraph{What it does not buy.} The Allan curve is a description of one part
+at one temperature, over a record long enough to average. A MEMS gyro's bias
+drifts with temperature and with the vehicle's own heating, so a curve
+measured on the bench is the right order of magnitude for the flight and not a
+bound on it. It also says nothing about the \emph{scale-factor}
+nonlinearity -- how many counts per \si{\degree\per\second} the part actually
+produces at rate -- which is a separate test and a separate error, and the one
+that a dropped airframe is most likely to change.
+
+\section{Noise models as prior distributions}
+\label{sec:app:priors}
+
+\paragraph{Where it is used.} The same section of Chapter~\ref{ch:theory-stack}
+that defines $\mathbf{Q}$ and $\mathbf{R}$ describes them operationally:
+"set too small, the filter trusts its model and ignores real motion; set too
+large, it chases noise". That is a correct description of a symptom. The
+structure behind it is that the Kalman filter \emph{is} Bayes' rule applied to
+Gaussians, and that $\mathbf{Q}$ and $\mathbf{R}$ are statements of prior
+belief that can be right or wrong independently of the data.
+
+\paragraph{The filter as a posterior.} Let the prediction step produce a prior
+density over the state,
+\begin{equation}
+p(\mathbf{x}_k \mid \mathbf{z}_{1:k-1}) = \mathcal{N}(\hat{\mathbf{x}}^-_k,
+\mathbf{P}^-_k),
+\label{eq:app:prior}
+\end{equation}
+and let the measurement model give a likelihood for the new observation
+$\mathbf{z}_k$,
+\begin{equation}
+p(\mathbf{z}_k \mid \mathbf{x}_k) = \mathcal{N}(\mathbf{H}\mathbf{x}_k,
+\mathbf{R}).
+\label{eq:app:like}
+\end{equation}
+Bayes' rule gives the posterior density
+\begin{equation}
+p(\mathbf{x}_k \mid \mathbf{z}_{1:k}) \;\propto\;
+p(\mathbf{z}_k \mid \mathbf{x}_k)\,p(\mathbf{x}_k \mid \mathbf{z}_{1:k-1}),
+\label{eq:app:bayes}
+\end{equation}
+and, because both factors are Gaussian and $\mathbf{z}_k$ depends on
+$\mathbf{x}_k$ linearly, the posterior is Gaussian too and its mean is the
+correction step of Equation~\eqref{eq:kfcorrect} with the gain
+\begin{equation}
+\mathbf{K}_k = \mathbf{P}^-_k\mathbf{H}^\top
+  \bigl(\mathbf{H}\mathbf{P}^-_k\mathbf{H}^\top + \mathbf{R}\bigr)^{-1}
+  = \mathbf{P}^-_k\mathbf{H}^\top\mathbf{S}_k^{-1},
+\label{eq:app:kgain}
+\end{equation}
+where $\mathbf{S}_k = \mathbf{H}\mathbf{P}^-_k\mathbf{H}^\top + \mathbf{R}$ is
+the covariance of the innovation. The gain is the familiar
+ratio-of-uncertainties reading of the four equations, derived rather than
+asserted. The derivation is standard and is set out at length in both
+Quan~\cite[ch.~5]{quan2017} and Maybeck~\cite[ch.~1,4]{maybeck1979}.
+
+\paragraph{The innovation is a test of the priors.} Under the filter's own
+assumptions the innovation is zero-mean with covariance $\mathbf{S}_k$. Its
+\emph{normalised innovation squared},
+\begin{equation}
+\epsilon_k = \mathbf{z}_k^\top \mathbf{S}_k^{-1}
+  \mathbf{z}_k^T ,
+\label{eq:app:nee}
+\end{equation}
+evaluates the data against the covariance the filter claims. If the filter is
+right, $\epsilon_k$ is a random variable with a known distribution (and small
+normally); if the filter's $\mathbf{R}$ is too small, $\epsilon_k$ is too large
+almost always, because the filter has claimed to know more than the sensor
+delivered. ArduPilot's EKF, introduced in
+Chapter~\ref{ch:ekf}, carries the innovation and its covariance through its
+own filter, and reports the resulting estimator variance in the
+\texttt{EKF\_STATUS\_REPORT} fields the thesis quotes -- which the thesis
+observes and here explains.
+
+\paragraph{Why a "confidently wrong" filter exists.} The four equations of
+Section~\ref{sec:theory-kf} make $\mathbf{P}$ shrink monotonically when the
+measurements are consistent, and shrink it fastest when $\mathbf{R}$ is
+smallest. A filter with a $\mathbf{Q}$ far too small for its plant will report
+a small $\mathbf{P}$, will weight its model in
+Equation~\eqref{eq:app:kgain}, and will ignore the measurements that disagree
+with it -- so it reports confidence while being wrong, and $\epsilon_k$ is the
+only thing in the loop that notices. That is why the thesis insists the flags
+must be read together with an independent measurement, as in
+Chapter~\ref{ch:ekf}; the flag says the priors are inconsistent, not which
+prior.
+
+\paragraph{What it does not buy.} The posterior of
+Equation~\eqref{eq:app:bayes} is Gaussian because both factors are, and in
+the EKF the prediction density is Gaussian only after a linearisation that
+introduces an error the filter does not model. A non-Gaussian prior, such as
+an untracked terrain, a multi-modal position, or a sensor that can fail in two
+ways, is not representable by
+Equation~\eqref{eq:app:prior} at all. The statistic in
+Equation~\eqref{eq:app:nee} then flags a mismatch it cannot resolve, which is
+precisely the situation Chapter~\ref{ch:ekf} diagnoses by putting a laser
+level on the floor.
+
+\section{Autonomic computing: the manager and the managed}
+\label{sec:app:mapek}
+
+\paragraph{Where it is used.} Chapter~\ref{ch:theory-architecture},
+Section~\ref{sec:theory-splitting}, separates a "controller" from a
+"supervisor" and then argues about the cost of splitting the system. A
+precursor to that split appears two chapters earlier, where the flight-stack
+theory chapter separates the estimator from the controller and argues that
+each must be diagnosable without the other. In both places the thesis asks why
+the layers exist at all. The answer has a name in the literature that this
+thesis does not use.
+
+\paragraph{The architecture.} Kephart and Chess describe a system that manages
+itself as two parts: the \emph{managed element}, which is the system doing its
+job, and the \emph{autonomic manager}, which observes the managed element and
+acts on it to keep given goals, with the manager and the managed arranged in a
+closed loop whose four phases the authors call \emph{monitor, analyse, plan and
+execute}, sharing a \emph{knowledge} component -- the MAPE-K loop
+\cite{kephart2003autonomic}. The two are explicitly separated because the
+manager must outlive and observe the managed element without being drawn into
+its faults.
+
+The mapping to this thesis is exact:
+
+\begin{center}
+\footnotesize
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{MAPE-K phase} & \textbf{This thesis} & \textbf{Chapters} \\
+\midrule
+monitor & telemetry, logs, link state & 12, 27, 28 \\
+analyse & parameter audit, variance flags & 9, 16 \\
+plan & command sequence, mission & 27, 30 \\
+execute & MAVLink commands to the autopilot & 27, 28 \\
+knowledge & parameter file, mission, config & 9, 17, 28 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{Why the name matters.} The split is not a design choice peculiar to
+this project; it is the standard architecture for a self-managing system, and
+the claims the thesis makes about it -- that the manager must be loss-tolerant
+in a way the managed element is not, that a command must be acknowledged or
+retried, that the manager must survive the failure of what it manages -- are
+claims about the MAPE-K loop rather than about this implementation. Said this
+way, they are checkable against a literature that already knows the failure
+modes. Kephart and Chess identify the failure of exactly this loop, the
+manager that cannot tell a fault from a goal change, as the central problem
+the architecture is meant to solve.
+
+\paragraph{What it does not buy.} MAPE-K is an architecture, not an analysis.
+It does not say how often to monitor, how to bound latency, or what the manager
+should do when it loses the managed element -- the questions
+Chapter~\ref{ch:theory-architecture} answers with the at-most-once and
+idempotence arguments of Koutsoubelias. Citing it closes a gap in vocabulary,
+not in proof.
+
+\section{The cell behind the battery ledger}
+\label{sec:app:cell}
+
+\paragraph{Where it is used.} The battery ledger of
+Chapter~\ref{ch:propulsion} and the energy budget of
+Section~\ref{sec:theory-energy} treat an HRB 3S pack of \SI{1300}{mAh} at \SI{11.1}{V}
+pack as a storage of \SI{14.43}{Wh} that is drawn down at a known rate. That is
+a perfect-sourcing model: it says nothing about why the terminal voltage of a
+nominally full pack sags under the hover current, why the sag grows as the pack
+ages, or why the pack's capacity is not usable when the airframe is cold. The
+missing model is the cell's equivalent circuit and its temperature
+dependence.
+
+\paragraph{The terminal voltage.} The simplest useful model is a voltage
+source, an internal resistance and the last-recording of the load:
+\begin{equation}
+V_{\text{term}}(t) = V_{\text{oc}}(z(t)) + V_{RC}(t) - R_0 I(t),
+\label{eq:app:cell}
+\end{equation}
+where $V_{\text{oc}}$ is the open-circuit voltage as a function of state of
+charge $z$, $R_0$ is the ohmic series resistance, $I$ is the load current, and
+$V_{RC}$ is the voltage across the pair of a double-layer capacitance and a
+charge-transfer resistance, which is the element that makes the terminal
+voltage \emph{recover} when the load is removed. $R_0$ alone is often enough
+for a first estimate of the sag; it is never enough to model what happens when
+the hover current changes, which is what a battery failsafe has to do. The
+model is described in Yang's battery-management text
+\cite{yang2019bms} for the $R_0$, $R$--$RC$ and higher-order variants that an
+embedded state-of-charge estimator uses.
+
+\paragraph{The thermal term.} The heat the cell makes is
+$\dot q = I^2 (R_0 + R_1)$, and it leaves through a thermal resistance
+$\theta$ to the environment, so the steady-state temperature rise above
+ambient is
+\begin{equation}
+\Delta T = \theta\, I^2 (R_0 + R_1).
+\label{eq:app:thermal}
+\end{equation}
+Every term on the right is a function of temperature in the opposite
+direction to convenience: $R_0$ rises steeply as the cell cools -- roughly
+doubling from \SI{25}{\celsius} to \SI{0}{\celsius} is a normal figure -- so a
+cold pack (i) delivers more sag for the same current, (ii) heats more for the
+same current, and (iii) has a usable capacity well below its nameplate. The
+temperature limits on charging and on cold discharge, and the way the
+resistance rises at both ends of the usable range, are summarised by Battery
+University \cite{batteryuniversity2019}. The rising internal resistance with
+ageing is the quantity that turns a pack that flew this airframe last season
+into one that trips a low-voltage failsafe at hover; $R_0$ is the parameter
+that changes, and it is the only one the model has to get right to predict it.
+
+\paragraph{Why this bears on this thesis.} The audit of
+Chapter~\ref{ch:params} finds \texttt{BATT\_MONITOR = 0} and no low-voltage
+failsafe action, so this aircraft flew with the assumption that the pack was
+perfectly sourced. Appendix~\ref{app:pipeline} shows that with
+\texttt{BATT\_MONITOR = 0} no battery object exists at all, so no estimate of
+the terminal voltage under load was ever formed. Equation~\eqref{eq:app:cell}
+is the statement of what that choice gave up: a measure of the quantity that
+predicts the failure, on an airframe whose own energy budget in
+Chapter~\ref{ch:propulsion} was called "optimistic: terminal voltage falls
+under load".
+
+\paragraph{What it does not buy.} The model in
+Equation~\eqref{eq:app:cell} does not predict when the pack will fail; it
+predicts how the terminal voltage will behave while it does. The cell's
+ageing is a separate, slower process with its own parameters, and neither
+model can substitute for a measurement of the specific pack in service. What
+the model gives the thesis is the units and the shape of the quantity a
+battery failsafe would have been watching.
+
+\section{Beyond the collection, and why it is named rather than paraphrased}
+\label{sec:app:missing}
+
+Three results used in this thesis have no derivable source in the collection
+behind it, and the collection's absence is recorded in
+the project's own literature map rather than hidden here:
+
+\begin{itemize}[itemsep=2pt]
+  \item \textbf{The optimal estimator, in full.} Sections
+        \ref{sec:theory-kf} and~\ref{sec:app:priors} give the recursion and
+        the Bayesian reading, and Maybeck and Quan give both with proofs. The
+        canonical text for the estimator and its conditions -- Simon's
+        \emph{Optimal State Estimation} -- is not in the collection and is
+        not cited.
+  \item \textbf{Real-time scheduling and the bound on loop period.} The
+        derivation of Equation~\eqref{eq:app:f45} is the sampling part only;
+        why a single fixed rate cannot meet a deadline when two tasks contend
+        for one core is a scheduling result, and the text that derives it
+        -- Liu's \emph{Real-Time Systems} -- is absent and not cited.
+  \item \textbf{Small-aircraft dynamics as static stability.} The static
+        stability of a rotor, the meaning of the longitudinal-stick-fixed
+        response, and the comparison between a helicopter and a fixed-wing
+        autopilot are the territory of Beard and McLain's \emph{Small Unmanned
+        Aircraft}; a file of that name in the collection is a fixed-wing
+        design-process book with a different table of contents and is cited
+        as nothing. The rotorcraft material in Section~\ref{sec:app:rotorcraft}
+        is carried by Corda and Quan instead, which cover the rotor's power
+        and momentum but not the static-stability treatment.
+\end{itemize}
+
+Naming them rather than reproducing them is the same rule the thesis applies
+to its own errors: a result may be stated, and its source may be absent, but a
+result may not be presented as though the source had been read when it has
+not.

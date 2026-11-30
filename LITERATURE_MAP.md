@@ -25,11 +25,11 @@ Status legend: **[IN]** inserted and building · **[PART]** partly inserted · *
 
 | Item             | Value                                                                                  |
 | ---------------- | -------------------------------------------------------------------------------------- |
-| Pages / words    | 258 / ~101,000                                                                         |
+| Pages / words    | 302 / ~104,000                                                                         |
 | Chapters / parts | 41 / 8 parts                                                                           |
-| Bibliography     | 10 entries → **9 now** (one unsafe entry removed, commit `9c8ae87`)                    |
+| Bibliography     | **32 entries, all cited** (10 → 9 after `9c8ae87`; 27 before Appendix C; 32 after)     |
 | Are all cited?   | 3 were never cited (`ai2024`, `joseph2018ros`, `lee2015mavlink`); `cyb2024` was unsafe |
-| Retraction boxes | 23 (c1–c23), indexed in Appendix B                                                     |
+| Retraction boxes | 23 (c1–c23), indexed in Appendix D; Appendix C added before it                         |
 
 **The three real gaps**, which no file in the collection closes:
 
@@ -231,6 +231,38 @@ These are measured defects, independent of the reading list:
 
 ---
 
+## Appendix C — six new sources, one new section per topic
+
+`app:background` (Appendix C, `sources/ch_app_background.tex`) supplies the
+derivations the theory chapters use without stating. Nine sources are cited; five
+are new to `refs.bib`, and every one was verified before entry:
+
+| Key | Source | Topic | In the collection? |
+|---|---|---|---|
+| `kephart2003autonomic` | Kephart \& Chess, *The Vision of Autonomic Computing*, Computer 36(1), 41–50, 2003 | MAPE-K split (§C.6) | **No** — DOI verified |
+| `ieee647_2006` | IEEE Std 647-2006, *Single-Axis Laser Gyros* | Allan variance, ARW (§C.4) | **No** — verified; §12.11 is the ARW test |
+| `ieee952_2020` | IEEE Std 952-2020, *Single-Axis Interferometric Fiber Optic Gyros* | same terminology (§C.4) | **No** — DOI verified |
+| `maybeck1979` | Maybeck, *Stochastic Models, Estimation, and Control*, Vol. 1, Academic Press 1979 | KF as Bayes' rule (§C.5) | **No** — standard text, cited by chapter only |
+| `batteryuniversity2019` | Battery University, BU-902/BU-802a/BU-410 | cell resistance and temperature (§C.7) | **No** — web edition |
+
+Already in the collection and reused: `mahony2012multirotor` (LQR behind the
+scaling claim, §C.1), `quan2017` and `corda2022flighttest` (rotor in edgewise
+flight, §C.3), `yang2019bms` (equivalent-circuit model, §C.7).
+
+**Skogestad & Postlethwaite** was the obvious sensitivity-function source and is
+**not in the collection**. §C.2 therefore derives $S$ and $T$, the $S+T=1$
+identity and the $f_{45}\approx 1/12h$ sampling bound from the definition of
+the loop, and cites nothing — rather than cite a book this project has not read.
+The same applies to Simon (EKF derivation) and Liu (scheduling): §C.8 names both
+as absent and does not paraphrase them.
+
+**McCormick**: the collection has `mccormick2011flighttest` only, which is the
+*flight-test* book, not *Aerodynamics, Aeronautics and Flight Mechanics*. §C.3
+uses Corda and Quan instead, both of which carry the rotor power and
+momentum material.
+
+---
+
 ## Appendix B — no new sources
 
 `app:pipeline` (Appendix B, `sources/ch_app_pipeline.tex`) is evidence from the
@@ -240,12 +272,14 @@ and cites none. [SKIP] for every book in the collection — the ones that cover
 this ground (Simon for the estimator internals, Quan for the loop) are already
 [IN], and neither describes ArduPilot's own tables.
 
-The errata and LTE appendices became C and D automatically: every reference is
-a `\ref`, so no letter is hard-coded in prose.
+The errata and LTE appendices became D and E automatically when Appendix C was
+inserted before them: every reference is a `\ref`, so no letter is hard-coded in
+prose.
 
 ---
 
 _Maintained alongside `sources/thesis_unified.tex`. Build state at time of
-writing: 291 pages, `latexmk` rc=0, 0 errors, 0 overfull, 0 missing characters,
+writing: 302 pages, `latexmk` rc=0, 0 errors, 0 overfull, 0 missing characters,
 0 undefined references (21 silent lmodern font-shape substitutions, reported
-separately), 23 retraction boxes (c1–c23). Appendix B is 9 pages._
+separately), 23 retraction boxes (c1–c23). Appendix B is 9 pages; Appendix C is
+9 pages (pp. 282–290); Errata is D, LTE is E. 32 bib entries, all cited._
