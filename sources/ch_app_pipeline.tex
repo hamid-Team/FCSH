@@ -1,0 +1,643 @@
+\chapter{From a gyro sample to a stored parameter: the ArduPilot pipeline}
+\label{app:pipeline}
+
+The rest of this thesis treats ArduPilot as a black box with a parameter file
+attached: Chapter~\ref{ch:params} audits what was \emph{in} the file, and
+Chapter~\ref{ch:rate} reports what the loop it configures does. This appendix
+opens the box and follows one number through it in both directions -- a rate
+measured by the gyroscope on its way to a motor, and the parameter that decides
+how that number is treated on its way from a ground station into non-volatile
+memory. Nothing here is new evidence about this vehicle. It is the reading of
+the firmware that every other chapter presupposes, and it is placed in an
+appendix because it describes someone else's design, not this project's
+contribution.
+
+Everything quoted below is from ArduCopter 3.6.12, the version the Pixhawk in
+this thesis runs (\texttt{\#define THISFIRMWARE "ArduCopter V3.6.12"} in
+\texttt{ArduCopter/version.h}). File and function names are given with every
+extract so that each one can be checked against a checkout; the numbers are
+the constants as written, not as remembered. The board is \texttt{fmuv3} --
+the hardware definition whose own header describes it as ``for FMUv3 hardware
+(ie. for Pixhawk1, Pixhawk2 cube, XUAV2.1 etc)'', an STM32F427 board, which is
+what a generic Pixhawk 2.4.8 is flashed with.
+
+\section{Two directions, one data structure}
+
+A parameter is simultaneously three things, and the confusion between them is
+the source of most configuration bugs:
+
+\begin{enumerate}[itemsep=2pt]
+  \item \textbf{a C++ member.} \texttt{INS\_GYRO\_FILTER} is not a global
+        variable; it is the member \texttt{\_gyro\_filter\_cutoff} of the
+        object \texttt{AP\_InertialSensor}. The name exists only in a table of
+        metadata.
+  \item \textbf{a record on flash.} The value is stored as a key together with
+        its type, read back at boot before any driver runs, and written again
+        whenever the user changes it.
+  \item \textbf{a number on the wire.} The ground station sees a name of at
+        most sixteen characters and a \SI{32}{bit} float, and knows nothing
+        about the member behind it.
+\end{enumerate}
+
+The pipeline is the set of mappings between these three, and it runs both
+ways: at boot, flash $\to$ table $\to$ member $\to$ consumer; during
+operation, consumer $\leftarrow$ member for every read, and member $\to$ table
+$\to$ flash for every write a user makes. Figure~\ref{fig:app:chain} is the
+same argument at the level of the whole autopilot.
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[
+    node distance=4.2mm and 1.8mm,
+    stage/.style={draw=rulegray,rounded corners=1pt,fill=codebg,
+                  align=center,font=\scriptsize,inner sep=3pt,
+                  text width=23mm,minimum height=13mm},
+    par/.style={draw=none,fill=none,align=left,font=\tiny\ttfamily,
+                text width=21mm},
+    arr/.style={-{Stealth[length=1.8mm]},thick}]
+  \node[stage] (hw) {\texttt{MPU6000}\\\tiny SPI1, 8\,MHz};
+  \node[stage,right=of hw] (dr) {\texttt{Invensense}\\\tiny \_accumulate};
+  \node[stage,right=of dr] (fl) {\texttt{LowPassFilter2p}\\\tiny raw rate};
+  \node[stage,right=of fl] (ins) {\texttt{ins.update()}\\\tiny notch, 400\,Hz};
+  \node[stage,right=of ins] (ekf) {EKF2/EKF3\\\tiny 400\,Hz, after};
+  \node[stage,right=of ekf] (ctl) {\texttt{AC\_PID}\\\tiny rate loop};
+  \node[stage,right=of ctl] (mot) {mixer\\\tiny $\to$ servo func};
+  \foreach \a/\b in {hw/dr,dr/fl,fl/ins,ins/ctl,ctl/mot}
+      \draw[arr] (\a) -- (\b);
+  \node[par,below=6mm of ins,text width=40mm] (feed) {same samples, one pass later};
+  \draw[arr,dashed,rulegray] (ins.south) -- (ins.south |- feed.north);
+  \draw[arr,dashed,rulegray] (feed.south) -- (feed.south -| ekf.south);
+  \node[par,below=18mm of hw] (p1) {INS\_USE\\INS\_ENABLE\_MASK};
+  \node[par,below=18mm of dr] (p2) {INS\_ACCOFFS\\INS\_GYROFFS};
+  \node[par,below=18mm of fl] (p3) {INS\_GYRO\\\phantom{x}\_FILTER};
+  \node[par,below=18mm of ins] (p4) {INS\_NOTCH\\\phantom{x}\_FREQ\\SCHED\_\\\phantom{x}LOOP\_RATE};
+  \node[par,below=18mm of ekf] (p5) {EK3\_\,\(\ldots\)};
+  \node[par,below=18mm of ctl] (p6) {ATC\_RAT\_\\\phantom{x}RLL\_P\\ATC\_RAT\_\\\phantom{x}RLL\_FILT};
+  \node[par,below=18mm of mot] (p7) {FRAME\_\\\phantom{x}CLASS\\FRAME\_TYPE};
+  \foreach \a/\b in {p1/hw,p2/dr,p3/fl,p4/ins,p5/ekf,p6/ctl,p7/mot}
+      \draw[-{Stealth[length=1.2mm]},dashed,rulegray] (\a) -- (\b);
+\end{tikzpicture}}
+\caption{The forward chain, with the parameters that shape each stage written
+beneath it. Solid arrows carry the signal within one pass of
+\texttt{Copter::fast\_loop()}. The EKF is fed from the same sensor pass
+\emph{after} the rate controller has already used it (dashed), so the attitude
+estimate the flight mode uses on the next pass is one loop behind the rate the
+controller has just acted on.}
+\label{fig:app:chain}
+\end{figure}
+
+\section{The one master table}
+
+Every persistent parameter in the vehicle begins in a \texttt{var\_info}
+table, and there is exactly one at the root. In ArduCopter it is
+\texttt{Copter::var\_info} in \texttt{ArduCopter/Parameters.cpp}, an array of
+\texttt{AP\_Param::Info} records built by two macros. A scalar is a
+\texttt{GSCALAR}; a whole library with its own prefix is a \texttt{GOBJECT}:
+
+\begin{lstlisting}[style=cout]
+    GSCALAR(failsafe_throttle_value, "FS_THR_VALUE",      FS_THR_VALUE_DEFAULT),
+...
+    // @Group: INS_
+    // @Path: ../libraries/AP_InertialSensor/AP_InertialSensor.cpp
+    GOBJECT(ins,            "INS_", AP_InertialSensor),
+\end{lstlisting}
+
+The second entry is the whole reason a library can own a parameter namespace.
+\texttt{GOBJECT} records the address of the member (\texttt{\&copter.ins}),
+the prefix (\texttt{INS\_}), and the class; the class in turn provides its own
+\texttt{var\_info} array whose entries have \emph{relative} names. The
+consequence is that \texttt{INS\_GYRO\_FILTER} exists in no source file: it is
+the concatenation \texttt{INS\_} + \texttt{GYRO\_FILTER}, where the suffix is
+declared in \texttt{AP\_InertialSensor.cpp}:
+
+\begin{lstlisting}[style=cout]
+    // @Param: GYRO_FILTER
+    // @DisplayName: Gyro filter cutoff frequency
+    // @Description: Filter cutoff frequency for gyroscopes. ... A value of zero means no filtering (not recommended!)
+    // @Units: Hz
+    // @Range: 0 127
+    // @User: Advanced
+    AP_GROUPINFO("GYRO_FILTER", 18, AP_InertialSensor, _gyro_filter_cutoff,  DEFAULT_GYRO_FILTER),
+\end{lstlisting}
+
+The \texttt{@}-comment block is not documentation that happens to sit above
+the code. It is parsed at build time into the parameter metadata served to the
+ground station and printed in the reference manual, so \texttt{@Range: 0 127}
+is where the limit a user sees in Mission Planner comes from. The macro itself
+supplies four things: the suffix \texttt{"GYRO\_FILTER"}; an element index
+\texttt{18} that is the key of this member \emph{within its class} (it must
+never be reused); the owning class; and the member together with its default.
+The index is why a parameter's meaning can change silently across firmware
+versions if a developer renumbers, and why the format version described in
+Chapter~\ref{ch:params} has to erase storage when it is bumped.
+
+The nesting continues one level further for parameters that are groups of
+groups. The gyro notch filter is a vector-parameter object shared by all IMUs,
+so it is attached to the \texttt{INS\_} namespace with its own prefix:
+
+\begin{lstlisting}[style=cout]
+    // @Group: NOTCH_
+    // @Path: ../Filter/NotchFilter.cpp
+    AP_SUBGROUPINFO(_notch_filter, "NOTCH_",  37, AP_InertialSensor, NotchFilterVector3fParam),
+\end{lstlisting}
+
+which, with \texttt{FREQ} declared inside \texttt{NotchFilter.cpp}, produces
+\texttt{INS\_NOTCH\_FREQ}. A name built this way has as many source locations
+as it has prefixes: the root table, the library table, and the filter's table.
+
+\begin{table}[htbp]
+\centering
+\caption{Where each parameter family in this appendix is declared. The
+prefix is not stored in the leaf's source; it is composed from the enclosing
+tables, as described above. Each row is verified against the 3.6.12 tree.}
+\label{tab:app:where}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.21\linewidth}>{\raggedright\arraybackslash}p{0.25\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}p{0.31\linewidth}@{}}
+\toprule
+\textbf{Example} & \textbf{Declared in} & \textbf{Macro} & \textbf{Composed from} \\
+\midrule
+\texttt{FS\_THR\_VALUE} & \texttt{ArduCopter/Parameters.cpp} & \texttt{GSCALAR} & root table, no group \\
+\texttt{INS\_GYRO\_FILTER} & \texttt{libraries/AP\_InertialSensor} & \texttt{AP\_GROUPINFO} & \texttt{GOBJECT}(\texttt{ins}, "INS\_") + \texttt{"GYRO\_FILTER"} \\
+\texttt{INS\_NOTCH\_FREQ} & \texttt{libraries/Filter/\allowbreak NotchFilter.cpp} & \texttt{AP\_GROUPINFO} & \texttt{AP\_SUBGROUPINFO("NOTCH\_")} + \texttt{"FREQ"} \\
+\texttt{ATC\_RAT\_RLL\_P} & \texttt{libraries/AC\_PID/AC\_PID.cpp} & \texttt{AP\_GROUPINFO} & \texttt{GOBJECTPTR}(\texttt{attitude\_control}, "ATC\_") + \texttt{AP\_SUBGROUPINFO("RAT\_RLL\_")} + \texttt{"P"} \\
+\texttt{SERIAL2\_BAUD} & \texttt{libraries/AP\_SerialManager} & \texttt{AP\_GROUPINFO} & \texttt{serial\_manager} under \texttt{"SERIAL"} + \texttt{"2\_BAUD"} \\
+\texttt{BATT\_MONITOR} & \texttt{libraries/AP\_BattMonitor} & \texttt{AP\_GROUPINFO\_FLAGS} & \texttt{GOBJECT}(\texttt{battery}, "BATT") + \texttt{"MONITOR"} \\
+\texttt{FRAME\_TYPE} & \texttt{ArduCopter/Parameters.cpp} & \texttt{GSCALAR} & root table \\
+\texttt{FRAME\_CLASS} & \texttt{ArduCopter/Parameters.cpp} & \texttt{AP\_GROUPINFO} & \texttt{ParametersG2} group \texttt{g2}, element 15 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:app:where} is the map for the rest of the appendix, and it
+contains one detail worth pausing on: \texttt{FRAME\_TYPE} is still a scalar
+in the root table while \texttt{FRAME\_CLASS} is a later addition in the
+second parameter group \texttt{g2}. The firmware grew, and where a parameter
+lives records \emph{when} it was added as much as what it means. It is also
+a warning about composition: the \texttt{SERIAL} in the serial-port row is not
+stored with the port's own entries. \texttt{AP\_SerialManager.cpp} declares
+\texttt{"0\_BAUD"} through \texttt{"6\_BAUD"} and nothing else; the prefix
+comes from a separate line in the root table,
+\texttt{GOBJECT(serial\_manager, "SERIAL", AP\_SerialManager)}. A reader who
+looks only at the library file will not find the front half of the name.
+
+\section{Stage 1: the sensor and the wire}
+
+On \texttt{fmuv3} the IMU is declared in the hardware definition, not in C++.
+\texttt{AP\_HAL\_ChibiOS/hwdef/\allowbreak fmuv3/\allowbreak hwdef.dat} names the SPI
+devices, their bus, chip-select and clocks:
+
+\begin{lstlisting}[style=sh]
+SPIDEV mpu6000        SPI1 DEVID4  MPU_CS       MODE3  2*MHZ  8*MHZ
+SPIDEV mpu9250        SPI1 DEVID4  MPU_CS       MODE3  4*MHZ  8*MHZ
+SPIDEV icm20608-am    SPI1 DEVID2  ACCEL_EXT_CS MODE3  4*MHZ  8*MHZ
+\end{lstlisting}
+
+These are competing candidate identities sharing a bus -- the first two share
+even a chip-select with the magnetometer, since the MPU9250 contains one -- and
+at boot the driver reads the part's identity register and finds out which
+device actually answers. That is why one firmware image serves boards
+populated differently, and why \texttt{INS\_PRODUCT\_ID} in a parameter dump is
+evidence of which part was \emph{found} rather than of what the manual says
+should be there. The build then selects the Invensense driver by the board's
+\texttt{HAL\_INS\_DEFAULT}, and the driver's probe registers a backend whose
+success or failure is the probe's return value:
+
+\begin{lstlisting}[style=cout]
+    ADD_BACKEND(AP_InertialSensor_Invensense::probe(*this, hal.spi->get_device("icm20608"), ROTATION_ROLL_180_YAW_90));
+\end{lstlisting}
+
+The orientation argument is a parameter value, not an arbitrary one:
+\texttt{ROTATION\allowbreak\_ROLL\_180\_YAW\_90} is what the third candidate needs to
+present a body frame with $z$ down. This is the first place a hardware fact
+becomes a firmware object, and it happens before any \texttt{INS\_} parameter
+other than the enable mask is consulted.
+
+The conversion from wire to physical units is a single constant:
+
+\begin{lstlisting}[style=cout]
+static const float GYRO_SCALE = (0.0174532f / 16.4f);   // Invensense.cpp
+...
+        gyro = Vector3f(int16_val(data, 5), int16_val(data, 4), -int16_val(data, 6));
+        gyro *= GYRO_SCALE;
+        _rotate_and_correct_gyro(_gyro_instance, gyro);
+\end{lstlisting}
+
+The MPU6000 reports \SI[per-mode=symbol]{16.4}{LSB\per\degree\per\second}; dividing by that and
+multiplying by $\pi/180$ yields radians per second. The register byte order is
+reversed and $z$ is negated: a right-handed body frame with $z$ down, as in
+Chapter~\ref{ch:theory-foundations}, against a sensor whose positive $z$ axis
+points up. These lines are where the sign convention of every later chapter is
+physically established; an \texttt{INS\_ROT\_RLL}\dots{} misconfiguration
+simply changes which of them is believed.
+
+\section{Stage 2: what the parameters do to the sample}
+
+Between the raw sample and the value the controller sees sit three corrections
+and three filters, each of which the parameter file can change:
+
+\begin{enumerate}[itemsep=2pt]
+  \item \textbf{Calibration offsets.} \texttt{INS\_GYROFFS\_X/Y/Z} (and the
+        per-instance \texttt{GYR2OFFS}, \texttt{GYR3OFFS}) are subtracted in
+        \texttt{\_rotate\_and\_correct\_gyro}. The offset is \emph{learned} at
+        each boot by \texttt{init\_gyro()}, which keeps averaging until two
+        consecutive samples differ by less than
+        \texttt{GYRO\_INIT\_MAX\_DIFF\_DPS} (\SI{0.1}{\degree\per\second}),
+        then sets the member and leaves it unwritten: the bias is re-measured
+        at every power-up, and \texttt{INS\_GYROFFS} is the record of what it
+        measured. The same constant is a convergence test, so a noisy vehicle
+        on which the average never settles is reported as \texttt{gyro[n] did
+        not converge} and the best average seen is used anyway -- a failed
+        calibration that still lets the aircraft arm.
+  \item \textbf{The low-pass filter.} A second-order filter whose cutoff is
+        \texttt{INS\_GYRO\_FILTER} (default 20\,Hz on Copter, from
+        \texttt{DEFAULT\_GYRO\_FILTER}) wraps every raw backend sample
+        \emph{before} it is published. The cutoff is re-read on every publish,
+        so a change takes effect without a reboot -- even though the
+        parameter's own description says ``takes effect on the next reboot''.
+        The metadata is wrong about the code, not the other way round.
+  \item \textbf{The notch.} Once per \texttt{ins.update()}, after all backends
+        have published, \texttt{\_notch\_filter} is applied to the primary
+        gyro only, at the centre frequency \texttt{INS\_NOTCH\_FREQ}, width
+        \texttt{INS\_NOTCH\_BW} and depth \texttt{INS\_NOTCH\_ATT}. It is
+        disabled by default (\texttt{INS\_NOTCH\_ENABLE = 0}).
+\end{enumerate}
+
+The order matters. The low-pass filter runs at the \emph{raw} rate of the IMU
+(thousands of hertz, inside the driver); the notch runs once per loop on the
+published sample. The notch is therefore the last thing to touch the signal
+before the controller uses it, which is why a mis-centred notch is more
+damaging than a badly chosen low-pass cutoff: it removes a frequency rather
+than attenuating it, and if it removes the wrong one the aircraft loses
+signal it needs while keeping the vibration the filter was meant to reject.
+
+The filtered value is published by \texttt{\_publish\_gyro}, and publishing is
+also the only route to health:
+
+\begin{lstlisting}[style=cout]
+void AP_InertialSensor_Backend::_publish_gyro(uint8_t instance, const Vector3f &gyro)
+{
+    if ((1U<<instance) & _imu.imu_kill_mask) {
+        return;
+    }
+    _imu._gyro[instance] = gyro;
+    _imu._gyro_healthy[instance] = true;
+    ...
+}
+\end{lstlisting}
+
+\texttt{imu\_kill\_mask} is not a parameter but the effect of several: an
+instance can be compiled in, probed successfully, and still be excluded from
+healthy data by the mask. The three states that are routinely confused --
+\emph{present}, \emph{detected}, \emph{believed} -- are exactly what the
+parameter audit in Chapter~\ref{ch:params} separates: the settings that decide
+whether the aircraft flies are not the ones that configure hardware but the
+ones that decide whether the hardware is trusted.
+
+\section{Stage 3: the loop that consumes it}
+
+The consumer is one function, \texttt{Copter::fast\_loop()}, called by the
+scheduler at a fixed rate. In 3.6.12 its order is:
+
+\begin{lstlisting}[style=cpp]
+void Copter::fast_loop()
+{
+    // update INS immediately to get current gyro data populated
+    ins.update();
+
+    // run low level rate controllers that only require IMU data
+    attitude_control->rate_controller_run();
+
+    // send outputs to the motors library immediately
+    motors_output();
+
+    // run EKF state estimator (expensive)
+    read_AHRS();
+    ...
+}
+\end{lstlisting}
+
+Three consequences follow, and all three are design decisions.
+
+\textbf{First, the rate loop runs on a sensor the navigation estimator has not
+yet corrected.} \texttt{read\_AHRS()} calls \texttt{ahrs.update(true)}, where
+the argument means \emph{skip the INS update because fast\_loop has already
+done it}. The attitude the flight mode uses is therefore from the previous
+pass, while the rate the rate controller uses is from this one. For a rate
+controller that is the right choice -- gyro latency is what matters there, and
+an EKF produces an attitude, not a rate -- but it means changing an
+\texttt{EK3\_} gain does not alter the inner loop at all, only the setpoint it
+is given. A user who raises an estimator gain expecting a stiffer aircraft has
+misidentified which loop they are editing.
+
+\textbf{Second, the motor outputs are written before the estimator runs.} If
+the EKF is slow, the motor values are already gone. The loop's worst case is
+the deadline for all of it, and the scheduler table declares that budget in
+microseconds next to the function it applies to:
+
+\begin{lstlisting}[style=cpp]
+    SCHED_TASK_CLASS(AP_InertialSensor,       &copter.ins,         update,         400,  100),
+\end{lstlisting}
+
+-- 400\,Hz with a \SI{100}{\micro s} allotment. Chapter~\ref{ch:rate} measured
+what happens when the budget is not respected; the point here is that the
+budget is a per-task declaration living in the same file as the order of work.
+
+\textbf{Third, the EKF and the controller see the same filtered samples but at
+different instants.} Both read \texttt{ins}, so both see the notch-corrected
+rate, but the controller reads it at the top of the pass and the estimator at
+the bottom. This is why vibration can produce an EKF variance fault on an
+aircraft that still flies: the inner loop tolerates noise a pass early, and
+the estimator does not.
+
+\section{Stage 4: from rate to motor}
+
+\texttt{rate\_controller\_run()} is short enough to read in full
+(\texttt{AC\_AttitudeControl\_Multi.cpp}):
+
+\begin{lstlisting}[style=cout]
+void AC_AttitudeControl_Multi::rate_controller_run()
+{
+    // move throttle vs attitude mixing towards desired (called from here because this is conveniently called on every iteration)
+    update_throttle_rpy_mix();
+
+    Vector3f gyro_latest = _ahrs.get_gyro_latest();
+    _motors.set_roll(rate_target_to_motor_roll(gyro_latest.x, _rate_target_ang_vel.x));
+    _motors.set_pitch(rate_target_to_motor_pitch(gyro_latest.y, _rate_target_ang_vel.y));
+    _motors.set_yaw(rate_target_to_motor_yaw(gyro_latest.z, _rate_target_ang_vel.z));
+
+    control_monitor_update();
+}
+\end{lstlisting}
+
+\texttt{get\_gyro\_latest()} deserves one line of attention
+(\texttt{AP\_AHRS.cpp}):
+
+\begin{lstlisting}[style=cout]
+    const uint8_t primary_gyro = get_primary_gyro_index();
+    return AP::ins().get_gyro(primary_gyro) + get_gyro_drift();
+\end{lstlisting}
+
+The rate the controller sees is therefore the notch-filtered sample plus
+whatever the estimator believes has accumulated as drift. There are two bias
+corrections in series: the boot calibration recorded in \texttt{INS\_GYROFFS},
+and this drift term. Neither is visible in a parameter file, which is why a
+rate-loop integrator problem and a gyro-bias fault are so easily confused with
+one another.
+
+The PID itself is ordinary, and its parameters are the ones
+Chapter~\ref{ch:params} audits:
+
+\begin{lstlisting}[style=cout]
+float AC_AttitudeControl::rate_target_to_motor_roll(float rate_actual_rads, float rate_target_rads)
+{
+    float rate_error_rads = rate_target_rads - rate_actual_rads;
+
+    // pass error to PID controller
+    get_rate_roll_pid().set_input_filter_d(rate_error_rads);
+    get_rate_roll_pid().set_desired_rate(rate_target_rads);
+    ...
+    float output = get_rate_roll_pid().get_p() + integrator + get_rate_roll_pid().get_d() + get_rate_roll_pid().get_ff(rate_target_rads);
+    return constrain_float(output, -1.0f, 1.0f);
+}
+\end{lstlisting}
+
+Three details of this code are parameter-driven in ways that are easy to miss.
+
+\textbf{The derivative filter is a function of the loop period, not just of
+the parameter.} In \texttt{AC\_PID::get\_filt\_alpha()} the coefficient is
+\[
+  \alpha = \frac{\Delta t}{\Delta t + \frac{1}{2\pi f_{\text{filt}}}},
+\]
+with $f_{\text{filt}}$ the \texttt{FILT} element of the \texttt{AC\_PID}
+group (\texttt{ATC\_RAT\_RLL\_FILT}) and $\Delta t$ the loop period. The same
+filter constant therefore behaves differently at a different
+\texttt{SCHED\_LOOP\_RATE}: this is the mechanism behind the finding in
+Chapter~\ref{ch:rate} that a silently halved loop rate changes the damping a
+user believes they have set.
+
+\textbf{The integrator is allowed to unwind only when the outputs are
+saturated.} The guard on \texttt{\_motors.limit.roll\_pitch} in the code above
+prevents wind-up. It is also why \texttt{ATC\_RAT\_RLL\_I} can be raised
+without immediately producing a wind-up failure, and why an aircraft whose
+mixer stays saturated long enough loses that protection.
+
+\textbf{The output is in $[-1, 1]$ of available authority, not in
+microseconds.} Conversion to a pulse width happens later, after voltage
+compensation, and goes through \texttt{MOT\_THST\_EXPO}. A motor's actual
+output is therefore a function of the rate gain, the throttle curve and the
+battery voltage at that instant; reading a gain off a log's \texttt{RCOU}
+field attributes to the gain what may be a sagging battery.
+
+\section{Stage 5: the mixer, and whose output a motor is}
+
+\texttt{motors\_output()} hands normalized roll, pitch and yaw to
+\texttt{AP\_MotorsMatrix}, which at \texttt{init()} has recorded one entry per
+motor: an angle, a yaw sign and a test order. For \texttt{FRAME\_TYPE} X
+(\texttt{MOTOR\_FRAME\_TYPE\_X}, the default) those four calls are:
+
+\begin{lstlisting}[style=cout]
+                    add_motor(AP_MOTORS_MOT_1,   45, AP_MOTORS_MATRIX_YAW_FACTOR_CCW, 1);
+                    add_motor(AP_MOTORS_MOT_2, -135, AP_MOTORS_MATRIX_YAW_FACTOR_CCW, 3);
+                    add_motor(AP_MOTORS_MOT_3,  -45, AP_MOTORS_MATRIX_YAW_FACTOR_CW,  4);
+                    add_motor(AP_MOTORS_MOT_4,  135, AP_MOTORS_MATRIX_YAW_FACTOR_CW,  2);
+\end{lstlisting}
+
+This table is the mixer of Equation~\eqref{eq:mixing} reduced to counting:
+motor 1 at $+45^\circ$ is front-right and turns anticlockwise seen from above,
+which is what \texttt{YAW\_FACTOR\_CCW} means. The thesis frame figure uses the
+same numbering and rotation senses, which is why a \texttt{FRAME\_TYPE} other
+than X on a frame built for X may still fly -- the arithmetic balances along
+the diagonals -- while the yaw response reverses.
+
+The matrix entry is not, however, the same thing as a physical output. Each
+motor is bound to a \emph{servo function}, and that binding is what decides
+which pad a motor is on:
+
+\begin{lstlisting}[style=cout]
+        SRV_Channel::Aux_servo_function_t function = SRV_Channels::get_motor_function(motor_num);
+        SRV_Channels::set_aux_channel_default(function, motor_num);
+        if (!SRV_Channels::find_channel(function, chan)) {
+            gcs().send_text(MAV_SEVERITY_ERROR, "Motors: unable to setup motor %u", motor_num);
+        }
+\end{lstlisting}
+
+with \texttt{k\_motor1 = 33} in \texttt{SRV\_Channel.h} and the
+\texttt{SERVOn\_FUNCTION} parameters overriding the default channel. The
+horizontal mismatch between \emph{motor number} and \emph{output pad} that
+this indirection creates is the same one found in this project's own wiring
+record, where two pads were labelled as motors they are not
+(Chapter~\ref{ch:params}). The firmware can be entirely right about the mixer
+and still drive the wrong pad, because the two tables are independent.
+
+Neither \texttt{FRAME\_CLASS} nor \texttt{FRAME\_TYPE} is a tuning parameter in
+any meaningful sense. They are the only parameters in this pipeline that can
+make a correctly tuned aircraft unflyable by changing the sign of a control,
+and both carry \texttt{@RebootRequired: True} because the tables are built once
+at \texttt{motors->init()}.
+
+\section{The return path: from a parameter name to a flash write}
+
+A user does not edit \texttt{INS\_GYRO\_FILTER} by editing C++. The value
+arrives as a \texttt{PARAM\_SET} MAVLink message and is applied by
+\texttt{GCS\_MAVLINK::handle\_param\_set} (\texttt{GCS\_Param.cpp}):
+
+\begin{lstlisting}[style=cout]
+    vp = AP_Param::find(key, &var_type);
+    if (vp == nullptr) {
+        return;
+    }
+    float old_value = vp->cast_to_float(var_type);
+
+    // set the value
+    vp->set_float(packet.param_value, var_type);
+    ...
+    bool force_save = !is_equal(packet.param_value, old_value);
+    vp->save(force_save);
+\end{lstlisting}
+
+The whole mapping from name to member is \texttt{AP\_Param::find}: a search
+over the same \texttt{var\_info} tree that Table~\ref{tab:app:where} indexes,
+matching the composed name. Two behaviours follow, and both matter more than
+the protocol:
+
+\begin{itemize}[itemsep=2pt]
+  \item \textbf{A name that does not exist is silently dropped.} The early
+        \texttt{return} sends nothing to the ground station except the absence
+        of an acknowledgement. A parameter edited with a typo is simply not
+        changed.
+  \item \textbf{The value is cast to the member's type.} An \texttt{AP\_Int8}
+        member is assigned through an integer conversion, and a value outside
+        the member's range is clipped by the type's assignment, not rejected
+        by the table. The \texttt{@Range} comment is documentation; this
+        function does not enforce it. This is the mechanism behind the finding
+        in Chapter~\ref{ch:params} that a write accepted as an ordinary number
+        can be silently ignored or saturated.
+\end{itemize}
+
+Persistence is \texttt{AP\_Param::save(bool force\_save)}: find the member's
+\texttt{Info}, build a header from its key and type, scan storage for an
+existing record with that key, and either overwrite it in place with
+\texttt{eeprom\_write\_check} or append a new record before the sentinel. If a
+value equals the compiled-in default and no record exists, nothing is written
+-- which is why a parameter \emph{absent} from a dump is not zero, only
+default. Because records are keyed by element index and type rather than by
+name, the name-to-key mapping is fixed at build time, and a firmware update
+that renumbers an element reinterprets older files. That is the hazard the
+format version and \texttt{erase\_all()} in \texttt{Copter::load\_parameters()}
+exist to contain, and the reason the dump in Chapter~\ref{ch:params} is
+evidence only with the firmware version attached.
+
+\section{The boot read, and why order is everything}
+
+At boot, \texttt{Copter::setup()} calls \texttt{AP\_Param::setup\_sketch\_defaults()}
+(\texttt{ArduCopter.cpp}), so every member is its compiled-in default; then
+\texttt{Copter::load\_parameters()}, called from \texttt{init\_ardupilot()}
+(\texttt{ArduCopter/system.cpp}), calls \texttt{AP\_Param::load\_all()}. That
+walks storage, and for each record whose key matches a member in the tables,
+copies the stored value over the member. Nothing is interpreted yet: this is
+numbers into variables. Interpretation happens later, in whatever order
+\texttt{init\_ardupilot()} happens to call the modules, and that order is the
+pipeline's real design. An early part of it:
+
+\begin{lstlisting}[style=cpp]
+    // load parameters from EEPROM
+    load_parameters();
+    ...
+    battery.init();
+    barometer.init();
+    ...
+    gps.init(serial_manager);
+\end{lstlisting}
+
+and, further down, in \texttt{startup\_INS\_ground()}:
+
+\begin{lstlisting}[style=cpp]
+    // initialise ahrs (may push imu calibration into the mpu6000 if using that device).
+    ahrs.init();
+    ahrs.set_vehicle_class(AHRS_VEHICLE_COPTER);
+
+    // Warm up and calibrate gyro offsets
+    ins.init(scheduler.get_loop_rate_hz());
+\end{lstlisting}
+
+This is why \texttt{SERIAL2\_BAUD} and \texttt{BATT\_MONITOR} behave so
+differently from \texttt{INS\_GYRO\_FILTER}, and why all three appear in
+Chapter~\ref{ch:params}.
+
+\paragraph{Serial ports.} \texttt{AP\_SerialManager} declares its entries as
+\texttt{2\_BAUD} and \texttt{2\_PROTOCOL} under the vehicle's \texttt{SERIAL}
+group, so \texttt{SERIAL2\_BAUD = 921} carries its own meaning in the
+metadata (\texttt{@Values: ... 921:921600}), and \texttt{map\_baudrate()}
+turns the integer into the rate the UART driver is given. The change takes
+effect when \texttt{serial\_manager.init()} runs, which is \emph{after} the
+console on port 0 has already been opened at
+\texttt{AP\_SERIALMANAGER\_CONSOLE\_BAUD}. It is therefore possible to talk to
+the vehicle, write a wrong baud into the port you are talking through, and
+lose the link before the acknowledgement -- the asymmetry is that the console
+is set up before the parameters that govern it are applied. That is exactly
+how a \texttt{SERIAL2\_BAUD} change can appear to ``take'' and then fail on
+the next power cycle.
+
+\paragraph{Battery.} \texttt{BATT\_MONITOR} is declared with
+\texttt{AP\_GROUPINFO\_FLAGS}, the table macro for a group whose value also
+\emph{enables} the group, and with default
+\texttt{BattMonitor\_TYPE\_NONE}. Its entire effect is inside
+\texttt{AP\_BattMonitor::init()}: a \texttt{switch} on \texttt{get\_type()}
+that constructs a driver, or constructs nothing. With \texttt{BATT\_MONITOR =
+0} there is no battery object, no current estimate, and no failsafe that could
+be triggered by low voltage. The parameter is not read by code that then
+chooses to ignore it; the code that would act on it does not exist. That is
+the mechanical reason behind the finding in Chapter~\ref{ch:params} that the
+aircraft had no battery failsafe.
+
+\paragraph{Failsafe throttle.} \texttt{FS\_THR\_VALUE} (default
+\texttt{FS\_THR\_VALUE\_DEFAULT}, 975 in \texttt{ArduCopter/config.h}) is
+consumed in a third way: in \texttt{Copter::set\_throttle\_and\_failsafe}
+(\texttt{radio.cpp}), three consecutive RC frames with a throttle below it
+trigger the radio failsafe. It is not a sensor parameter at all but a
+threshold on a measurement, compared by the input layer. Its only guard is
+the arming check in \texttt{AP\_Arming.cpp}, which refuses to arm when the
+value is within \SI{10}{\micro s} of the radio minimum. A trigger that is
+\emph{far above} that minimum -- or a receiver whose own failsafe stream sits
+just above a wrongly raised threshold -- passes every check and never trips.
+The documented protection bounds the value from below; it does not bound it
+from above.
+
+\section{What the pipeline shows}
+
+Three conclusions follow, and they are the reason this appendix exists.
+
+\begin{enumerate}[itemsep=3pt]
+  \item \textbf{A parameter has no type or meaning beyond its member.} The
+        wire and the file store a name and a number; the meaning, the range,
+        the units and the consequences live in several source tables and a
+        handful of \texttt{switch} statements. An audit that reads names and
+        values without the tables, as Chapter~\ref{ch:params} largely does,
+        can establish what is set but not what is \emph{enforced}. The code
+        in this appendix supplies the missing half.
+  \item \textbf{The most dangerous settings are dangerous by omission.} The
+        gyro filter, the notch, the rate gains and the mixer all act when
+        present. \texttt{BATT\_MONITOR=0} and an absent battery failsafe act
+        by \emph{not} constructing the code. A check that looks for wrong
+        values will not find these; one that looks for missing consumers
+        will.
+  \item \textbf{The forward and return paths are not symmetric.} The forward
+        direction is one loop at a fixed rate with a declared deadline; the
+        return direction is a search over tables, a cast, and a write to
+        storage. The time scale of most parameter changes is a reboot, not a
+        loop iteration -- except for members read every iteration, like
+        \texttt{INS\_GYRO\_FILTER} and the PID constants, whose change appears
+        within one cycle and is why live tuning feels instantaneous. Knowing
+        which of the two a given parameter is, is the same as knowing which
+        table it lives in.
+\end{enumerate}
+
+None of the pipeline above is this project's code. It is the design against
+which the Pico substitute in Chapters~\ref{ch:pico} and~\ref{ch:rate} was
+judged, and the reason those chapters count a replica of
+\texttt{rate\_target\_to\_motor\_roll} as the right test: the question was
+never whether a PID can be written, but whether a parameter can be made to mean
+the same thing -- be found, be cast, be stored, and be consumed in the same
+order -- in an implementation that has none of these tables.

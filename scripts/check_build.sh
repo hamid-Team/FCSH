@@ -54,11 +54,14 @@ fi
 errs=$(grep -cE '^!' "$LOG")
 [ "$errs" -eq 0 ] && ok "0 errors" || bad "$errs errors (grep '^!' $LOG)"
 
-# 5. No unresolved references or rerun requests.
-undef=$(grep -c "undefined" "$LOG")
+# 5. No unresolved references or rerun requests. A missing text font shape
+#    (T1/lmtt/b/sc etc.) is a silent substitution, not an unresolved
+#    \ref or \cite, so it is counted separately.
+undef=$(grep "undefined" "$LOG" | grep -vc "Font shape")
+fonts=$(grep -c "Font shape .* undefined" "$LOG")
 rerun=$(grep -c "Rerun to get" "$LOG")
 if [ "$undef" -eq 0 ] && [ "$rerun" -eq 0 ]; then
-    ok "no undefined references, no rerun pending"
+    ok "no undefined references, no rerun pending ($fonts silent font-shape substitutions)"
 else
     bad "undefined=$undef rerun=$rerun -- run latexmk again"
 fi

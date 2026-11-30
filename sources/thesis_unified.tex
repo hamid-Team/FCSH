@@ -36,6 +36,9 @@
 \usepackage[utf8]{inputenc}
 \usepackage{lmodern}
 \usepackage{microtype}
+% Long identifiers and paths (Appendix B) must be allowed to break at the
+% underscores and slashes rather than run into the margin.
+\usepackage[htt]{hyphenat}
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs}
 \usepackage{array}
@@ -108,6 +111,30 @@
   tabsize=4,
   captionpos=b,
 }
+% Extracts from the ArduPilot tree (Appendix B) are shown without line
+% numbers: the line numbers in a checkout move, the function names do not.
+\lstdefinestyle{cout}{
+  language=C++,
+  backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\scriptsize,
+  columns=fullflexible,
+  keepspaces=true,
+  morekeywords={AC_PID,AP_Param,AP_InertialSensor,AP_AHRS,AP_BattMonitor,
+    AP_MotorsMatrix,AP_SerialManager,AC_AttitudeControl,uint8_t,uint16_t,
+    uint32_t,uint64_t,int8_t,int16_t,Vector3f,const,constexpr,struct,enum,
+    char,float,bool,namespace,template,override,virtual,nullptr,static},
+  keywordstyle=\color{codekw}\bfseries,
+  stringstyle=\color{codestr},
+  commentstyle=\color{codecmt}\itshape,
+  frame=single,
+  rulecolor=\color{rulegray},
+  breaklines=true,
+  breakatwhitespace=false,
+  showstringspaces=false,
+  tabsize=4,
+  captionpos=b,
+}
+
 \lstdefinestyle{sh}{
   language=bash,
   backgroundcolor=\color{codebg},
@@ -2508,11 +2535,14 @@ diagrams of variable quality is worse than one with three that are right.
   \item \textbf{Publish the replay set, not the code.} A 25\,548-sample vector
         and its expected output is a reusable benchmark. The code is already
         reproducible; the data is the contribution.
-  \item \textbf{Reduce the chapter count in the abstract.} Thirty-three
-        chapters and 193 pages is a record, not an argument. A five-page
-        front-matter ``results'' section drawn from Chapters~\ref{ch:validation},
-        \ref{ch:hw:compare} and~\ref{ch:hw:conclusion} would make the thesis
-        readable by a reviewer in one sitting.
+  \item \textbf{Reduce the chapter count in the abstract.} Forty-one
+        numbered chapters, four appendices and a bibliography is a record,
+        not an argument; the earlier draft this item was first written
+        against was shorter, and the thesis has grown rather than shrunk. A
+        five-page front-matter ``results'' section drawn from
+        Chapters~\ref{ch:validation}, \ref{ch:hw:compare}
+        and~\ref{ch:hw:conclusion} would make the thesis readable by a
+        reviewer in one sitting.
 \end{enumerate}
 
 \parttitle{Conclusions}
