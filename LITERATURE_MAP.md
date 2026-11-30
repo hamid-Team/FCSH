@@ -223,7 +223,7 @@ These are measured defects, independent of the reading list:
 | ---------------------------------------------------------------------------------------------------------- | --------------------------------------- |
 | Motor photo caption serves as the credit (wrong name)                                                      | `ch_unified_02_propulsion.tex` line 29  |
 | Every photo credit ends with a double period                                                               | all `\hardwarephoto` call sites         |
-| Stale self-description: "33 chapters / 193 pages / fifteen statements"                                     | `ch_unified_19_conclusions.tex`         |
+| ~~Stale self-description "33 chapters / 193 pages"~~ — rewritten as 41 chapters / 4 appendices (2026-11-29) | `thesis_unified.tex` ~line 2538          |
 | ~15 stale hard-coded `Ch. N` references in the D1–D10 table                                                | `thesis_unified.tex` ~line 2441         |
 | `ai2024`, `joseph2018ros`, `lee2015mavlink` never cited — cite or delete                                   | `refs.bib`                              |
 | GP4/GP5 mislabelled as ESC 3/4                                                                             | `tab:hw:pico:pins`, `pcb_layout_*.puml` |
@@ -231,6 +231,21 @@ These are measured defects, independent of the reading list:
 
 ---
 
+## Appendix B — no new sources
+
+`app:pipeline` (Appendix B, `sources/ch_app_pipeline.tex`) is evidence from the
+firmware itself, not from the literature: every constant is quoted from the
+ArduCopter 3.6.12 tree in `~/references/ardupilot-3.6`. It adds no bib entries
+and cites none. [SKIP] for every book in the collection — the ones that cover
+this ground (Simon for the estimator internals, Quan for the loop) are already
+[IN], and neither describes ArduPilot's own tables.
+
+The errata and LTE appendices became C and D automatically: every reference is
+a `\ref`, so no letter is hard-coded in prose.
+
+---
+
 _Maintained alongside `sources/thesis_unified.tex`. Build state at time of
-writing: 258 pages, `latexmk` rc=0, 0 errors, 0 overfull, 0 missing characters,
-0 undefined references, 23 retraction boxes (c1–c23)._
+writing: 291 pages, `latexmk` rc=0, 0 errors, 0 overfull, 0 missing characters,
+0 undefined references (21 silent lmodern font-shape substitutions, reported
+separately), 23 retraction boxes (c1–c23). Appendix B is 9 pages._
