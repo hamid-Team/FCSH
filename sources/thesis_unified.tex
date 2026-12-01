@@ -2465,16 +2465,16 @@ carry it; ``Fixes'' is the reader question it answers.}
 \toprule
 \textbf{\#} & \textbf{Diagram} & \textbf{Where} & \textbf{Fixes which reader question} \\
 \midrule
-D1 & System context (mission, GCS, three tiers, ground LTE) & Ch.~1 & ``What is the whole thing?'' -- today the first figure starts at the vehicle \\
-D2 & Data-flow with rates and units on every edge & Ch.~1 & ``Which number travels at what rate?'' \\
-D3 & Power tree (battery, PDB, BEC, 5\,V rails, separation rule) & Ch.~27 & the ``do not connect Pixhawk 5\,V'' rule is prose only \\
-D4 & Link topology with baud, protocol, sysid, and state & Ch.~22, 26 & which link is proved, which is configured, which is dead \\
-D5 & Control-loop timing (task periods, jitter, drop budget) & Ch.~24 & the 400 Hz claim is a table, not a timeline \\
-D6 & Shadow-mode gate (decision flow to authority) & Ch.~24, 30 & ``what must happen before it flies?'' -- currently a list \\
-D7 & Validation ladder (MIL to flight) & Ch.~23 & where the project actually sits on the ladder \\
-D8 & Wiring pictogram per board (pin-to-pin, crossed TX/RX) & Ch.~24--26 & three pin tables but no picture of the cable \\
-D9 & PCB block diagram corrected (one UART per link) & Ch.~29 & the drawing's fault is described in prose only \\
-D10 & Timeline / Gantt of the eleven months & Ch.~1 & the record has dates but no shape \\
+D1 & System context (mission, GCS, three tiers, ground LTE) & \ref{ch:scope} & ``What is the whole thing?'' -- today the first figure starts at the vehicle \\
+D2 & Data-flow with rates and units on every edge & \ref{ch:scope} & ``Which number travels at what rate?'' \\
+D3 & Power tree (battery, PDB, BEC, 5\,V rails, separation rule) & \ref{ch:propulsion} & the ``do not connect Pixhawk 5\,V'' rule is prose only \\
+D4 & Link topology with baud, protocol, sysid, and state & \ref{ch:theory-link}, \ref{ch:pizerolink} & which link is proved, which is configured, which is dead \\
+D5 & Control-loop timing (task periods, jitter, drop budget) & \ref{ch:rate} & the 400 Hz claim is a table, not a timeline \\
+D6 & Shadow-mode gate (decision flow to authority) & \ref{ch:rate}, \ref{ch:notready} & ``what must happen before it flies?'' -- currently a list \\
+D7 & Validation ladder (MIL to flight) & \ref{ch:hil} & where the project actually sits on the ladder \\
+D8 & Wiring pictogram per board (pin-to-pin, crossed TX/RX) & \ref{ch:hw:pico}, \ref{ch:picosrc} & three pin tables but no picture of the cable \\
+D9 & PCB block diagram corrected (one UART per link) & \ref{ch:hw:schematic} & the drawing's fault is described in prose only \\
+D10 & Timeline / Gantt of the eleven months & \ref{ch:scope} & the record has dates but no shape \\
 \bottomrule
 \end{tabular}
 \end{table}

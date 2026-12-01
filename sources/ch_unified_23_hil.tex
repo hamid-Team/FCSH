@@ -167,10 +167,10 @@ position rather than an argument.
 \node[rung=green!14] (hil) at (6.6,3.3){HIL -- model + board};
 \node[rung=gray!12]  (flt) at (8.8,4.4){Flight -- closed loop};
 \foreach \a/\b in {mil/sil,sil/pil,pil/hil,hil/flt} \draw[arr] (\a) -- (\b);
-\node[font=\scriptsize, align=right, anchor=east] at (-1.6,0)    {Ch.~12};
-\node[font=\scriptsize, align=right, anchor=east] at (-0.2,1.1)  {Ch.~28};
-\node[font=\scriptsize, align=right, anchor=east] at (1.8,2.2)   {Ch.~20, complete};
-\node[font=\scriptsize, align=right, anchor=east] at (3.8,3.3)   {Ch.~23, partial};
+\node[font=\scriptsize, align=right, anchor=east] at (-1.6,0)    {\ref{ch:dynamics}};
+\node[font=\scriptsize, align=right, anchor=east] at (-0.2,1.1)  {\ref{ch:hw:sitl}};
+\node[font=\scriptsize, align=right, anchor=east] at (1.8,2.2)   {\ref{ch:rate}, complete};
+\node[font=\scriptsize, align=right, anchor=east] at (3.8,3.3)   {\ref{ch:hil}, partial};
 \node[font=\scriptsize, align=right, anchor=east] at (6.0,4.4)   {\emph{not reached}};
 \draw[here] (3.0,3.9) -- (6.0,3.3);
 \end{tikzpicture}
