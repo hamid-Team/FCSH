@@ -916,6 +916,214 @@ vehicle. What it does is make the signs checkable -- and the test in
 Chapter~\ref{ch:rate} that caught the reversed yaw is a test of exactly this
 table, not of the controller.
 
+\section{The radio layer: sampling, I/Q and dynamic range}
+\label{sec:app:sdr}
+
+\paragraph{Where it is used.} Chapter~\ref{ch:hw:links} treats the private cell
+as a set of protocol entities -- UE, eNodeB, EPC -- joined by S1AP, NAS and
+GTP-U, and it is right to, because those are what the configuration files
+carry. But the eNodeB in that chapter is not an appliance: it is a HackRF~One
+running srsRAN, and everything the protocol layer assumes -- a carrier of a
+stated bandwidth, a constellation that is demodulable, a duplex arrangement
+that lets uplink and downlink coexist -- is produced by arithmetic on sampled
+voltages. This section states that layer. None of it appears in the thesis,
+and the hardware table of Chapter~\ref{ch:hw:links} names two limits (8-bit
+and half-duplex) that are only meaningful once this layer is defined.
+
+\paragraph{Sampling, and why a bandwidth costs twice its width.} A radio
+converts a continuous voltage into a sequence of numbers at a rate $f_s$. The
+Nyquist--Shannon theorem says a signal occupying bandwidth $B$ can be
+represented exactly if
+\begin{equation}
+f_s > 2B .
+\label{eq:app:nyquist}
+\end{equation}
+LTE is specified as a set of channel bandwidths, and each resource block (PRB)
+spans 12 subcarriers of \SI{15}{\kilo\hertz}, so one PRB occupies
+\SI{180}{\kilo\hertz}. The channel bandwidth is the occupied bandwidth plus a
+guard, and the standard pairings are 6 PRB in a \SI{1.4}{MHz} channel, 25 PRB
+in \SI{5}{MHz}, 50 PRB in \SI{10}{MHz} and 100 PRB in \SI{20}{MHz}. By
+Equation~\eqref{eq:app:nyquist} a \SI{20}{MHz} cell therefore needs more than
+\SI{40}{MS/s}, and srsRAN uses a standard rate of \SI{30.72}{MS/s} for it ---
+below the naive figure because the occupied bandwidth is slightly less than the
+channel and the rate is chosen for the FFT, but the same order.
+
+This is the first place the thesis's own hardware table needs a correction of
+reading. It gives the HackRF as ``\SI{20}{MHz}'', which is its maximum
+\emph{sample rate}, not a cell it can host. On
+Equation~\eqref{eq:app:nyquist} a \SI{20}{MS/s} radio can represent at most a
+\SI{10}{MHz} channel, and only just. The cell this project ran was smaller
+still: \texttt{enb.conf} in Appendix~\ref{app:lte} sets no
+\texttt{n\_prb}, and srsRAN's default is 25 PRB, so the cell was a
+\SI{5}{MHz} channel at roughly \SI{7.68}{MS/s}. That is 38 per cent of the
+HackRF's stated ceiling, and it is the honest figure for what was
+transmitted.
+
+\paragraph{I/Q, and why a real sample is not enough.} A bandpass signal at
+carrier $f_c$ has no useful content at DC, and sampling it directly at
+$2B$ would need a rate set by $f_c$ rather than by $B$. The standard cure is to
+multiply by a complex exponential and keep both products, giving the
+\emph{complex baseband} representation
+\begin{equation}
+x(t) = I(t) + j\,Q(t),
+\label{eq:app:iq}
+\end{equation}
+where $I$ and $Q$ are the in-phase and quadrature components. Each is a real
+sample stream at $f_s > B$, so the pair costs $2f_s$ real samples per second
+for $B$ of bandwidth --- the factor of two of
+Equation~\eqref{eq:app:nyquist} made explicit in hardware. A complex sample
+also carries phase, which is what lets a receiver separate the two halves of a
+QAM constellation; a single real stream cannot, because $+f$ and $-f$ are
+indistinguishable to it.
+
+\paragraph{Quantisation, and the number that matters.} Each sample is stored in
+a finite number of bits. An ideal $b$-bit converter has a signal-to-quantisation-noise
+ratio of
+\begin{equation}
+\mathrm{SQNR}_{\text{ideal}} \approx 6.02\,b + 1.76 \ \text{dB},
+\label{eq:app:sqnr}
+\end{equation}
+so 8 bits gives about \SI{50}{dB} and 12 bits about \SI{74}{dB}. The HackRF's
+front end is 8-bit in each of $I$ and $Q$. That is the number behind the
+hardware table's second limit, and it matters because LTE's highest
+modulation, 256-QAM, needs on the order of \SI{30}{dB} of SNR at the receiver
+to demodulate reliably, with the rest of the budget spent on path loss,
+interference and the receiver's own noise figure. An 8-bit transmitter does
+not by itself prevent a cell from working --- a small, close cell with a low
+order of modulation does not need the headroom --- but it sets a ceiling on the
+spectral efficiency the cell can offer, and the ceiling is reached sooner than
+the protocol layer suggests.
+
+The trap is that \SI{50}{dB} is the figure for an \emph{ideal} converter. A
+real 8-bit front end also has gain error, DC offset and non-linearity, all of
+which reduce the effective number of bits. This is why the difference between a
+\SI{50}{EUR} HackRF and a \SI{1000}{EUR} USRP is not marketing: the second
+delivers more of the \SI{50}{dB} that the first only promises.
+
+\paragraph{What it does not buy.} None of this predicts whether a given cell
+will attach a given modem. Attachment depends on the scheduler, the PRACH
+configuration and the SIB contents, which are protocol and not radio. What
+this section does is bound what the radio can carry once those succeed, and
+explain why the thesis's own table lists 8 bits as a constraint rather than a
+specification.
+
+\section{Duplexing: why one HackRF cannot be a cell}
+\label{sec:app:duplex}
+
+\paragraph{Where it is used.} Chapter~\ref{ch:hw:links} states that the
+HackRF is half-duplex and calls this decisive, and then says the demonstration
+ran one direction at a time. That is the correct conclusion, but the thesis
+never says why, and the reason is a property of the duplex scheme rather than
+of the board.
+
+\paragraph{The two arrangements.} A cellular link is bidirectional, so the
+uplink and downlink must share the medium. There are two standard ways:
+
+\begin{description}[itemsep=2pt]
+  \item[Frequency-division duplex (FDD)] puts uplink and downlink on
+        different carriers, separated by a fixed duplex spacing. Both
+        directions are then active at all times, and a terminal must
+        transmit and receive \emph{simultaneously} on two frequencies.
+  \item[Time-division duplex (TDD)] puts both directions on one carrier and
+        separates them in time, so a terminal transmits or receives, never
+        both at once.
+\end{description}
+
+\paragraph{Which one this project configured.} The \texttt{enb.conf} of
+Appendix~\ref{app:lte} sets both a downlink and an uplink EARFCN:
+\texttt{dl\_earfcn = 1200} and \texttt{ul\_earfcn = 19500}. On the Band~3
+raster, EARFCN~1200 is \SI{1805.0}{MHz} and EARFCN~19500 is
+\SI{1740.0}{MHz}, a separation of \SI{65}{MHz}. Two distinct carriers is the
+definition of FDD. The project therefore configured an FDD cell.
+
+\paragraph{The contradiction.} FDD needs simultaneous transmit and receive.
+The HackRF~One has one radio chain: it can transmit or it can receive, and it
+switches between them. A single HackRF cannot host an FDD cell, because it
+cannot be on both frequencies at once. This is not a software limitation that
+another configuration file could lift; it is the antenna and the mixer being
+singular.
+
+The consequence is exactly what Chapter~\ref{ch:hw:links} reports: the cell
+could be made to attach, and traffic could cross in whichever direction the
+radio was pointed, but never both directions at once in the way FDD presumes.
+That is also why the honest word for the result is ``transport'' and not
+``link'': a link implies duplex, and what was demonstrated was not.
+
+\paragraph{What would have fixed it.} Three routes exist, and this project took
+none of them. A TDD cell would put both directions on one carrier and match
+the hardware, at the cost of a different band and a different scheduler
+configuration. A full-duplex radio (a USRP, a LimeSDR) would have the two
+chains FDD needs. Two synchronised HackRFs on a shared clock would work in
+principle and is the hardest of the three. Naming them is the point: the
+half-duplex limit was a hardware choice with three known escapes, and the
+thesis records the consequence without recording that the escapes existed.
+
+\paragraph{What it does not buy.} Duplex theory says nothing about latency.
+The \SI{34.7}{ms} round trip of Chapter~\ref{ch:hw:links} is a property of the
+core and the scheduling queue, not of the duplex arrangement, and it would be
+present in a fully duplexed cell too.
+
+\section{OpenRAN: the architecture the project planned and did not build}
+\label{sec:app:oran}
+
+\paragraph{Where it is used.} Nowhere in this thesis. That is the honest
+starting point, and it is the reason this section belongs in an appendix and
+not in a chapter. The project's own documentation lists OpenRAN integration as
+remaining work \cite{openran2026project}, and no configuration file, log line
+or measurement in the thesis shows a RIC, an E2 interface or a split
+architecture running. What follows is the vocabulary that documentation uses,
+stated precisely, so that a reader can see what the plan was and why the
+project as flown did not have it.
+
+\paragraph{The traditional base station is one box.} In the LTE of
+Chapter~\ref{ch:hw:links}, the eNodeB is a single entity: one program on one
+host driving one radio. Its internal divisions -- the scheduler, the packet
+processing, the physical layer -- are implementation detail and are not
+standardised, which means a radio vendor and a software vendor cannot easily be
+mixed.
+
+\paragraph{The Open RAN idea.} The O-RAN Alliance's proposal is to take that
+box apart along standardised boundaries:
+\begin{itemize}[itemsep=2pt]
+  \item the \textbf{Radio Unit (RU)}, the antenna and the RF front end;
+  \item the \textbf{Distributed Unit (DU)}, the real-time physical and MAC
+        layers;
+  \item the \textbf{Centralised Unit (CU)}, the non-real-time packet
+        processing above them.
+\end{itemize}
+The interface between RU and DU is the \emph{fronthaul}, and between DU and CU
+is the \emph{midhaul}. Standardising those interfaces is what lets one
+vendor's radio be driven by another's software.
+
+\paragraph{The RIC, and why the acronym matters here.} Above the RAN sits a
+\emph{Radio Intelligent Controller}, split by time scale. The \emph{near
+real-time RIC} (control loop of order \SI{10}{ms} to \SI{1}{s}) hosts
+applications called \emph{xApps}; the \emph{non-real-time RIC} (order
+\SI{1}{s} and above) hosts \emph{rApps}. Both talk to the RAN over the
+\emph{E2} interface. This is the architecture the project's documentation
+names when it describes ``OpenRAN intelligence for dynamic link switching''
+and a ``flexRIC xApp'' \cite{openran2026project}.
+
+\paragraph{Why the plan and the build diverge.} A near-real-time RIC needs a
+RAN that exposes E2, and an srsRAN eNodeB does not. To have a working xApp the
+project would have had to run a split RAN with an E2 agent -- the O-RAN
+software stack, not the stock srsRAN of Appendix~\ref{app:lte}. It also needs
+the thing an xApp most obviously controls, a scheduler it can steer, and the
+project's radio could not hold a duplex session
+(Section~\ref{sec:app:duplex}). The link-switching the documentation describes
+was implemented, on the other hand, as an application on the ground station
+choosing among three transports by measured quality, which is a useful thing
+and is not a RIC. The thesis records that application where it belongs, in the
+link chapter, and should not upgrade it to the name.
+
+\paragraph{What it does not buy.} Naming the architecture does not put one in
+the aircraft. The value of this section is negative and precise: it fixes what
+``OpenRAN'' would have meant, so that the absence of it in the thesis is a
+stated gap rather than an ambiguous silence. A reader who wants to know
+whether this project had a RIC gets the answer ``no, and here is the
+difference between the plan and the build'' -- which is the same standard the
+rest of the thesis applies to its own claims.
+
 \section{Index: from a claim to its background}
 \label{sec:app:index}
 
@@ -964,14 +1172,23 @@ Tuning by flight test is an identification problem
   & \eqref{eq:app:ls} & Section~\ref{sec:app:ident} \\
 Signs are only checkable against a stated frame
   & \eqref{eq:app:mixer} & Section~\ref{sec:app:frame} \\
+A bandwidth costs twice its width in samples
+  & \eqref{eq:app:nyquist} & Section~\ref{sec:app:sdr} \\
+8-bit samples set a ceiling on the cell
+  & \eqref{eq:app:sqnr} & Section~\ref{sec:app:sdr} \\
+One radio cannot host an FDD cell
+  & -- & Section~\ref{sec:app:duplex} \\
+No RIC, no E2, no split: the OpenRAN plan was not built
+  & -- & Section~\ref{sec:app:oran} \\
 \bottomrule
 \end{tabular}
 \end{center}
 
-The one row with no equation is the MAPE-K row, and that is honest: the
-autonomic-computing split is an architectural statement with no transfer
-function behind it, which is why Section~\ref{sec:app:mapek} closes by saying
-it buys vocabulary rather than proof.
+Four rows carry no equation, and they are the architectural ones: MAPE-K, the
+duplex arrangement, and the OpenRAN plan. That is honest rather than a gap --
+an architecture is a statement about what is connected to what, with no
+transfer function behind it, which is why each of those sections closes by
+saying what it buys and what it does not.
 
 \section{Beyond the collection, and why it is named rather than paraphrased}
 \label{sec:app:missing}

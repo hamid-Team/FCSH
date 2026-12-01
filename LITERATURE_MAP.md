@@ -25,7 +25,7 @@ Status legend: **[IN]** inserted and building · **[PART]** partly inserted · *
 
 | Item             | Value                                                                                  |
 | ---------------- | -------------------------------------------------------------------------------------- |
-| Pages / words    | 309 / ~108,000                                                                         |
+| Pages / words    | 312 / ~111,000                                                                         |
 | Chapters / parts | 41 / 8 parts                                                                           |
 | Bibliography     | **32 entries, all cited** (10 → 9 after `9c8ae87`; 27 before Appendix C; 32 after)     |
 | Are all cited?   | 3 were never cited (`ai2024`, `joseph2018ros`, `lee2015mavlink`); `cyb2024` was unsafe |
@@ -260,6 +260,27 @@ the collection -- none of them describes this firmware. The discretisation,
 identification and frame sections are derivations (Euler/Tustin, least
 squares, NED/FRD), not paraphrases, so they cite nothing either.
 
+**C.14–C.16 are the radio layer.** Three sections added 2026-12-01, none
+citable to literature in the collection:
+
+- `sec:app:sdr` (sampling, I/Q, quantisation) and `sec:app:duplex` (FDD vs TDD)
+  are derivations, citing nothing, and anchored to `tab:hw:lte:sdr` and the
+  `enb.conf` of Appendix E.
+- `sec:app:oran` cites `openran2026project`, which is **the project's own
+  documentation**, not a published source. It is cited as evidence of a plan,
+  not as literature: that document lists "OpenRAN integration: Implement
+  flexRIC xAPP for dynamic link switching" under *Remaining Work (10%)*.
+  OpenRAN was never built and appears nowhere else in the thesis.
+- `OpenRAN_v2.pdf` and `OpenRAN_v3.pdf` in `~/resources` are both this same
+  internal document; neither is a literature source.
+
+Two findings recorded in C.14/C.15 that the thesis previously only asserted:
+(i) the cell was 5 MHz, not 20 — `enb.conf` sets no `n_prb`, so srsRAN's
+default of 25 PRB applies, and the table's "20 MHz" is the HackRF's maximum
+sample rate, not a channel; (ii) the configured pair EARFCN 1200/19500 is
+1805/1740 MHz, a 65 MHz separation, i.e. **FDD**, which a single half-duplex
+HackRF cannot serve. Both are now derived rather than stated.
+
 **Skogestad & Postlethwaite** was the obvious sensitivity-function source and is
 **not in the collection**. §C.2 therefore derives $S$ and $T$, the $S+T=1$
 identity and the $f_{45}\approx 1/12h$ sampling bound from the definition of
@@ -290,8 +311,8 @@ prose.
 ---
 
 _Maintained alongside `sources/thesis_unified.tex`. Build state at time of
-writing: 309 pages, `latexmk` rc=0, 0 errors, 0 overfull, 0 missing characters,
+writing: 312 pages, `latexmk` rc=0, 0 errors, 0 overfull, 0 missing characters,
 0 undefined references (21 silent lmodern font-shape substitutions, reported
 separately), 23 retraction boxes (c1–c23). Appendix B is 9 pages; Appendix C is
-14 pages (pp. 285–298, including the notation table and claim index);
-Errata is D, LTE is E. 32 bib entries, all cited._
+17 pages (pp. 285–301, including the notation table, claim index and the
+three radio-layer sections); Errata is D, LTE is E. 33 bib entries, all cited._
