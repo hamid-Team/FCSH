@@ -221,13 +221,14 @@ These are measured defects, independent of the reading list:
 
 | Defect                                                                                                     | Location                                |
 | ---------------------------------------------------------------------------------------------------------- | --------------------------------------- |
-| Motor photo caption serves as the credit (wrong name)                                                      | `ch_unified_02_propulsion.tex` line 29  |
-| Every photo credit ends with a double period                                                               | all `\hardwarephoto` call sites         |
+| ~~Motor photo caption serves as the credit~~ — credit is `\crmotor` from credits.json, name matches the file (2026-11-30) | `ch_unified_02_propulsion.tex` line 29 |
+| ~~Every photo credit ends with a double period~~ — fixed in `make_plate_credits.py`, regenerated (2026-11-30) | all `\hardwarephoto` call sites  |
 | ~~Stale self-description "33 chapters / 193 pages"~~ — rewritten as 41 chapters / 4 appendices (2026-11-29) | `thesis_unified.tex` ~line 2538          |
-| ~15 stale hard-coded `Ch. N` references in the D1–D10 table                                                | `thesis_unified.tex` ~line 2441         |
-| `ai2024`, `joseph2018ros`, `lee2015mavlink` never cited — cite or delete                                   | `refs.bib`                              |
-| GP4/GP5 mislabelled as ESC 3/4                                                                             | `tab:hw:pico:pins`, `pcb_layout_*.puml` |
-| `ARMING_CHECK=0`, `BATT_MONITOR=0`, failed internal compass, `FS_THR_VALUE` 975→1050, no `BATT_FS_LOW_ACT` | flight-safety chapter                   |
+| ~~~15 stale hard-coded `Ch. N` references in the D1–D10 table~~ — all ten now use `\ref`; six were wrong (2026-11-30) | `thesis_unified.tex` ~line 2441 |
+| ~~HIL ladder MIL/SIL/PIL/HIL labels hard-coded~~ — now `\ref` (2026-11-30)                                 | `ch_unified_23_hil.tex`                 |
+| ~~`ai2024`, `joseph2018ros`, `lee2015mavlink` never cited~~ — deleted (2026-11-29)                         | `refs.bib`                              |
+| ~~GP4/GP5 mislabelled as ESC 3/4~~ — pin table already carries a `corrected` box; `pin_assignment.png` already routes ESCs to GP2/3/14/15 as `motor_mixing.py` does. The untracked `pcb_layout_*.puml` sketches still show the old routing but are not included in the build (2026-11-30) | `tab:hw:pico:pins`, `pcb_layout_*.puml` |
+| ~~`ARMING_CHECK=0`~~ — already condemned in a `finding` box (`ch_unified_07_params.tex` line 72). Still open: `\texttt{BATT\_MONITOR=0}`, failed internal compass, `FS_THR_VALUE` 975→1050 (c5 box covers it), no `BATT_FS_LOW_ACT` | flight-safety chapter |
 
 ---
 
