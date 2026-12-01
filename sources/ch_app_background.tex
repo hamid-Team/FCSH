@@ -8,12 +8,56 @@ left is a handful of standard results -- the linear-quadratic regulator, the
 sensitivity functions, the group of gyro specifications, the noise terms of an
 inertial sensor, the split between a managed component and its manager, and
 the cell model behind a battery ledger -- that appear in this thesis as
-consequences without their derivations.
-
-This appendix supplies those derivations. It is background, not contribution:
+consequences without their derivations. This appendix supplies those
+derivations. It is background, not contribution:
 none of the results below is new, and none of them is evidence about this
 vehicle. Its purpose is that a reader who follows a chapter's argument into
 one of these results can arrive at the equation without leaving the thesis.
+
+\section{Notation used here and in the chapters}
+\label{sec:app:notation}
+
+The appendix reuses several letters that already mean something else in the
+main text. They are not the same quantity, and a reader who carries one
+meaning across will be misled. The two that actually collide are marked
+\textbf{collision}.
+
+\begin{center}
+\footnotesize
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Symbol} & \textbf{Meaning here} & \textbf{Other meaning in the thesis} \\
+\midrule
+$L(s)$            & loop gain $P(s)C(s)$                         & -- \\
+$S(s)$, $T(s)$    & sensitivity, complementary sensitivity        & -- \\
+$P(s)$, $C(s)$    & plant, controller                            & $P$ = electrical power (Ch.~\ref{ch:theory-foundations}) \\
+$h$               & loop sample period                           & -- \\
+$\mathbf{A},\mathbf{B},\mathbf{C}$ & regulator state-space matrices  & -- \\
+$\mathbf{Q},\mathbf{R}$ & regulator cost weights                 & \textbf{collision}: filter noise covariances (Sec.~\ref{sec:theory-kf}) \\
+$\mathbf{P}$      & regulator Riccati solution                   & \textbf{collision}: filter state covariance (Sec.~\ref{sec:theory-kf}) \\
+$\mathbf{K}$      & regulator gain (Sec.~\ref{sec:app:lqr}) & \textbf{collision}: filter gain (Sec.~\ref{sec:theory-kf}) \\
+$N$               & gyro white-noise density          & -- \\
+$K$               & gyro bias random-walk density                & $K_p,K_i,K_d$ = PID gains \\
+$z$               & battery state of charge                      & --- \\
+$\theta$          & cell thermal resistance                      & \textbf{collision}: pitch angle \\
+$v_h$, $v_i$      & hover and induced velocity                   & -- \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The three collisions all have the same cause: the estimator and the regulator
+are dual problems, and the duality is deliberate. In
+Section~\ref{sec:app:lqr} the pair $(\mathbf{Q},\mathbf{R})$ are
+\emph{weights the designer chooses}; in Section~\ref{sec:theory-kf} the same
+letters are \emph{covariances the noise possesses}. The regulator minimises
+$\int(\mathbf{x}^\top\mathbf{Q}\mathbf{x}+\mathbf{u}^\top\mathbf{R}\mathbf{u})$;
+the filter minimises a trace of the posterior covariance with gain
+$\mathbf{K}=\mathbf{P}\mathbf{H}^\top(\mathbf{H}\mathbf{P}\mathbf{H}^\top+
+\mathbf{R})^{-1}$. The matrix that plays the role of the regulator's Riccati
+solution $\mathbf{P}$ is the filter's covariance $\mathbf{P}$. This is the
+standard linear-quadratic-Gaussian duality, and it is why one appendix can
+carry both without the notation being sloppy -- but only if the reader knows
+which is which at each equation.
 
 Each section has the same shape:
 
@@ -133,10 +177,12 @@ flies.
 
 \paragraph{Where it is used.} Chapter~\ref{ch:theory-control},
 Section~\ref{sec:theory-margin}, claims that the loop period caps bandwidth and
-that a \SI{400}{Hz} loop keeps roughly \SI{40}{Hz} of crossover. The chapter
-before it explains vibration as a disturbance. Neither chapter names the two
-transfer functions that make both statements quantitative, and the effect of
-the rate bug and the vibration finding cannot be reasoned about without them.
+that a \SI{400}{Hz} loop keeps roughly \SI{40}{Hz} of crossover. Elsewhere the
+thesis treats vibration as a disturbance -- the EKF chapter reads vibration
+levels as a flight-critical quantity rather than a diagnostic
+(Chapter~\ref{ch:ekf}) -- but no chapter names the two transfer functions that
+make either statement quantitative, and neither the effect of the rate bug nor
+the vibration finding can be reasoned about without them.
 
 \paragraph{The two loops.} Take the standard unity-feedback connection: a plant
 $P(s)$, a controller $C(s)$, the loop transfer function
@@ -156,9 +202,12 @@ of them:
 
 \begin{description}[itemsep=2pt]
   \item[Disturbances at the plant] -- a wind gust, a thrust asymmetry from a
-        centre-of-gravity offset, a bent propeller. These enter through $S$:
-        the plant output due to a disturbance $d$ is $S \cdot P \cdot d$, so
-        rejection requires $|L|$ \emph{large} where the disturbance lives.
+        centre-of-gravity offset, a bent propeller. Where the disturbance
+        enters decides its shape. At the plant \emph{input} (a thrust error)
+        the output is $P\,d/(1+L) = S\,P\,d$; at the plant \emph{output} (a
+        measured interference) it is $d/(1+L) = S\,d$. Either way rejection
+        requires $|L|$ \emph{large} where the disturbance lives, which is the
+        only part of the statement the thesis relies on.
   \item[Noise at the sensor] -- the gyro noise that
         Section~\ref{sec:theory-scaling} turns into a control constraint.
         This enters through $T$: the closed loop passes sensor noise to the
@@ -457,12 +506,12 @@ level on the floor.
 
 \paragraph{Where it is used.} Chapter~\ref{ch:theory-architecture},
 Section~\ref{sec:theory-splitting}, separates a "controller" from a
-"supervisor" and then argues about the cost of splitting the system. A
-precursor to that split appears two chapters earlier, where the flight-stack
-theory chapter separates the estimator from the controller and argues that
-each must be diagnosable without the other. In both places the thesis asks why
-the layers exist at all. The answer has a name in the literature that this
-thesis does not use.
+"supervisor" and then argues about what the split costs. The implementation
+chapters do the split without arguing for it: the Pi Zero runs a supervisor on
+one board (Chapter~\ref{ch:pi}) and the autopilot flies the vehicle on
+another (Chapter~\ref{ch:pizerolink}). The thesis asks why the two layers
+exist at all. The answer has a name in the literature that this thesis does
+not use.
 
 \paragraph{The architecture.} Kephart and Chess describe a system that manages
 itself as two parts: the \emph{managed element}, which is the system doing its
@@ -482,11 +531,11 @@ The mapping to this thesis is exact:
 \toprule
 \textbf{MAPE-K phase} & \textbf{This thesis} & \textbf{Chapters} \\
 \midrule
-monitor & telemetry, logs, link state & 12, 27, 28 \\
-analyse & parameter audit, variance flags & 9, 16 \\
-plan & command sequence, mission & 27, 30 \\
-execute & MAVLink commands to the autopilot & 27, 28 \\
-knowledge & parameter file, mission, config & 9, 17, 28 \\
+monitor & telemetry, logs, link state & \ref{ch:panel}, \ref{ch:theory-link} \\
+analyse & parameter audit, variance flags & \ref{ch:params}, \ref{ch:ekf} \\
+plan & what remains undone & \ref{ch:notready} \\
+execute & MAVLink commands to the autopilot & \ref{ch:pizerolink} \\
+knowledge & parameter file, on-board source & \ref{ch:params}, \ref{ch:picosrc} \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -577,6 +626,53 @@ ageing is a separate, slower process with its own parameters, and neither
 model can substitute for a measurement of the specific pack in service. What
 the model gives the thesis is the units and the shape of the quantity a
 battery failsafe would have been watching.
+
+\section{Index: from a claim to its background}
+\label{sec:app:index}
+
+The table reads in the direction a reader actually travels. The left column is
+a claim the thesis makes in its own voice; the middle is the equation in this
+appendix that makes it precise; the right is the section of the appendix that
+derives it.
+
+\begin{center}
+\footnotesize
+\begin{tabular}{@{}p{0.40\linewidth}p{0.20\linewidth}p{0.30\linewidth}@{}}
+\toprule
+\textbf{Claim in the thesis} & \textbf{Equation} & \textbf{Derived in} \\
+\midrule
+Angular acceleration scales as $1/d$ on a smaller airframe
+  & \eqref{eq:app:lqrgain} & Section~\ref{sec:app:lqr} \\
+A gain is a ratio of uncertainties, not a tuning knob
+  & \eqref{eq:app:st} & Sections~\ref{sec:app:lqr}, \ref{sec:app:priors} \\
+Loop period caps bandwidth; 400\,Hz keeps about 40\,Hz
+  & \eqref{eq:app:f45} & Section~\ref{sec:app:sens} \\
+Raising gain helps rejection and hurts noise, by the same amount
+  & \eqref{eq:app:st} & Section~\ref{sec:app:sens} \\
+Phase margin binds before gain margin on a rate loop
+  & \eqref{eq:app:lag} & Section~\ref{sec:app:sens} \\
+Cruise is cheaper than hover per unit distance
+  & \eqref{eq:app:glauert} & Section~\ref{sec:app:rotorcraft} \\
+A gyro's noise density and its bias stability are different units
+  & \eqref{eq:app:arw}, \eqref{eq:app:rw} & Section~\ref{sec:app:allan} \\
+$\mathbf{Q}$ and $\mathbf{R}$ are priors that can be wrong
+  & \eqref{eq:app:kgain} & Section~\ref{sec:app:priors} \\
+A filter can be confidently wrong
+  & \eqref{eq:app:nee} & Section~\ref{sec:app:priors} \\
+A supervisor must outlive what it supervises
+  & -- & Section~\ref{sec:app:mapek} \\
+Terminal voltage falls under load and more so cold
+  & \eqref{eq:app:cell} & Section~\ref{sec:app:cell} \\
+Pack temperature rises with the square of current
+  & \eqref{eq:app:thermal} & Section~\ref{sec:app:cell} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The one row with no equation is the MAPE-K row, and that is honest: the
+autonomic-computing split is an architectural statement with no transfer
+function behind it, which is why Section~\ref{sec:app:mapek} closes by saying
+it buys vocabulary rather than proof.
 
 \section{Beyond the collection, and why it is named rather than paraphrased}
 \label{sec:app:missing}
