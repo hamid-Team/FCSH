@@ -25,7 +25,7 @@ Status legend: **[IN]** inserted and building · **[PART]** partly inserted · *
 
 | Item             | Value                                                                                  |
 | ---------------- | -------------------------------------------------------------------------------------- |
-| Pages / words    | 302 / ~104,000                                                                         |
+| Pages / words    | 309 / ~108,000                                                                         |
 | Chapters / parts | 41 / 8 parts                                                                           |
 | Bibliography     | **32 entries, all cited** (10 → 9 after `9c8ae87`; 27 before Appendix C; 32 after)     |
 | Are all cited?   | 3 were never cited (`ai2024`, `joseph2018ros`, `lee2015mavlink`); `cyb2024` was unsafe |
@@ -249,6 +249,16 @@ Already in the collection and reused: `mahony2012multirotor` (LQR behind the
 scaling claim, §C.1), `quan2017` and `corda2022flighttest` (rotor in edgewise
 flight, §C.3), `yang2019bms` (equivalent-circuit model, §C.7).
 
+**C.9–C.13 add no sources and cite none.** They are firmware evidence, in the
+same category as Appendix B: every claim about a method is checked against the
+3.6.12 tree. `AC_PID::get_i` is clamping anti-windup with a fixed `I_MAX` clip;
+`AC_PID::set_input_filter_d` is a backward-difference derivative followed by a
+first-order filter; `AP_MotorsMatrix` scales all roll/pitch demand by
+`rpy_scale` rather than clipping axes independently. [SKIP] for every book in
+the collection -- none of them describes this firmware. The discretisation,
+identification and frame sections are derivations (Euler/Tustin, least
+squares, NED/FRD), not paraphrases, so they cite nothing either.
+
 **Skogestad & Postlethwaite** was the obvious sensitivity-function source and is
 **not in the collection**. §C.2 therefore derives $S$ and $T$, the $S+T=1$
 identity and the $f_{45}\approx 1/12h$ sampling bound from the definition of
@@ -279,7 +289,8 @@ prose.
 ---
 
 _Maintained alongside `sources/thesis_unified.tex`. Build state at time of
-writing: 302 pages, `latexmk` rc=0, 0 errors, 0 overfull, 0 missing characters,
+writing: 309 pages, `latexmk` rc=0, 0 errors, 0 overfull, 0 missing characters,
 0 undefined references (21 silent lmodern font-shape substitutions, reported
 separately), 23 retraction boxes (c1–c23). Appendix B is 9 pages; Appendix C is
-9 pages (pp. 282–290); Errata is D, LTE is E. 32 bib entries, all cited._
+14 pages (pp. 285–298, including the notation table and claim index);
+Errata is D, LTE is E. 32 bib entries, all cited._
