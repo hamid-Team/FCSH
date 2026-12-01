@@ -627,6 +627,295 @@ model can substitute for a measurement of the specific pack in service. What
 the model gives the thesis is the units and the shape of the quantity a
 battery failsafe would have been watching.
 
+\section{Discretisation: how the $s$-domain becomes the firmware}
+\label{sec:app:discrete}
+
+\paragraph{Where it is used.} Chapter~\ref{ch:rate} runs a rate loop at a fixed
+period and Chapter~\ref{ch:theory-control},
+Section~\ref{sec:theory-margin}, says the period caps bandwidth. Neither says
+how the continuous controller becomes the arithmetic the firmware executes,
+and the answer changes the phase margin by a term comparable to the sampling
+lag the margin was computed with.
+
+\paragraph{The three standard maps.} A discrete controller is obtained by
+replacing $s$ in $C(s)$ with a rational function of $z^{-1}$. The three in
+common use, with $T$ the sample period, are
+
+\begin{align}
+\text{forward Euler:}\quad & s \leftarrow \frac{1 - z^{-1}}{T},
+\label{eq:app:euler}\\
+\text{backward Euler:}\quad & s \leftarrow \frac{1 - z^{-1}}{T z^{-1}} =
+  \frac{z-1}{T},
+\label{eq:app:beuler}\\
+\text{Tustin (bilinear):}\quad & s \leftarrow \frac{2}{T}\,
+  \frac{1 - z^{-1}}{1 + z^{-1}} = \frac{2}{T}\,\frac{z-1}{z+1}.
+\label{eq:app:tustin}
+\end{align}
+
+Each maps the left half $s$-plane into the unit disc, so a stable continuous
+controller becomes a stable discrete one under all three. They differ in what
+they do to frequency:
+
+\begin{description}[itemsep=2pt]
+  \item[Forward Euler] maps the stable half-plane \emph{outside} the unit
+        circle for part of the axis and can make a stable filter unstable at
+        high gain; it is used rarely and then only at very high sample rates.
+  \item[Backward Euler] is unconditionally stable and is the map of choice for
+        an integrator, which is why the thesis's integral term, implemented as
+        a running sum of error times $dt$, is a backward-Euler integrator.
+  \item[Tustin] maps the imaginary axis onto the unit circle exactly, but
+        \emph{warps} it: the frequency $\omega$ in the continuous domain
+        appears at
+        \begin{equation}
+        \omega_d = \frac{2}{T}\arctan\!\left(\frac{\omega T}{2}\right),
+        \label{eq:app:warp}
+        \end{equation}
+        which is below $\omega$ everywhere and by about
+        $(\omega T)^2/12$ relative to unity. At $\omega T = 0.2$ -- a
+        \SI{400}{Hz} loop at \SI{12.7}{Hz} -- the warp is one part in 300, and
+        at $\omega T = 0.5$ it is two per cent.
+\end{description}
+
+\paragraph{Why it matters at this thesis's rates.} The warp in
+Equation~\eqref{eq:app:warp} is negligible at the rates the Pico and ArduPilot
+run the rate loop: a \SI{400}{Hz} loop crosses over well below
+\SI{50}{Hz}, so $\omega T < 0.8$ and the warp is under four per cent. Where it
+does matter is in the \emph{derivative} term, because the derivative is a
+differencing operation that amplifies whatever the map does at high frequency.
+ArduPilot implements it as a backward difference,
+$\dot e_k = (e_k - e_{k-1})/dt$, followed by a first-order low-pass
+(\texttt{AC\_PID.cpp}, \texttt{set\_input\_filter\_d}), which is a
+backward-Euler derivative cascaded with the same filter the continuous design
+assumed. Nothing in the firmware uses Tustin, and nothing needs to: at these
+rates backward Euler is closer to the physical plant than the warp is worth
+correcting.
+
+\paragraph{What it does not buy.} The maps above discretise a \emph{linear}
+controller. They do not model the quantisation of the PWM output, the
+different period the sensor ran at relative to the loop, or jitter in the loop
+period itself. Those enter as effective delays larger than the $T$ the design
+assumed, which is why Section~\ref{sec:app:sens} treats the sample lag as a
+lower bound on the phase loss rather than an exact figure.
+
+\section{Anti-windup: the three methods, and the one the firmware uses}
+\label{sec:app:antiwindup}
+
+\paragraph{Where it is used.} Section~\ref{sec:theory-pid} states that the
+integral term ``must be anti-windup-limited, because a saturating ESC cannot
+accept the integral it would otherwise accumulate''. Chapter~\ref{ch:rate}
+records the consequence -- a controller that railed and stayed railed -- and
+Chapter~\ref{ch:validation} describes it as a one-way ratchet. Neither names a
+method. There are three, and they are not equivalent.
+
+\paragraph{The problem.} With $u = K_p e + K_i \int e$, suppose the actuator
+saturates at $u_{\max}$ while the error persists. The integral keeps
+accumulating because it does not know the actuator is clipped; when the error
+at last changes sign, the stored integral must be discharged before the
+controller responds at all. The result is a delay proportional to how long the
+loop was saturated, and on a rate loop it is the visible cause of the
+overshoot that follows a large command.
+
+\paragraph{The three methods.}
+\begin{enumerate}[itemsep=2pt]
+  \item \textbf{Clamping (conditional integration).} Freeze or clip the
+        integrator so that it never exceeds a stated bound:
+        $I_{k+1} = \mathrm{clip}(I_k + K_i e_k\,T,\ \pm I_{\max})$.
+        Simple, always stable, and it does not use the actuator's knowledge --
+        the bound is a fixed number, so it is either conservative or wrong
+        depending on the operating point.
+  \item \textbf{Back-calculation.} Feed the difference between the demanded
+        and the delivered control back into the integrator,
+        $\dot I = K_i e + \frac{1}{T_t}(u_{\text{sat}} - u)$,
+        with $T_t$ a tracking time constant. This discharges the integrator at
+        a rate proportional to the actual saturation, so it recovers without
+        waiting. It needs the delivered control to be known -- which in this
+        stack it is, because the mixer reports the scaled demand.
+  \item \textbf{Conditional integration with reset.} Integrate only while the
+        controller is not saturated, and reset the state when arming or when
+        the loop is re-initialised.
+\end{enumerate}
+
+\paragraph{Which one this firmware uses.} ArduPilot's \texttt{AC\_PID::get\_i}
+(\texttt{AC\_PID.cpp}) is method~1:
+
+\begin{lstlisting}[style=cout]
+if(!is_zero(_ki) && !is_zero(_dt)) {
+    _integrator += ((float)_input * _ki) * _dt;
+    if (_integrator < -_imax) {
+        _integrator = -_imax;
+    } else if (_integrator > _imax) {
+        _integrator = _imax;
+    }
+    _pid_info.I = _integrator;
+    return _integrator;
+}
+\end{lstlisting}
+
+so the anti-windup is a symmetric clip at \texttt{\_imax} (the
+\texttt{I\_MAX} parameter), and the clip is applied every cycle rather than
+only when the mixer saturates. That is a design choice with a consequence the
+thesis can state: the integrator is bounded at all times by a number the
+operator sets, not by what the actuator could physically deliver. On a battery
+whose voltage has sagged, the same \texttt{I\_MAX} is now more permissive than
+the actuator, and the clamp no longer protects the loop -- which is the
+mechanism by which a pack that lost capacity produces a control problem rather
+than only an endurance one.
+
+\paragraph{What it does not buy.} Clamping bounds the integrator's magnitude
+but not the \emph{time} it takes to discharge. A long saturation fills the
+clamp, and the discharge rate is set by $K_i e$, which is small when the error
+is small -- precisely the region after a rail. Back-calculation is the method
+that fixes this, and this firmware does not use it.
+
+\section{Actuator saturation and the mixer}
+\label{sec:app:saturation}
+
+\paragraph{Where it is used.} Section~\ref{sec:theory-scaling} and
+Appendix~\ref{app:pipeline} (its Stage~5, ``the mixer, and whose output a motor is'') both treat the mixer
+as a linear map from a four-vector to four motor demands. The map is linear
+only until one motor reaches a limit, and the behaviour past that point decides
+whether a saturated aircraft loses one axis or all three.
+
+\paragraph{Why one axis cannot saturate alone.} The mixer computes each motor
+demand as
+\begin{equation}
+u_i = T + \boldsymbol{\tau} \cdot \mathbf{f}_i ,
+\label{eq:app:mixer}
+\end{equation}
+with $T$ the collective thrust, $\boldsymbol{\tau}$ the roll-pitch-yaw demand
+and $\mathbf{f}_i$ motor $i$'s signed geometric factor. A pure roll demand
+raises two motors and lowers two; a pure thrust demand raises all four. When
+thrust is high the headroom above the collective is small, so a roll demand
+that was feasible at hover clips the two rising motors. The roll is lost not
+because the roll gain was too high but because thrust was, which is why a
+multirotor at full throttle cannot recover an attitude upset.
+
+\paragraph{What the firmware does about it.} ArduPilot's \texttt{AP\_MotorsMatrix}
+does not clip each motor independently. It computes the demand, finds the
+worst over- and under-shoot (\texttt{rpy\_high}, \texttt{rpy\_low}), and if
+either exceeds the range it \emph{scales the whole roll-pitch demand} by a
+single factor
+\begin{equation}
+s_{\text{rpy}} = \min\!\left(\frac{1 - T_{\text{best}}}
+  {r_{\text{high}}},\ \frac{-T_{\text{best}}}{r_{\text{low}}}\right)
+\label{eq:app:rpyscale}
+\end{equation}
+(\texttt{AP\_MotorsMatrix.cpp}, \texttt{output\_to\_motors\_matrix}), and only
+after that clips each motor to $[0,1]$. The effect is that saturation degrades
+\emph{gain} on all three rotational axes together rather than amputating one
+axis. It is a deliberate trade: a lower effective gain is recoverable, a
+dropped axis is not.
+
+\paragraph{Why the thesis's linear argument survives.} Everything in
+Section~\ref{sec:app:sens} assumes a linear loop. Inside the unsaturated
+region $s_{\text{rpy}} = 1$ and the map is exactly linear, so the analysis
+holds. Outside it, $s_{\text{rpy}}<1$ multiplies the loop gain by a factor the
+designer did not choose, and by Equation~\eqref{eq:app:st} the closed-loop
+poles move. A rate loop tuned at hover is therefore tuned for
+$s_{\text{rpy}}=1$ and is something else at full stick.
+
+\paragraph{What it does not buy.} The scaling keeps the axes proportional but
+it does not tell the controller that it happened. Neither the rate loop nor
+the attitude loop is informed that $s_{\text{rpy}}$ fell below one, so the
+integrator continues to accumulate error against a demand that cannot be
+delivered -- the reason Sections~\ref{sec:app:antiwindup} and~\ref{sec:app:saturation}
+belong together. The clean fix is to feed $s_{\text{rpy}}$ back as the
+saturation signal for back-calculation; this firmware does not.
+
+\section{Parameter identification, and what flight test is solving}
+\label{sec:app:ident}
+
+\paragraph{Where it is used.} Chapter~\ref{ch:rate} and
+Chapter~\ref{ch:validation} tune the rate loop by flight test. That activity
+is a solution to an identification problem, though the chapters do not name
+it, and the reason tuning is slow is a property of that problem rather than of
+the gains.
+
+\paragraph{The problem, stated.} The plant between a rate command and a
+measured rate is, at the frequencies that matter, close to a first-order lag:
+\begin{equation}
+\frac{\omega(s)}{\delta(s)} = \frac{k}{\tau s + 1},
+\label{eq:app:firstorder}
+\end{equation}
+with $k$ the rate per unit demand and $\tau$ the combined motor, ESC and blade
+inertia lag. If $k$ and $\tau$ were known, the gains would follow from any
+standard rule and would be right the first time. They are not known, because
+$\tau$ is dominated by the motor and propeller, which change with the build,
+the pack voltage and the load.
+
+\paragraph{The least-squares answer.} Write the plant in difference form
+(discretised by backward Euler, Section~\ref{sec:app:discrete}):
+\begin{equation}
+\omega_k = a\,\omega_{k-1} + b\,\delta_{k-1},
+\qquad a = \frac{\tau}{\tau + T},\quad b = \frac{kT}{\tau + T},
+\label{eq:app:arx}
+\end{equation}
+and collect $N$ samples into $\Omega = [\,\omega_1 \cdots \omega_N]^\top$ and
+$\Phi = [\,\omega_{k-1},\ \delta_{k-1}\,]_k$. The least-squares estimate is
+\begin{equation}
+\hat{\boldsymbol{\theta}} = (\Phi^\top\Phi)^{-1}\Phi^\top\Omega,
+\qquad \boldsymbol{\theta} = (a,\ b)^\top,
+\label{eq:app:ls}
+\end{equation}
+from which $k = b/(1-a)$ and $\tau = aT/(1-a)$. This is not new and the
+thesis does not do it; it is what a recorded step response would give in one
+operation, instead of a day of iterated guesses.
+
+\paragraph{Why flight test does it by hand instead.} Equation~\eqref{eq:app:ls}
+needs input that is \emph{sufficiently exciting} -- a step is, a gentle hover
+is not -- and needs the measured rate to be free of the drift that
+Section~\ref{sec:app:allan} quantifies. In practice the recorded flights that
+Chapter~\ref{ch:rate} analyses do contain steps, and the reason a fit was not
+done is not that the data lack excitation but that the estimator's own
+corrections sit between the command and the measurement. The identification
+problem is therefore a closed-loop one, and
+Equation~\eqref{eq:app:ls} applied naively to it is biased.
+
+\paragraph{What it does not buy.} The first-order model in
+Equation~\eqref{eq:app:firstorder} omits the ESC's own dynamics and the
+saturation of Section~\ref{sec:app:saturation}. A fit to flight data recovers
+an \emph{effective} $k$ and $\tau$ that include both, which is fine for
+choosing PID gains and wrong for predicting behaviour at a different thrust
+level.
+
+\section{The body frame, stated once}
+\label{sec:app:frame}
+
+\paragraph{Where it is used.} Appendix~\ref{app:pipeline} refers the reader to
+\eqref{eq:mixing} and to the body-frame convention of
+Chapter~\ref{ch:theory-foundations} for every sign in the pipeline, and the
+pipeline's own tables give motor positions and rotation directions. A reader
+following the mixer stage of Appendix~\ref{app:pipeline} backward needs one
+page that fixes
+axis directions, rotation signs and motor order, because a single sign error
+there inverts a feedback loop.
+
+\paragraph{The two frames.} The earth frame is NED: $x$ north, $y$ east, $z$
+down. The body frame is FRD: $x$ forward (the nose), $y$ right, $z$ down
+through the floor. In hover the two coincide, and the parts of the vehicle are
+named in the body frame.
+
+\paragraph{Rotations.} A positive roll is a rotation about the body $x$ axis
+by the right-hand rule -- right wing down. A positive pitch is about body $y$
+-- nose up. A positive yaw is about body $z$ -- nose right, i.e.\ clockwise
+seen from above. These are the signs a controller must match; a gyro whosed
+axis is reversed makes a positive feedback loop of the rate controller.
+
+\paragraph{Motor order.} The four motors are numbered from the front right,
+clockwise seen from above: motor~1 front right, 2 rear right, 3 rear left,
+4 front left. Motors 1 and 2 turn clockwise seen from above; 3 and 4 turn
+counter-clockwise. Each clockwise motor therefore produces a torque about
+body $z$ of the opposite sign to a counter-clockwise one, and that difference
+is the actuator for yaw. The thesis's own pin and motor table in
+Appendix~\ref{app:pipeline} uses this order, and the mixer of
+Equation~\eqref{eq:app:mixer} signs $\mathbf{f}_i$ to match it.
+
+\paragraph{What it does not buy.} A frame convention is a definition, not a
+result; getting the definition right does not validate anything about the
+vehicle. What it does is make the signs checkable -- and the test in
+Chapter~\ref{ch:rate} that caught the reversed yaw is a test of exactly this
+table, not of the controller.
+
 \section{Index: from a claim to its background}
 \label{sec:app:index}
 
@@ -665,6 +954,16 @@ Terminal voltage falls under load and more so cold
   & \eqref{eq:app:cell} & Section~\ref{sec:app:cell} \\
 Pack temperature rises with the square of current
   & \eqref{eq:app:thermal} & Section~\ref{sec:app:cell} \\
+A PID becomes arithmetic the firmware can run
+  & \eqref{eq:app:tustin} & Section~\ref{sec:app:discrete} \\
+The integral term must be limited or it winds up
+  & \eqref{eq:app:euler} & Section~\ref{sec:app:antiwindup} \\
+Saturation costs gain on all axes, not one
+  & \eqref{eq:app:rpyscale} & Section~\ref{sec:app:saturation} \\
+Tuning by flight test is an identification problem
+  & \eqref{eq:app:ls} & Section~\ref{sec:app:ident} \\
+Signs are only checkable against a stated frame
+  & \eqref{eq:app:mixer} & Section~\ref{sec:app:frame} \\
 \bottomrule
 \end{tabular}
 \end{center}
