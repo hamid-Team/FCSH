@@ -26,7 +26,8 @@ import subprocess
 import sys
 
 try:
-    from gnuradio import gr, blocks, fft
+    from gnuradio import gr, blocks
+    from gnuradio.fft.logpwrfft import logpwrfft_c
 except ImportError:  # pragma: no cover
     gr = None
 
@@ -68,18 +69,20 @@ if gr is not None:
             self.src.set_center_freq(BAND3_START_HZ + BAND3_WIDTH_HZ // 2)
             self.src.set_gain(32, 0)
 
-            self.s2v = blocks.stream_to_vector(gr.sizeof_gr_complex, FFT_SIZE)
-            self.fft = fft.logpwrfft_c(
-                fft_size=FFT_SIZE,
+            self.fft = logpwrfft_c(
                 sample_rate=SAMPLE_RATE,
+                fft_size=FFT_SIZE,
                 ref_scale=1.0,
-                ref_level_db=0,
+                frame_rate=10.0,
+                avg_alpha=0.75,
+                average=True,
+                shift=True,
             )
             self.v2f = blocks.vector_to_stream(gr.sizeof_float, FFT_SIZE)
             self.sink = blocks.file_sink(gr.sizeof_float, out_csv, False)
             self.sink.set_unbuffered(True)
 
-            self.connect(self.src, self.s2v, self.fft, self.v2f, self.sink)
+            self.connect(self.src, self.fft, self.v2f, self.sink)
 
 
 def main(argv=None):

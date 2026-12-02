@@ -1144,13 +1144,32 @@ a ZMQ socket instead of a radio. The ZMQ path matters because it lets the LTE
 stack be exercised and measured with no SDR attached, which is the cheapest
 honest baseline the project has.
 
-\paragraph{Path one: the SDR as a sensor.} The HackRF cannot be an eNodeB
-(Section~\ref{sec:app:duplex}), but it can receive. A Band~3 power sweep
-tagged with the flight clock turns the radio into an instrument: the thesis
-could plot received power against position and altitude and state where the
-cell was and was not reachable. This is the only use of the radio that the
-hardware supports without qualification, and it is what the \texttt{gnu-radio}
-directory now contains a sweep for.
+\paragraph{Path one: the SDR as a sensor, and what it already measured.} The
+HackRF cannot be an eNodeB (Section~\ref{sec:app:duplex}), but it can receive,
+and that use has now been exercised rather than proposed. A Band~3 sweep of
+\SI{1805}{}--\SI{1880}{MHz} taken with a HackRF One found the noise floor at
+about \SI{-66}{dB} and one steady carrier at \SI{1840.000}{MHz}, \SI{24}{dB}
+above it and stable to \SI{1}{dB} across the capture. That carrier is inside
+the Band~3 downlink allocation and is not this project's cell; it is an
+operator's. The instrument works and it can see a real downlink.
+
+Two further results follow from the same session, and the second is the one
+the thesis needed. First, srsRAN accepted a configuration matching
+Appendix~\ref{app:lte}'s (\texttt{dl\_earfcn = 1200}, \texttt{n\_prb = 25},
+\texttt{device\_args = driver=hackrf}) and reported the cell started at
+\SI{1805.0}{MHz} downlink and \SI{1710.0}{MHz} uplink on 25 resource blocks.
+Second, while that eNodeB was transmitting the same HackRF could not be opened
+for receive: the sweep produced no rows, and stopping the eNodeB restored it
+immediately. The half-duplex limit of Section~\ref{sec:app:duplex} is therefore
+not an inference from the specification but a behaviour that was observed. A
+single radio cannot host the cell and measure it, which is why the
+transmit-and-observe comparison this section asks for needs a second,
+receive-only radio.
+
+At \SI{1805}{}--\SI{1810}{MHz} the baseline capture shows only \SIrange{5}{7}{dB}
+above the surrounding band, which is the level of the band edge and not a
+carrier. The cell's absence from that capture is consistent with the eNodeB not
+running, and is not evidence either way about the cell.
 
 \paragraph{Path two: LTE as an aerial user equipment.} The published precedent
 for flying a drone as a user of an open-source LTE network is the AERPAW
