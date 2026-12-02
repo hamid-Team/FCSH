@@ -1124,6 +1124,64 @@ whether this project had a RIC gets the answer ``no, and here is the
 difference between the plan and the build'' -- which is the same standard the
 rest of the thesis applies to its own claims.
 
+\section{What the SDR and OpenRAN paths would take, and what they would earn}
+\label{sec:app:path}
+
+\paragraph{Why this section exists.} The previous three sections establish what
+the radio layer is, why the project's hardware could not hold a cell, and what
+OpenRAN means. A reader who has followed them will ask the obvious next
+question: if the project were resumed, what would each path cost and what would
+it let the thesis claim? This section answers that, and separates the three
+claims -- a spectrum measurement, an aerial-UE characterisation, and an
+autonomic manager -- from the one claim they do not support, which is that the
+project ran an O-RAN network.
+
+\paragraph{The tooling that exists.} The host that built this thesis already
+carries what the first two paths need: \texttt{srsenb} and \texttt{srsepc} from
+srsRAN~4G, GNU Radio~3.10 with \texttt{gr-osmosdr}, the HackRF tools, SoapySDR
+with the HackRF module, and an srsRAN configuration that drives the eNodeB over
+a ZMQ socket instead of a radio. The ZMQ path matters because it lets the LTE
+stack be exercised and measured with no SDR attached, which is the cheapest
+honest baseline the project has.
+
+\paragraph{Path one: the SDR as a sensor.} The HackRF cannot be an eNodeB
+(Section~\ref{sec:app:duplex}), but it can receive. A Band~3 power sweep
+tagged with the flight clock turns the radio into an instrument: the thesis
+could plot received power against position and altitude and state where the
+cell was and was not reachable. This is the only use of the radio that the
+hardware supports without qualification, and it is what the \texttt{gnu-radio}
+directory now contains a sweep for.
+
+\paragraph{Path two: LTE as an aerial user equipment.} The published precedent
+for flying a drone as a user of an open-source LTE network is the AERPAW
+testbed \cite{aerpaw2022works}, which reports air-to-ground throughput and
+latency across heights and ranges rather than a control-link claim. The same measurement is a short
+script against the \texttt{ppp0} interface the A7670 brings up: round-trip
+time, loss and offered throughput, one row per distance and altitude. What this
+buys is a curve the thesis currently lacks -- the link characterised across the
+range it is meant to serve, rather than at one hand-measured point of
+\SI{34.7}{ms}.
+
+\paragraph{Path three: an autonomic manager, and the word RIC.} The project
+already switched among three transports by measured quality. Called what it is
+-- a monitor, an analysis, a plan and an execution over shared knowledge -- that
+is the MAPE-K loop of Section~\ref{sec:app:mapek}, and it is a defensible
+engineering result. It becomes an O-RAN result only if it sits behind an E2
+interface to a near-real-time RIC, and srsRAN~4G has no E2 interface: the one
+project that flew a drone against a real RIC did so on a 5G standalone network
+with a FlexRIC near-real-time RIC and an E2 key-performance-indicator xApp
+beside it \cite{aerpaw2024oran}. On this project's stack
+the manager is the honest ceiling, and the thesis should say so in those words.
+
+\paragraph{The claim none of the three supports.} None of path one, two or
+three makes this an O-RAN deployment. The distinction is not pedantry: an
+operator reading ``O-RAN'' expects a standardised split, an E2 interface and a
+policy that can be changed without touching the radio. What this project has is
+a receive-side instrument, a link characterised as a user, and a manager whose
+policy is a configuration file. Each is a real result. Saying they are O-RAN
+would be the exact kind of overclaim the retraction boxes of
+Appendix~\ref{app:errata} exist to catch.
+
 \section{Index: from a claim to its background}
 \label{sec:app:index}
 

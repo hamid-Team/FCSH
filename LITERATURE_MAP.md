@@ -25,7 +25,7 @@ Status legend: **[IN]** inserted and building · **[PART]** partly inserted · *
 
 | Item             | Value                                                                                  |
 | ---------------- | -------------------------------------------------------------------------------------- |
-| Pages / words    | 312 / ~111,000                                                                         |
+| Pages / words    | 316 / ~113,000                                                                         |
 | Chapters / parts | 41 / 8 parts                                                                           |
 | Bibliography     | **32 entries, all cited** (10 → 9 after `9c8ae87`; 27 before Appendix C; 32 after)     |
 | Are all cited?   | 3 were never cited (`ai2024`, `joseph2018ros`, `lee2015mavlink`); `cyb2024` was unsafe |
@@ -281,6 +281,27 @@ sample rate, not a channel; (ii) the configured pair EARFCN 1200/19500 is
 1805/1740 MHz, a 65 MHz separation, i.e. **FDD**, which a single half-duplex
 HackRF cannot serve. Both are now derived rather than stated.
 
+**C.17 and the two AERPAW papers.** `sec:app:path` sets out what the SDR and
+OpenRAN paths would take and what each would earn, and cites the only
+peer-reviewed evidence of a drone flying on an open-source cellular network:
+
+| Key | Source | Why it is cited |
+|---|---|---|
+| `aerpaw2022works` | Abdalla, Yingst, Powell, Gelonch-Bosch \& Marojevic, *Open-Source Software Radio Platform for Research on Cellular Networked UAVs -- It Works!*, IEEE Commun. Mag. 60(2):60--66, 2022, DOI 10.1109/MCOM.001.2100394 | Precedent for airborne LTE/5G goodput and latency measurement |
+| `aerpaw2024oran` | Moore, Abdalla, Ueltschey \& Marojevic, *Next Generation Cellular Networks Prototyping O-RAN Enabled UAV Experimentation for the AERPAW Testbed*, IEEE Commun. Mag. 63(2):78--84, 2025, DOI 10.1109/MCOM.001.2400327 | The one case of a flying UAV against a real FlexRIC near-RT RIC and E2 KPM xApp |
+
+Both DOIs were verified against IEEE/NSF records rather than inferred; the
+first two DOIs written for these entries were wrong and were corrected before
+commit. Neither paper is in the collection -- they are cited as published work
+that defines what the claim would have to meet, not as sources this project
+read in full.
+
+**Stage 1--3 scripts** live in `~/srsran_lab/` (`gnu-radio/band3_sweep.py`,
+`gnu-radio/band3_spectrum.py`, `aerial_ue_bench.py`, `link_manager.py`,
+`links.yaml`, `README_STAGE123.md`). They are tooling, not literature, and add
+no bib entries. All four print SKIP rather than a fabricated number when their
+target is absent, verified on 2026-12-02.
+
 **Skogestad & Postlethwaite** was the obvious sensitivity-function source and is
 **not in the collection**. §C.2 therefore derives $S$ and $T$, the $S+T=1$
 identity and the $f_{45}\approx 1/12h$ sampling bound from the definition of
@@ -311,8 +332,8 @@ prose.
 ---
 
 _Maintained alongside `sources/thesis_unified.tex`. Build state at time of
-writing: 312 pages, `latexmk` rc=0, 0 errors, 0 overfull, 0 missing characters,
+writing: 316 pages, `latexmk` rc=0, 0 errors, 0 overfull, 0 missing characters,
 0 undefined references (21 silent lmodern font-shape substitutions, reported
 separately), 23 retraction boxes (c1–c23). Appendix B is 9 pages; Appendix C is
-17 pages (pp. 285–301, including the notation table, claim index and the
-three radio-layer sections); Errata is D, LTE is E. 33 bib entries, all cited._
+20 pages (pp. 285–304, including the notation table, claim index, the
+three radio-layer sections and C.17); Errata is D, LTE is E. 35 bib entries, all cited._
