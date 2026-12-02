@@ -1,0 +1,27 @@
+# Policy for link_manager.py -- the "K" in MAPE-K.
+#
+# This file is the knowledge base the autonomic manager reads. Editing it is
+# how an operator changes the manager's behaviour; there is no code change and
+# no O-RAN artifact. That is the point of the distinction in Appendix C
+# sec:app:oran: this is a policy file, not an xApp.
+
+links:
+  sik:
+    role: control      # the only proven MAVLink transport
+    weight: 3
+  lte:
+    role: transport    # telemetry/command path, never a control loop
+    weight: 2
+  openhd:
+    role: video        # one direction, one frame recorded
+    weight: 1
+
+thresholds:
+  usable: 0.5          # below this a link is not used at all
+  preferred: 0.8
+
+# An LTE round trip measured at 34.7 ms puts at most ~29 Hz of ack-and-advance
+# commands on the link (Appendix C, sec:app:sens; Chapter 27). A control role
+# therefore requires role==control, not merely a low RTT -- the check is
+# deliberately strict.
+max_control_rtt_ms: 100.0
