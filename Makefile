@@ -80,20 +80,26 @@ test:
 coverage:
 	@$(PYTEST) -m pytest tests/ --cov --cov-report=term-missing
 
-## deps-check: fail if the test dependencies are listed outside pyproject.toml
-# Searches for the package names themselves, so the rule text above cannot
-# match itself. pyproject.toml is the only file allowed to name them.
+## deps-check: fail if test packages are installed outside pyproject.toml
+# Looks for pip installing a package BY NAME, which is the duplication that
+# caused CI runs #6 and #7 to fail. A comment that mentions a package is not
+# a dependency list, so this matches `pip install <name>` and not the name
+# alone -- an earlier version matched any mention and flagged the very comment
+# explaining the rule.
 deps-check:
-	@hits=$$(grep -rln "hypothesis" --include=*.yml --include=*.sh \
-	          . 2>/dev/null | grep -v "\.venv" | grep -v "deps-check" || true); \
+	@hits=$$(grep -rnE "pip3? install([^|]*[[:space:]])(pytest|hypothesis|pytest-cov|numpy|scipy|matplotlib|pyyaml|pyserial)([[:space:]]|$$)" \
+	          --include=*.yml --include=*.sh --include=Makefile . 2>/dev/null \
+	          | grep -v "\.venv" | grep -v "deps-check" | grep -v -- '--group' || true); \
 	if [ -n "$$hits" ]; then \
-	  echo "== FAIL: test dependencies listed outside pyproject.toml:"; \
-	  echo "$$hits"; exit 1; \
+	  echo "== FAIL: a test package is pip-installed by name outside pyproject.toml:"; \
+	  echo "$$hits"; \
+	  echo "   use: pip install --group test"; \
+	  exit 1; \
 	fi; \
 	if ! grep -q "hypothesis" pyproject.toml; then \
 	  echo "== FAIL: pyproject.toml does not declare the test group"; exit 1; \
 	fi; \
-	echo "== ok: test dependencies declared only in pyproject.toml"
+	echo "== ok: test dependencies installed only via pyproject.toml"
 
 ## lint: ruff, if installed
 lint:
