@@ -90,10 +90,12 @@ figures:
 credits:
 	@python3 scripts/make_plate_credits.py
 
-## clean: remove LaTeX intermediates, keep the PDF
+## clean: remove LaTeX intermediates, stray probes, and Python caches
 clean:
 	@cd $(SOURCES) && latexmk -c thesis_unified.tex >/dev/null 2>&1 || true
-	@rm -rf code/__pycache__ code/sdr/__pycache__ scripts/__pycache__
+	@rm -f $(SOURCES)/probe*.aux $(SOURCES)/probe*.log
+	@find . -name __pycache__ -type d -not -path "./.venv/*" -exec rm -rf {} + 2>/dev/null || true
+	@rm -rf tests/.pytest_cache .pytest_cache .coverage
 	@echo "== cleaned"
 
 ## clean-bib: remove biber state so a changed refs.bib is re-read
