@@ -5,7 +5,7 @@ flight-controller boards — a Pico 2W, an STM32F303, and a Pixhawk 2.4.8 — wi
 the theory behind every claim, the firmware evidence for every mechanism, and
 an honest index of everything that was retracted.
 
-**316 pages · 41 chapters · 4 appendices · 35 cited sources · 23 documented corrections.**
+**316 pages · 41 chapters · 5 appendices · 35 cited sources · 23 documented corrections.**
 
 [![build](https://img.shields.io/badge/build-passing-brightgreen)](#verification)
 [![pages](https://img.shields.io/badge/thesis-316%20pages-blue)](thesis/thesis_unified.pdf)

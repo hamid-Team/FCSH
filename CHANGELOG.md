@@ -5,6 +5,23 @@ count are stated per release because they change.
 
 ---
 
+## 1.1.0 — 2026-12-02
+
+**320 pages · 41 chapters · 6 appendices (A–F) · 35 cited sources · 23 corrections.**
+
+### Appendix D — the repository
+
+- **New Appendix D** (`app:repository`). Eight sections: why the repository
+  exists, its layout, building from a clone, the three gates, testing
+  without hardware, committing a change, continuous integration, and what
+  the repository does *not* prove. Every transcript in it was taken by
+  running the commands on a fresh clone while the appendix was written.
+- Errata relettered to **E**, the LTE appendix to **F**. The front matter
+  and `thesis/README.md` list all six.
+- Title page date moved from November to December 2026.
+
+---
+
 ## 1.0.0 — 2026-12-02
 
 **316 pages · 41 chapters · 4 appendices · 35 cited sources · 23 corrections.**

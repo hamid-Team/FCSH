@@ -1,0 +1,238 @@
+\chapter{The repository: how it was made, built, tested and committed}
+\label{app:repository}
+
+This thesis is not only a document. It ships inside a repository that holds
+the chapters, every program the chapters quote, the data the figures are
+drawn from, and the scripts that check the whole thing. The repository is
+what makes the thesis verifiable rather than merely asserted: a reader can
+clone it, rebuild the PDF, and re-run the checks that decide whether a claim
+in the text still matches its evidence.
+
+This appendix describes that repository: how it is laid out and why, how it
+is built from nothing, what it proves when the checks pass, and how a change
+reaches it. Every figure and every transcript quoted here was produced by
+running the commands on a fresh clone while this appendix was written, not
+reconstructed from memory.
+
+\section{Why the repository exists}
+
+A thesis that reports measurements invites a question the document alone
+cannot answer: how do I know the number in the table is the number the code
+produced? Three properties answer it, and each is an explicit design rule
+rather than an accident.
+
+\begin{description}[itemsep=3pt]
+  \item[The code and the document are the same files.] The source directory
+        contains two symbolic links, \texttt{thesis/sources/code} to
+        \texttt{code/} and \texttt{thesis/sources/data} to \texttt{data/}.
+        When a chapter includes a listing or plots a series, it reads the
+        committed file. The document and the code cannot drift apart,
+        because there is only one copy of each.
+  \item[Every gate prints \texttt{SKIP} rather than a vacuous pass.] A check
+        that cannot verify its target says so. The three gates of
+        Section~\ref{sec:app:repo:gates} never report success on nothing.
+  \item[Nothing is deleted.] A retracted statement stays in the text, marked
+        and indexed in Appendix~\ref{app:errata}. The same rule governs the
+        repository: superseded diagrams are archived, not removed, so the
+        record of having been wrong survives.
+\end{description}
+
+\section{The layout}
+
+The tree is organised so that arguments live in one place and evidence in
+another:
+
+\begin{center}
+\footnotesize
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Path} & \textbf{Contains} & \textbf{Rule} \\
+\midrule
+\texttt{thesis/}           & the PDF, sources, figures          & self-contained \\
+\texttt{code/}             & every program the thesis quotes    & no vendored libraries \\
+\texttt{data/}             & plotted series and captures        & provenance beside it \\
+\texttt{scripts/}          & the gates and generators           & may fail, never lie \\
+\texttt{docs/}             & build, verify, reproduce, layout   & how, not what \\
+\texttt{NOTES/}            & literature map, open work          & what is wrong \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Two conventions make this concretely different from a folder of files.
+First, \textbf{no library is vendored}: a third-party dependency is named in
+\texttt{toolchain.yaml} and installed by the reader, so the repository never
+carries code it did not write and cannot verify. Second, \textbf{every
+capture carries a ``what it does not prove'' line} in the README beside it.
+The Band~3 capture in \texttt{data/sdr/} states that its absence at
+\SI{1805}{MHz} is consistent with the eNodeB not running and is evidence
+about nothing else. That sentence is as much part of the data as the numbers.
+
+At the time of writing the repository tracks 198 files: 128 in
+\texttt{thesis/}, 36 in \texttt{code/}, 11 in \texttt{data/}, and the rest
+scripts, documentation and configuration.
+
+\section{Building from a clone}
+\label{sec:app:repo:build}
+
+The build has one entry point. From the repository root:
+
+\begin{lstlisting}[style=sh]
+make thesis
+\end{lstlisting}
+
+which runs, inside \texttt{thesis/sources/},
+
+\begin{lstlisting}[style=sh]
+latexmk -lualatex thesis_unified.tex
+\end{lstlisting}
+
+LuaLaTeX is required and there is no fallback: pdfLaTeX runs out of main
+memory on the full source appendix. This is a property of the document, not
+a preference, and it is why the engine is pinned in \texttt{toolchain.yaml}
+alongside the exact versions the current build was produced with.
+
+\paragraph{The pass that is not an error.} A cold build does not converge in
+one pass. latexmk exits with status~12 (``needed too many passes'') while the
+bibliography and the cross-references are still settling; the next pass
+resolves them. The \texttt{make thesis} target therefore retries up to four
+times, breaking on success and stopping early only if the log contains a real
+TeX error. A cold clone reports:
+
+\begin{lstlisting}[style=cout]
+== building thesis/thesis_unified.pdf
+   pass 1: settling references
+== ok: thesis/thesis_unified.pdf (316 pages)
+\end{lstlisting}
+
+The line reading \texttt{pass 1: settling references} is the retry that makes
+a one-command build possible. Without it a fresh clone fails, which is exactly
+what happened the first time this repository was built from a clone rather
+than from the working tree.
+
+\paragraph{Why a clone and not the working tree.} Building where the sources
+were edited is not a test: the intermediate files are already present. The
+build is only verified when it is run in a directory that contains nothing but
+the committed files. Every transcript in this appendix was taken that way.
+
+\section{The three gates}
+\label{sec:app:repo:gates}
+
+\texttt{make check} runs three gates. Each answers a different question, and
+none can pass without evidence.
+
+\begin{description}[itemsep=3pt]
+  \item[Build.] \texttt{scripts/check\_build.sh} confirms that the PDF on disk
+        is the one the log describes: 0 errors, 0 overfull boxes, 0 missing
+        characters, 0 real undefined references, and a PDF newer than every
+        source file. A run that ends \texttt{thesis\_unified.pdf is the
+        current, clean build.} has passed all six.
+  \item[Errata.] \texttt{scripts/errata\_index.py --check} confirms that the
+        retraction boxes are numbered \texttt{c1} to \texttt{c23} with no gap.
+        It fails on a missing or repeated number, which is the failure mode
+        that a hand-maintained index always eventually has.
+  \item[Repository.] \texttt{scripts/verify.sh} runs the MRAC parity test
+        (22 checks) and imports and runs the Python models. Where its input is
+        absent it prints \texttt{SKIP}, not a pass.
+\end{description}
+
+On a fresh clone the output is:
+
+\begin{lstlisting}[style=cout]
+  OK    page count agrees: log 316 = pdf 316
+  OK    byte size agrees: 4844972 bytes (same build)
+  OK    0 errors
+  OK    no undefined references, no rerun pending
+        (21 silent font-shape substitutions)
+  OK    0 overfull boxes, 0 missing characters
+  note  6 underfull box(es) -- cosmetic only (loose lines)
+  OK    no source file is newer than the PDF
+
+thesis_unified.pdf is the current, clean build.
+  23 retraction box(es), numbered c1 to c23
+All checks passed.
+== all gates passed
+\end{lstlisting}
+
+Two features of that output are deliberate. The \textbf{21 silently
+substituted font shapes} are reported separately from real undefined
+references, because lmodern silently falls back on a shape it lacks and the
+substitution would otherwise hide among them; separating the two is what lets
+a genuine undefined reference fail the build. The \textbf{6 underfull
+boxes} are labelled cosmetic, because they are loose lines and not layout
+faults.
+
+\section{Testing without hardware}
+
+\texttt{make test} compiles every Python script and runs the two checks that
+need no radio and no aircraft:
+
+\begin{lstlisting}[style=cout]
+== compiling Python
+   ok
+== smoke tests (no hardware required)
+selftest: peak 1805.000 MHz at -60.0 dB (synthetic)
+manager: autonomic-manager (MAPE-K). NOT a 3GPP near-RT RIC; no E2.
+== ok
+\end{lstlisting}
+
+The first line is the spectrum tool's self-test, writing a synthetic trace and
+recovering the carrier at \SI{1805.000}{MHz}, the configured EARFCN. It proves
+the parse and peak logic without pretending to have measured anything: the
+row is tagged \texttt{synthetic}. The second is the autonomic manager, and it
+prints its own limitation on every invocation, so that no log from it can be
+read as evidence of a near-real-time RIC.
+
+This is the repository's answer to a problem that recurs throughout the
+thesis: a test that requires hardware cannot be run by a reader, and a test
+that is skipped silently is worse than none. The split is explicit -- some
+checks run anywhere, and the ones that cannot say \texttt{SKIP}.
+
+\section{Committing a change}
+
+The repository was built over 40 commits between 26~November and 2~December
+2026, and the history is part of the record: a reader can see a claim enter,
+be found wrong, and be corrected without the wrong version disappearing. The
+discipline is conventional commits with a scope, and a body that states what
+changed and what was verified:
+
+\begin{lstlisting}[style=cout]
+scope: what changed
+
+Why it changed, what it now claims, and what was verified.
+\end{lstlisting}
+
+The scopes in use are \texttt{thesis}, \texttt{appendix}, \texttt{code},
+\texttt{sdr}, \texttt{data}, \texttt{figures}, \texttt{scripts},
+\texttt{docs} and \texttt{notes}. A change is done when
+\texttt{make check} exits~0; anything else is not ready to commit.
+
+Three additions to that rule are specific to this project. A correction is
+made by adding a \texttt{corrected} box with the next number, not by editing
+the original. A new source is added with its literature-map row in the same
+commit. And an SDR capture is added only with the provenance README that says
+what it shows and what it does not.
+
+\section{Continuous integration}
+
+The repository carries a workflow that performs the same steps on every push
+and pull request: install LuaLaTeX and biber, run \texttt{make thesis}, then
+run all three gates and \texttt{make test}, and upload the PDF as an artifact.
+Its purpose is not to publish the document but to make it impossible to merge
+a change that breaks a gate. A red run means a claim in the repository no
+longer matches its evidence, which is the one failure this repository is
+built to detect.
+
+\section{What the repository does not prove}
+
+The same discipline the thesis applies to its own claims applies here. Passing
+every gate proves that the document typesets, that its references resolve,
+that the errata index is contiguous, and that the models run and agree with
+the firmware. It does \emph{not} prove that any argument in the text is
+correct. That remains a reading task, and the questions the gates cannot ask
+are listed in \texttt{NOTES/OPEN\_WORK.md}: the settings that made the
+aircraft unsafe, the controller that never actuated an ESC, the link that was
+never characterised in flight, and the three results for which no source in
+the collection exists.
+
+A repository that claimed more than that would be doing exactly what the
+retraction boxes exist to prevent.
