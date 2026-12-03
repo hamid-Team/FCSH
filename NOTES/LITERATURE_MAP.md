@@ -25,11 +25,11 @@ Status legend: **[IN]** inserted and building · **[PART]** partly inserted · *
 
 | Item             | Value                                                                                  |
 | ---------------- | -------------------------------------------------------------------------------------- |
-| Pages / words    | 320 / ~115,000                                                                         |
+| Pages / words    | 322 / ~116,000                                                                         |
 | Chapters / parts | 41 / 8 parts                                                                           |
 | Bibliography     | **32 entries, all cited** (10 → 9 after `9c8ae87`; 27 before Appendix C; 32 after)     |
 | Are all cited?   | 3 were never cited (`ai2024`, `joseph2018ros`, `lee2015mavlink`); `cyb2024` was unsafe |
-| Retraction boxes | 23 (c1–c23), indexed in Appendix D; Appendix C added before it                         |
+| Retraction boxes | 24 (c1–c24), indexed in Appendix E; Appendix D is the repository appendix              |
 
 **The three real gaps**, which no file in the collection closes:
 
@@ -332,9 +332,9 @@ prose.
 ---
 
 _Maintained alongside `thesis/sources/thesis_unified.tex`. Build state at time of
-writing: 321 pages, `latexmk` rc=0, 0 errors, 0 overfull, 0 missing characters,
+writing: 322 pages, `latexmk` rc=0, 0 errors, 0 overfull, 0 missing characters,
 0 undefined references (21 silent lmodern font-shape substitutions, reported
-separately), 23 retraction boxes (c1–c23). Appendix B is 9 pages; Appendix C is
+separately), 24 retraction boxes (c1–c24). Appendix B is 9 pages; Appendix C is
 21 pages (including the notation table, claim index, the three radio-layer
 sections and C.17); Appendix D is the repository appendix; Errata is E and
 LTE is F. 35 bib entries, all cited._

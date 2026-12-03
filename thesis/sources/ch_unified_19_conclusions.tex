@@ -178,7 +178,7 @@ latexmk -lualatex thesis_unified.tex
 
 Every statement below appeared in an earlier document of this project and is
 wrong. Each is retained in the body of this thesis, marked, and corrected, in a
-box whose heading carries its number here: c1 to c23, in the order in which the
+box whose heading carries its number here: c1 to c24, in the order in which the
 boxes appear in the book.
 
 \begin{longtable}{@{}p{0.42\linewidth}p{0.52\linewidth}@{}}
@@ -301,6 +301,16 @@ firmware actually uses UART1 on GP4/GP5. Ch.~\ref{ch:hw:schematic}. \\
 ``SITL testing validates the control law.'' &
 It validates message flow and logic. The ratchet is driven by real gyro bias
 and cannot appear in simulated data. Ch.~\ref{ch:hw:sitl}. \\
+\addlinespace
+``The replay of log 247 is of the roll rate, and the script that produced
+it is \texttt{replay\_prepare.py}.'' &
+The script read \texttt{v[2]} of a \texttt{GYR2} record, which is
+\emph{pitch}, not roll, and imported its parser from a
+\texttt{/tmp/opencode} path that did not exist, so it could not run at
+all. The parser is now in \texttt{code/parse\_gyr2.py} and the axis is
+pinned by a test. The \SI{137.4}{\degree\per\second} peak cannot be
+confirmed either way until the replay is regenerated.
+Ch.~\ref{ch:picosrc}. \\
 \end{longtable}
 
 \section*{Pending corrections}

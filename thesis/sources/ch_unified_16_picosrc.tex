@@ -99,5 +99,29 @@ legacy, 6--8 ratchet and leak)}]{code/test_mrac_parity.cpp}
 \lstinputlisting[style=sh, caption={test/run\_mrac\_parity.sh}]{code/run_mrac_parity.sh}
 \lstinputlisting[style=cpp, caption={test/test\_mrac\_replay.cpp}]{code/test_mrac_replay.cpp}
 \lstinputlisting[style=sh, caption={test/run\_mrac\_replay.sh}]{code/run_mrac_replay.sh}
+\begin{corrected}[title={Corrected earlier statement; number c24: The replay script read the wrong gyro axis, and could not run at all}]
+The listing below was presented as the script that produced the
+\SI{400}{\hertz} replay, and the replay was described throughout as being of
+the roll rate. Two defects are corrected here.
+
+First, the script imported a helper module, \texttt{parse\_gyr2}, from a
+hard-coded \texttt{/tmp/opencode} path. That module was not in the repository
+and does not exist on any machine this thesis was built on, so the script
+could not run at all. \texttt{parse\_gyr2} is now part of \texttt{code/} and
+carries its own tests.
+
+Second, the script read \texttt{v[2]} and named it \texttt{gx}. In a
+\texttt{GYR2} record the fields are \texttt{TimeUS, GyrX, GyrY, GyrZ}, so
+index~2 is \emph{pitch}, not roll. The replay was therefore of the pitch axis
+while every figure and sentence around it said roll. The index is now~1, and
+a test pins the axis.
+
+What this does not settle: the recorded peak of \SI{137.4}{\degree\per\second}
+quoted in Appendix~\ref{app:reproduce} was produced by the old script from a
+log that is not in this repository. Whether that number was the pitch peak or
+the roll peak cannot now be recovered, so it should be treated as unverified
+until the replay is regenerated with the corrected script.
+\end{corrected}
+
 \lstinputlisting[style=py, caption={replay\_prepare.py: \texttt{.BIN} to a
-\SI{400}{\hertz} replay grid}]{code/replay_prepare.py}
+\SI{400}{\hertz} replay grid (roll axis, GyrX; corrected -- see c24)}]{code/replay_prepare.py}

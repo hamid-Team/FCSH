@@ -5,10 +5,10 @@ flight-controller boards — a Pico 2W, an STM32F303, and a Pixhawk 2.4.8 — wi
 the theory behind every claim, the firmware evidence for every mechanism, and
 an honest index of everything that was retracted.
 
-**321 pages · 41 chapters · 6 appendices · 35 cited sources · 23 documented corrections.**
+**322 pages · 41 chapters · 6 appendices · 35 cited sources · 24 documented corrections.**
 
 [![build](https://img.shields.io/badge/build-passing-brightgreen)](#verification)
-[![pages](https://img.shields.io/badge/thesis-321%20pages-blue)](thesis/thesis_unified.pdf)
+[![pages](https://img.shields.io/badge/thesis-322%20pages-blue)](thesis/thesis_unified.pdf)
 [![engine](https://img.shields.io/badge/engine-LuaLaTeX-orange)](#building)
 [![licence](https://img.shields.io/badge/licence-MIT%20%2B%20CC--BY--4.0-lightgrey)](LICENSE)
 
@@ -30,7 +30,7 @@ A quadrotor whose flight controller was attempted on three different
 processors, with the Pixhawk 2.4.8 as the reference that actually flew. The
 thesis is written as a record rather than a pitch: every claim is tied to
 evidence, and every claim that was later found wrong is kept in place, marked,
-and corrected in a numbered box (c1–c23, indexed in Appendix D).
+and corrected in a numbered box (c1–c24, indexed in Appendix E).
 
 The unusual part is not the aircraft. It is the discipline:
 
@@ -97,7 +97,7 @@ Details: [`docs/BUILD.md`](docs/BUILD.md).
 | Gate                      | Proves                                                                  |
 | ------------------------- | ----------------------------------------------------------------------- |
 | `check_build.sh`          | 0 errors, 0 overfull, 0 missing characters, 0 real undefined references |
-| `errata_index.py --check` | 23 boxes numbered c1–c23, no gaps                                       |
+| `errata_index.py --check` | 24 boxes numbered c1–c24, no gaps                                       |
 | `verify.sh`               | 22 MRAC parity checks; Python models run                                |
 
 None can pass vacuously. What each gate does _not_ prove:

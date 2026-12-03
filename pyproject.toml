@@ -19,6 +19,9 @@ test = [
     "pytest-cov>=5.0",
     "pyyaml>=6.0",
     "pyserial>=3.5",
+    "numpy>=1.26",
+    "scipy>=1.11",
+    "matplotlib>=3.8",
 ]
 
 [tool.pytest.ini_options]
@@ -26,6 +29,7 @@ testpaths = ["tests"]
 addopts = "-ra --strict-markers --strict-config"
 markers = [
     "hardware: needs a radio, autopilot or serial port (skipped in CI)",
+    "slow: imports numpy/scipy/matplotlib; deselected with -m 'not slow'",
 ]
 filterwarnings = [
     "error::RuntimeWarning",
@@ -35,18 +39,17 @@ filterwarnings = [
 
 [tool.coverage.run]
 source = ["code"]
-omit = [
-    "code/quadcopter_sim.py",     # plotting entry point, no logic to test
-    "code/mavlink_bridge_pi.py",  # network loop, hardware-bound
-    "code/golden_ref.py",         # data preparation, exercised by verify.sh
-]
+# No module is excluded any more: every one is exercised by at least one
+# test file. The remaining gaps are the hardware-bound loop bodies inside
+# otherwise-tested modules (serial reads, socket loops, subprocess sweeps),
+# which cannot run without a radio or an autopilot.
 
 [tool.coverage.report]
 show_missing = true
 skip_covered = false
 # Set below what the suite currently achieves, so the gate catches a real
 # regression rather than drifting with every commit.
-fail_under = 45
+fail_under = 55
 
 [tool.ruff]
 line-length = 100

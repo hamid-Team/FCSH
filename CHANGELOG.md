@@ -5,6 +5,35 @@ count are stated per release because they change.
 
 ---
 
+## 1.2.0 — 2026-12-03
+
+**322 pages · 41 chapters · 6 appendices (A–F) · 35 cited sources · 24 corrections.**
+
+### The replay script could not run, and read the wrong axis
+
+- **c24 added** (`ch_unified_16_picosrc.tex`, errata row in Appendix E).
+  `replay_prepare.py` imported its `parse_gyr2` helper from a hard-coded
+  `/tmp/opencode` path. That module existed nowhere -- not in the repository,
+  not in any archive -- so the script that Appendix A documents could not run.
+- **The axis was wrong.** The script read `v[2]` of a `GYR2` record and named
+  it `gx`. In `TimeUS, GyrX, GyrY, GyrZ`, index 2 is **pitch**. The replay was
+  of pitch while every surrounding sentence said roll. Index is now 1, with a
+  test that pins the axis.
+- **`parse_gyr2.py` is now part of `code/`**: a reader for the ArduPilot
+  DataFlash format (FMT block, records, format-string decoding with the
+  scale letters), written to `LogStructure.h` and covered by 18 tests built
+  on a synthetic log.
+- The `137.4 deg/s` peak quoted in Appendix A is marked **unverified**: it
+  cannot be confirmed either way until the replay is regenerated.
+
+### Tests: every module now covered
+
+- 90 → **153 tests**; coverage 46 % → **58 %**; no module is excluded any more.
+- New suites: `parse_gyr2` + replay, `golden_ref` (the ratchet laws),
+  `quadcopter_sim` (6-DOF plant), `mavlink_bridge_pi` (config and import safety).
+- Coverage gate raised to 55 %. `quadcopter_sim` tests are marked `slow`
+  because they import numpy/scipy/matplotlib, which are now in the test extra.
+
 ## 1.1.0 — 2026-12-02
 
 **321 pages · 41 chapters · 6 appendices (A–F) · 35 cited sources · 23 corrections.**

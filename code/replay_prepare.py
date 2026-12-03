@@ -18,9 +18,12 @@ Usage:
 
 import argparse
 import math
+import os
 import sys
 
-sys.path.insert(0, "/tmp/opencode")
+# parse_gyr2.py sits beside this file. Importing it by path keeps the script
+# runnable from any working directory, and does not depend on sys.path.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from parse_gyr2 import decode, parse_fmt_block, records  # noqa: E402
 
 TARGET_HZ = 400.0
@@ -42,13 +45,16 @@ def load_gyr2(path):
         if typ != t:
             continue
         v = decode(fmt, payload)
-        if len(v) < 3:
+        # GYR2 payload is TimeUS, GyrX, GyrY, GyrZ. The replay is of the ROLL
+        # axis, so it reads GyrX at index 1 -- index 2 is GyrY. This script
+        # read index 2 while naming it gx, which replayed pitch labelled roll.
+        if len(v) < 2:
             continue
-        if abs(v[2]) > FULL_SCALE_RAD_S:
+        if abs(v[1]) > FULL_SCALE_RAD_S:
             rejected += 1
             continue
         ts.append(v[0] / 1e6)
-        gx.append(v[2])
+        gx.append(v[1])
     return ts, gx, rejected
 
 
