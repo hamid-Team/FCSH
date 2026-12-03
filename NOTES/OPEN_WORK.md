@@ -32,6 +32,19 @@ that backs it. Each is named in Appendix C, §C.19, rather than paraphrased:
 | Real-time scheduling bound      | Liu, _Real-Time Systems_                  | Not in the collection                   |
 | Small-aircraft static stability | Beard & McLain, _Small Unmanned Aircraft_ | A file of that name is a different book |
 
+## Where the Zephyr work lives
+
+The HIL bench firmware --- the MAVLink bridge between the Pixhawk and the
+STM32F3, the actuator application, and the LoRa tooling --- was outside
+version control until 2026-12-03. It is now at
+[hamid-Team/zephyr-drone-apps](https://github.com/hamid-Team/zephyr-drone-apps),
+89 files.
+
+That repository states its own gaps: the applications will not build as
+cloned because the vendored MAVLink C library is excluded, and no harness in
+it flies a vehicle. Its files named `_old` are superseded drafts, kept rather
+than deleted, for the same reason the thesis keeps its retracted statements.
+
 ## Claims deliberately not made
 
 - **OpenRAN / RIC.** srsRAN 4G has no E2 interface. The project ran an autonomic

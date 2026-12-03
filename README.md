@@ -112,6 +112,17 @@ Stated in full in [`NOTES/OPEN_WORK.md`](NOTES/OPEN_WORK.md). In short:
 - `BATT_MONITOR = 0` and no low-voltage failsafe action, on an aircraft that flew;
 - no OpenRAN RIC — srsRAN 4G has no E2 interface, and the thesis says so.
 
+## Companion repositories
+
+| Repository | What it holds |
+|---|---|
+| [hamid-Team/FCSH](https://github.com/hamid-Team/FCSH) | this one: the thesis and its artefacts |
+| [hamid-Team/zephyr-drone-apps](https://github.com/hamid-Team/zephyr-drone-apps) | the Zephyr HIL bench: MAVLink bridge, STM32 actuator firmware, LoRa tooling |
+
+The Zephyr work is a separate repository because it is a separate build: it
+needs a `west` workspace and a board, not LaTeX. It was outside version
+control until 2026-12-03.
+
 ## Citing
 
 [`CITATION.cff`](CITATION.cff). If you use the code alone, MIT applies; the
