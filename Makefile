@@ -76,7 +76,7 @@ lint:
 test-setup:
 	@python3 -m venv .venv
 	@.venv/bin/pip install --quiet --upgrade pip
-	@.venv/bin/pip install --quiet pytest hypothesis pytest-cov pyyaml
+	@.venv/bin/pip install --quiet pytest hypothesis pytest-cov pyyaml pyserial
 	@echo "== .venv ready; 'make test' will use it"
 
 ## figures: re-render every .puml that has a rendered .png beside it
