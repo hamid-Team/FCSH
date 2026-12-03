@@ -11,12 +11,14 @@ none of them can be mistaken for an oversight.
 | No battery low-voltage failsafe action                    | Ch 9            | **Open**                                                           |
 | Failed internal compass (`COMPASS_USE`)                   | Ch 9, 11        | **Open** — diagnosed, not resolved                                 |
 | Untracked `*.puml` sketches still show GP4/GP5 as ESC 3/4 | repository root | **Open** — not included in the build; the built diagram is correct |
+| No controller is loaded on the aircraft                | Ch 29           | **Open** — the panel runs; the Pixhawk does not fly the Pico-originated law |
 
 ## Evidence
 
 | Item                                                  | Why it is open                                                                      |
 | ----------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | The Pico's controller never actuated an ESC           | Shadow mode by design. The parity test proves the arithmetic; nothing proves flight |
+| The Pixhawk panel had never run until 2026-12-03      | Every `userhook` was behind an `#ifdef` whose define was commented out in `APM_Config.h`; the build linked empty functions. Fixed, reflashed, panel verified running |
 | Pi Zero never completed an end-to-end `SERIAL2` proof | Needs wiring and a Pixhawk power cycle for `SERIAL2_BAUD=921`                       |
 | No aerial-UE characterisation                         | Tool exists (`code/sdr/aerial_ue_bench.py`); needs a live `ppp0`                    |
 | No transmit-and-observe capture                       | One radio cannot do both; needs a second, receive-only SDR                          |

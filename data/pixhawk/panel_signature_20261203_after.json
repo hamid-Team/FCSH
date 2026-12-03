@@ -1,0 +1,27 @@
+{
+ "captured_utc": "2026-12-03T23:10:26Z",
+ "device": "/dev/ttyACM0",
+ "seconds": 30.0,
+ "autopilot_version": "3.6.12",
+ "prefix_counts": {
+  "A:": 30,
+  "RNG:": 30,
+  "GMB:": 30,
+  "M:": 30,
+  "B:": 30,
+  "CMP:": 30,
+  "Mode:": 2,
+  "G:": 2,
+  "Gp:": 2,
+  "CMP0:": 2,
+  "CMP1:": 2,
+  "PreArm:": 2
+ },
+ "panel_markers": {
+  "CMP0:": 2,
+  "CMP1:": 2
+ },
+ "controller_markers": {
+  "Mode:": 2
+ }
+}

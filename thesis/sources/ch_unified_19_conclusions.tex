@@ -313,11 +313,12 @@ confirmed either way until the replay is regenerated.
 Ch.~\ref{ch:picosrc}. \\
 \addlinespace
 ``The aircraft is running something other than the tree in this repository.'' &
-A \SI{40}{\second} capture of the console shows \texttt{CMP0:} and
-\texttt{CMP1:} and never \texttt{Mode:}, which matches
-\texttt{code/UserCodePanel.cpp} and not \texttt{ArduCopter/UserCode.cpp}.
-The aircraft runs the read-only test panel, a file in this repository since
-the initial commit. What is missing is the controller, not a reconciliation.
+It was running this tree, with the user code compiled out: every
+\texttt{userhook} in \texttt{UserCode.cpp} sits behind an \texttt{\#ifdef}
+and all the \texttt{USERHOOK\_*} defines in \texttt{APM\_Config.h} were
+commented out, so the build linked empty functions. A second defect guarded
+the \SI{50}{\hertz} hook on \texttt{USERHOOK\_50HZ} rather than
+\texttt{USERHOOK\_50HZLOOP}. Both fixed, reflashed, and the panel now runs.
 Ch.~\ref{ch:notready}. \\
 \end{longtable}
 
