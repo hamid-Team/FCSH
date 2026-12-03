@@ -19,9 +19,19 @@ PDF := thesis/thesis_unified.pdf
 all: thesis check test
 
 ## thesis: build the document with LuaLaTeX
+# latexmk exits 12 ('needed too many passes') after a clean state, when the
+# bibliography and cross-references have not yet settled. That is normal, not
+# an error: it converges on the next pass, so retry until it exits 0 or the
+# log shows a real TeX error.
 thesis:
 	@echo "== building $(PDF)"
-	@cd $(SOURCES) && latexmk -lualatex thesis_unified.tex >/dev/null
+	@cd $(SOURCES) && for i in 1 2 3 4; do \
+	  if latexmk -lualatex thesis_unified.tex >/dev/null 2>&1; then break; fi; \
+	  if grep -q '^!' thesis_unified.log 2>/dev/null; then \
+	    echo "== TeX error, see $(SOURCES)/thesis_unified.log"; \
+	    grep -A3 '^!' thesis_unified.log | head -20; exit 1; fi; \
+	  echo "   pass $$i: settling references"; done
+	@cd $(SOURCES) && test -f thesis_unified.pdf || { echo "== no PDF produced"; exit 1; }
 	@cp -f $(SOURCES)/thesis_unified.pdf $(PDF)
 	@echo "== ok: $(PDF) ($$(pdfinfo $(PDF) | awk '/Pages/{print $$2}') pages)"
 
