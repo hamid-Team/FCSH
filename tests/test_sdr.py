@@ -160,3 +160,31 @@ def test_down_link_scores_zero():
 def test_manager_kind_states_it_is_not_a_ric():
     assert "NOT a 3GPP near-RT RIC" in lm.MANAGER_KIND
     assert "E2" in lm.MANAGER_KIND
+
+
+def test_manager_survives_a_missing_ip_command(monkeypatch):
+    """A minimal container has no `ip` binary. The manager must report the
+    link as down, not crash with FileNotFoundError."""
+    import subprocess
+
+    def no_such_binary(*args, **kwargs):
+        raise FileNotFoundError(2, "No such file or directory", "ip")
+
+    monkeypatch.setattr(lm.subprocess, "run", no_such_binary)
+    policy = lm.load_policy(None)
+    for link, role in (("lte", "transport"), ("openhd", "video")):
+        m = lm.monitor_link(link, {"role": role})
+        assert m["up"] is False
+        assert m["err"], "a failed probe must record why"
+
+
+def test_full_decision_survives_a_missing_ip_command(monkeypatch, tmp_path):
+    """The end-to-end run must still write a row when nothing is probeable."""
+    def no_such_binary(*args, **kwargs):
+        raise FileNotFoundError(2, "No such file or directory", "ip")
+
+    monkeypatch.setattr(lm.subprocess, "run", no_such_binary)
+    log = tmp_path / "m.csv"
+    row = lm.run_once(lm.load_policy(None), str(log))
+    assert row["active"] is None
+    assert log.exists() and log.read_text().strip()

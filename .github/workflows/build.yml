@@ -53,7 +53,8 @@ jobs:
       - name: Install test dependencies
         run: |
           python -m venv .venv
-          .venv/bin/pip install --quiet pytest hypothesis pytest-cov pyyaml pyserial
+          .venv/bin/pip install --quiet pytest hypothesis pytest-cov pyyaml pyserial \
+            numpy scipy matplotlib
 
       - name: Unit tests with coverage
         run: .venv/bin/python -m pytest tests/ --cov --cov-report=term-missing

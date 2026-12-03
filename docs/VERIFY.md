@@ -8,7 +8,7 @@ loudly rather than passing on nothing.
 | Build      | `scripts/check_build.sh`          | 0 errors, 0 overfull boxes, 0 missing characters, 0 real undefined references, PDF newer than every source | Any of those is non-zero                              |
 | Errata     | `scripts/errata_index.py --check` | 24 retraction boxes, numbered c1–c24 with no gaps                                                          | A box is missing or misnumbered                       |
 | Repository | `scripts/verify.sh`               | Parity test (22 checks), Python models import and run                                                      | A check fails; prints **SKIP** if its input is absent |
-| Unit tests | `tests/` via `make test`          | 153 tests over every module plus the data files; coverage gate at 55 %                                       | Any test fails, or coverage drops below the threshold |
+| Unit tests | `tests/` via `make test`          | 155 tests over every module plus the data files; coverage gate at 55 %                                       | Any test fails, or coverage drops below the threshold |
 
 ## The one warning that is not a failure
 

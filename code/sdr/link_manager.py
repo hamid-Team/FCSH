@@ -117,9 +117,16 @@ def monitor_link(name, cfg):
         # OpenHD ground receiver exposes a UDP video stream; presence is the
         # interface, health is whether frames arrive (checked live elsewhere).
         for dev in ("wlan0", "eth0"):
-            r = subprocess.run(
-                ["ip", "-4", "addr", "show", "dev", dev], capture_output=True, text=True
-            )
+            # A minimal container has no `ip` command at all: treat that as
+            # "the interface is not up", never as a crash.
+            try:
+                r = subprocess.run(
+                    ["ip", "-4", "addr", "show", "dev", dev],
+                    capture_output=True, text=True, timeout=10,
+                )
+            except (OSError, subprocess.SubprocessError):
+                m["err"] = "ip command unavailable"
+                return m
             if r.returncode == 0 and "state UP" in r.stdout:
                 m["up"] = True
                 m["device"] = dev

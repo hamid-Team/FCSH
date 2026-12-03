@@ -28,7 +28,7 @@ count are stated per release because they change.
 
 ### Tests: every module now covered
 
-- 90 → **153 tests**; coverage 46 % → **58 %**; no module is excluded any more.
+- 90 → **155 tests**; coverage 46 % → **59 %**; no module is excluded any more.
 - New suites: `parse_gyr2` + replay, `golden_ref` (the ratchet laws),
   `quadcopter_sim` (6-DOF plant), `mavlink_bridge_pi` (config and import safety).
 - Coverage gate raised to 55 %. `quadcopter_sim` tests are marked `slow`
