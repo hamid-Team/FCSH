@@ -1,0 +1,87 @@
+@startuml
+skinparam defaultTextAlignment center
+skinparam ArrowColor #555555
+skinparam ArrowThickness 2
+
+title Drone Hardware Architecture: Standalone Pico 2W Flight Controller\n(Current Transition State)
+
+package "Power Source & Distribution" {
+    rectangle "LiPo Battery\n(3S / 11.1V)" as BATT #F5F5F5
+    rectangle "PDB\n(Power Distribution Board)" as PDB #FFCC80
+    rectangle "External 5V BEC\n(Logic Power)" as BEC #FFCDD2
+}
+
+package "Flight Controller Core" {
+    rectangle "Raspberry Pi Pico 2W" as PICO #BBDEFB
+}
+
+package "Actuators (Propulsion)" {
+    rectangle "FLIER 30A ESC 1\n(Front Right)" as ESC1 #FFE082
+    rectangle "FLIER 30A ESC 2\n(Rear Right)" as ESC2 #FFE082
+    rectangle "FLIER 30A ESC 3\n(Rear Left)" as ESC3 #FFE082
+    rectangle "FLIER 30A ESC 4\n(Front Left)" as ESC4 #FFE082
+    
+    rectangle "A2212 Motor 1" as M1 #D7CCC8
+    rectangle "A2212 Motor 2" as M2 #D7CCC8
+    rectangle "A2212 Motor 3" as M3 #D7CCC8
+    rectangle "A2212 Motor 4" as M4 #D7CCC8
+}
+
+package "Sensors & Communications" {
+    rectangle "MPU-6050\n(IMU)" as IMU #C8E6C9
+    rectangle "TF-Luna\n(LiDAR)" as LIDAR #C8E6C9
+    rectangle "FS-iA6B\n(RC Receiver)" as RC #E1BEE7
+}
+
+' 1. Power Flow
+BATT -[#D32F2F,thickness=4]-> PDB : "Main Power"
+PDB -[#D32F2F,thickness=3]-> ESC1 : "VCC"
+PDB -[#D32F2F,thickness=3]-> ESC2 : "VCC"
+PDB -[#D32F2F,thickness=3]-> ESC3 : "VCC"
+PDB -[#D32F2F,thickness=3]-> ESC4 : "VCC"
+PDB -[#D32F2F,thickness=2]-> BEC : "12V Input"
+BEC -[#D32F2F,thickness=2]-> PICO : "5V (VSYS)"
+BEC -[#D32F2F,thickness=2]-> RC : "5V Power"
+BEC -[#D32F2F,thickness=2]-> LIDAR : "5V Power"
+PICO -[#D32F2F,thickness=2]-> IMU : "3.3V Power"
+
+' 2. Ground
+BATT -[#424242,thickness=4]-> PDB : "GND"
+PDB -[#424242,thickness=3]-> ESC1 : "GND"
+PDB -[#424242,thickness=3]-> ESC2 : "GND"
+PDB -[#424242,thickness=3]-> ESC3 : "GND"
+PDB -[#424242,thickness=3]-> ESC4 : "GND"
+PDB -[#424242,thickness=2]-> BEC : "GND"
+BEC -[#424242,thickness=2]-> PICO : "GND (Pin 38)"
+ESC1 -[#424242,thickness=1]-> PICO : "GND"
+ESC2 -[#424242,thickness=1]-> PICO : "GND"
+ESC3 -[#424242,thickness=1]-> PICO : "GND"
+ESC4 -[#424242,thickness=1]-> PICO : "GND"
+RC -[#424242,thickness=1]-> PICO : "GND"
+LIDAR -[#424242,thickness=1]-> PICO : "GND"
+IMU -[#424242,thickness=1]-> PICO : "GND"
+
+' 3. Motors
+ESC1 -[#FFA000,thickness=3]-> M1 : "3-Phase"
+ESC2 -[#FFA000,thickness=3]-> M2 : "3-Phase"
+ESC3 -[#FFA000,thickness=3]-> M3 : "3-Phase"
+ESC4 -[#FFA000,thickness=3]-> M4 : "3-Phase"
+
+' 4. Signals
+ESC1 -[#1976D2,thickness=2]-> PICO : "PWM (GP2)"
+ESC2 -[#1976D2,thickness=2]-> PICO : "PWM (GP3)"
+ESC3 -[#1976D2,thickness=2]-> PICO : "PWM (GP14)"
+ESC4 -[#1976D2,thickness=2]-> PICO : "PWM (GP15)"
+RC -[#8E24AA,thickness=2]-> PICO : "iBUS (GP13)"
+LIDAR -[#43A047,thickness=2]-> PICO : "UART TX (GP1)"
+PICO -[#43A047,thickness=2]-> LIDAR : "UART RX (GP0)"
+IMU -[#00838F,thickness=2]-> PICO : "I2C SDA (GP10)"
+IMU -[#00838F,thickness=2]-> PICO : "I2C SCL (GP11)"
+
+note right of PICO
+  **Safety Note:**
+  Disconnect the 5V (Red) wire 
+  from all ESC signal cables.
+end note
+
+@enduml

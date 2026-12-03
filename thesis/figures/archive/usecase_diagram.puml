@@ -1,0 +1,27 @@
+@startuml
+actor "Pilot" as PILOT
+actor "Ground Station" as GCS_ACTOR
+actor "Developer" as DEV
+
+usecase "Arm/Disarm" as UC1
+usecase "Fly" as UC2
+usecase "Emergency Stop" as UC3
+usecase "Upload Mission" as UC4
+usecase "Monitor Telemetry" as UC5
+usecase "Calibrate Sensors" as UC6
+usecase "Configure Parameters" as UC7
+usecase "Update Firmware" as UC8
+usecase "Analyze Logs" as UC9
+usecase "Visualize (GeoAI)" as UC10
+
+PILOT --> UC1
+PILOT --> UC2
+PILOT --> UC3
+GCS_ACTOR --> UC4
+GCS_ACTOR --> UC5
+GCS_ACTOR --> UC6
+GCS_ACTOR --> UC7
+DEV --> UC8
+DEV --> UC9
+DEV --> UC10
+@enduml

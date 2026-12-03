@@ -1,0 +1,108 @@
+@startuml
+package "Core Classes" {
+    class Main {
+        +main()
+        -init_sensors()
+        -init_telemetry()
+        -init_control()
+        -run()
+    }
+    class SensorManager {
+        -imu
+        -baro
+        -gps
+        -lidar
+        -pwr
+        +init()
+        +read_all()
+        +get_data()
+    }
+    class IMU {
+        -accel_x
+        -accel_y
+        -accel_z
+        -gyro_x
+        -gyro_y
+        -gyro_z
+        -temp
+        +init()
+        +read()
+        +calibrate()
+    }
+    class Barometer {
+        -pressure
+        -temperature
+        -altitude
+        +init()
+        +read()
+        +get_altitude()
+    }
+    class GPS {
+        -latitude
+        -longitude
+        -altitude
+        -satellites
+        -fix
+        +init()
+        +read()
+        +has_fix()
+    }
+    class LiDAR {
+        -distance
+        -signal_strength
+        +init()
+        +read_distance()
+    }
+    class PowerMonitor {
+        -voltage
+        -current
+        -power
+        +init()
+        +read()
+    }
+    class ControlLoop {
+        -pid_roll
+        -pid_pitch
+        -pid_yaw
+        -pid_throttle
+        +init()
+        +update()
+        +set_setpoint()
+    }
+    class Telemetry {
+        -mavlink
+        -microros
+        -mqtt
+        +init()
+        +send_heartbeat()
+        +send_attitude()
+        +send_gps()
+        +send_battery()
+    }
+    class PX4FlightStack {
+        -estimator
+        -mixer
+        -scheduler
+        +init()
+        +run()
+    }
+    class PX4IOProtocol {
+        +send_pwm()
+        +read_rc()
+        +handle_buzzer()
+        +led_control()
+    }
+}
+
+Main --> SensorManager : uses
+Main --> ControlLoop : creates
+Main --> Telemetry : uses
+Main --> PX4FlightStack : runs
+SensorManager *-- IMU : contains
+SensorManager *-- Barometer : contains
+SensorManager *-- GPS : contains
+SensorManager *-- LiDAR : contains
+SensorManager *-- PowerMonitor : contains
+ControlLoop --> PX4FlightStack : uses
+PX4FlightStack --> PX4IOProtocol : communicates
+@enduml

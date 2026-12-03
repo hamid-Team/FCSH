@@ -1,0 +1,37 @@
+@startuml
+package "Ground Station" {
+    [QGroundControl]
+    [Mission Planner]
+    [Custom GCS (GeoAI/Wireshark)]
+}
+
+package "Drone (Onboard)" {
+    package "Application Layer" {
+        [Mission Planning (Nav2)]
+        [Computer Vision (OpenCV/YOLO)]
+        [Geofencing / Failsafe]
+    }
+    package "Communication Layer" {
+        [MAVLink v2.0]
+        [micro-ROS]
+        [MQTT / HTTP / TLS]
+    }
+    package "Control & Estimation" {
+        [PX4 Flight Stack]
+        [EKF2 Estimator]
+        [PID Controller]
+    }
+    package "RTOS & Drivers" {
+        [Zephyr RTOS Kernel]
+        [PIO Subsystem]
+        [Sensor Drivers]
+    }
+    package "Hardware" {
+        [Pico 2W (RP2350)]
+        [STM32F103 (IO)]
+        [Pi Zero 2W]
+        [Sensors: IMU, Baro, GPS, LiDAR]
+        [ESCs & Motors]
+    }
+}
+@enduml

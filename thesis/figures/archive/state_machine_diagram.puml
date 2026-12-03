@@ -1,0 +1,18 @@
+@startuml
+[*] --> BOOT
+BOOT --> INIT : Power-on complete
+INIT --> CONFIG : Sensors detected, RTOS ready
+CONFIG --> READY : Parameters loaded, self-test passed
+READY --> CALIBRATE : User triggers calimu
+CALIBRATE --> READY : Calibration successful
+READY --> PRE_ARM : Throttle low, arm switch toggled
+PRE_ARM --> ARMED : All checks passed
+ARMED --> FLYING : Throttle > idle
+FLYING --> ARMED : Throttle = idle
+ARMED --> DISARMED : Kill switch / failsafe
+FLYING --> DISARMED : Failsafe / crash
+DISARMED --> READY : Disarm complete
+READY --> ERROR : Critical sensor failure
+CONFIG --> ERROR : Configuration corrupt
+ERROR --> [*] : Reset required
+@enduml

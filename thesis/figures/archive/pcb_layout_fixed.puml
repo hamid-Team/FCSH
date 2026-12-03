@@ -1,0 +1,210 @@
+@startuml
+!define RECTANGLE class
+skinparam componentStyle rectangle
+skinparam backgroundColor #FEFEFE
+skinparam component {
+  BackgroundColor #E8F4FD
+  BorderColor #2C3E50
+  FontColor #2C3E50
+}
+skinparam arrow {
+  Color #2C3E50
+  FontColor #2C3E50
+}
+
+title Flight Controller PCB - 30.5x30.5mm with Connections
+
+' ============================================================
+' PCB BOUNDARY
+' ============================================================
+rectangle "PCB 30.5x30.5mm" as PCB #F0F0F0 {
+  
+  ' --- Mounting Holes ---
+  rectangle "MH1" as MH1 #808080
+  rectangle "MH2" as MH2 #808080
+  rectangle "MH3" as MH3 #808080
+  rectangle "MH4" as MH4 #808080
+
+  ' --- Main Processors ---
+  rectangle "Pico 2W RP2350\n21x51mm Center" as PICO #LightBlue {
+    interface "GP0_TX" as GP0
+    interface "GP1_RX" as GP1
+    interface "GP2_5_PWM" as GP2
+    interface "GP6_SBUS_RX" as GP6
+    interface "GP8_TX" as GP8
+    interface "GP9_RX" as GP9
+    interface "GP10_SDA" as GP10
+    interface "GP11_SCL" as GP11
+    interface "GP16_TX" as GP16
+    interface "GP17_RX" as GP17
+    interface "GP18_TX" as GP18
+    interface "GP19_RX" as GP19
+    interface "GP20_SDA" as GP20
+    interface "GP21_SCL" as GP21
+    interface "GP22_INT" as GP22
+    interface "VSYS" as VSYS
+    interface "3V3" as V3
+    interface "GND" as GNDP
+  }
+
+  rectangle "Pi Zero 2W Stacked\n65x30mm Above Pico" as PIZERO #LightGreen {
+    interface "Pin8_TX" as PITX
+    interface "Pin10_RX" as PIRX
+    interface "5V" as PI5V
+    interface "GND" as PIGND
+  }
+
+  ' --- Sensors ---
+  rectangle "GY-521 IMU\n15x15mm Exact Center" as IMU #LightYellow {
+    interface "SDA" as IMU_SDA
+    interface "SCL" as IMU_SCL
+    interface "INT" as IMU_INT
+    interface "VCC" as IMU_VCC
+    interface "GND" as IMU_GND
+  }
+
+  rectangle "GY-63 Baro\n10x10mm Near IMU" as BARO #LightYellow {
+    interface "SDA" as BARO_SDA
+    interface "SCL" as BARO_SCL
+    interface "VCC" as BARO_VCC
+    interface "GND" as BARO_GND
+  }
+
+  rectangle "INA219 Power\n12x12mm Near Battery" as INA #LightYellow {
+    interface "SDA" as INA_SDA
+    interface "SCL" as INA_SCL
+    interface "VIN_PLUS" as INA_VINP
+    interface "VIN_MINUS" as INA_VINN
+    interface "VCC" as INA_VCC
+    interface "GND" as INA_GND
+  }
+
+  ' --- LiDAR & GPS ---
+  rectangle "TF-Luna\n35x21mm Corner" as LIDAR #LightCyan {
+    interface "VCC" as LIDAR_VCC
+    interface "GND" as LIDAR_GND
+    interface "TX" as LIDAR_TX
+    interface "RX" as LIDAR_RX
+  }
+
+  rectangle "GPS NEO-M9N\n25x25mm Corner" as GPS #LightCyan {
+    interface "VCC" as GPS_VCC
+    interface "GND" as GPS_GND
+    interface "TX" as GPS_TX
+    interface "RX" as GPS_RX
+  }
+
+  ' --- Power & Communication ---
+  rectangle "TPS5450 BEC\n35x20mm Edge" as BEC #LightCoral {
+    interface "IN_PLUS" as BEC_INP
+    interface "IN_MINUS" as BEC_INN
+    interface "OUT_PLUS" as BEC_OUTP
+    interface "OUT_MINUS" as BEC_OUTN
+  }
+
+  rectangle "STM32F103 IO\n20x52mm Offset" as STM #LightPink {
+    interface "PWM_PA0_3" as STM_PWM
+    interface "TX_PA9" as STM_TX
+    interface "RX_PA10" as STM_RX
+    interface "PPM_PA6" as STM_PPM
+    interface "ADC_V_PA4" as STM_ADCV
+    interface "ADC_I_PA5" as STM_ADCI
+    interface "BUZ_PB6" as STM_BUZ
+    interface "LED_RGB" as STM_LED
+  }
+
+  ' --- Connectors ---
+  rectangle "JST-GH Connectors\nEdge PWR TLM GPS I2C" as CONN #LightGray
+  rectangle "ESC Headers\nEdge M1-M4" as ESC #LightGray
+  rectangle "SBUS Header\nEdge RX Input" as SBUS #LightGray
+  rectangle "USB-C\nEdge Programming" as USB #LightGray
+  rectangle "MicroSD Slot\nEdge Logging" as SD #LightGray
+}
+
+' ============================================================
+' CONNECTIONS (Traces)
+' ============================================================
+
+' --- Power Distribution ---
+BEC_OUTP -[#Orange,thickness=2]--> VSYS : "5V Rail"
+BEC_OUTN -[#Black,thickness=2]--> GNDP : "GND"
+VSYS -[#Orange,thickness=1.5]--> PI5V : "5V"
+V3 -[#Red,thickness=1.5]--> IMU_VCC : "3.3V"
+V3 -[#Red,thickness=1.5]--> BARO_VCC : "3.3V"
+V3 -[#Red,thickness=1.5]--> INA_VCC : "3.3V"
+V3 -[#Red,thickness=1.5]--> GPS_VCC : "3.3V"
+BEC_OUTP -[#Orange,thickness=1.5]--> LIDAR_VCC : "5V"
+
+' --- UART0: Pico <-> Pi Zero (MAVLink) ---
+GP0 -[#Yellow,thickness=1.5]--> PIRX : "UART0 TX"
+GP1 -[#Green,thickness=1.5]--> PITX : "UART0 RX"
+
+' --- UART0: Pico <-> STM32 (PX4IO) ---
+GP0 -[#Yellow,thickness=1.5]--> STM_RX : "UART0 TX"
+GP1 -[#Green,thickness=1.5]--> STM_TX : "UART0 RX"
+
+' --- UART1: Pico <-> GPS ---
+GP8 -[#Yellow,thickness=1.5]--> GPS_RX : "UART1 TX"
+GP9 -[#Green,thickness=1.5]--> GPS_TX : "UART1 RX"
+
+' --- PIO UART: Pico <-> TF-Luna ---
+GP16 -[#Yellow,thickness=1.5]--> LIDAR_RX : "PIO UART TX"
+GP17 -[#Green,thickness=1.5]--> LIDAR_TX : "PIO UART RX"
+
+' --- PIO UART: Pico <-> SBUS Receiver ---
+GP6 -[#Yellow,thickness=1.5]--> SBUS : "PIO UART RX"
+
+' --- I2C0: Pico <-> Baro & INA219 ---
+GP20 -[#Green,thickness=1.5]--> BARO_SDA : "I2C0 SDA"
+GP20 -[#Green,thickness=1.5]--> INA_SDA : "I2C0 SDA"
+GP21 -[#Blue,thickness=1.5]--> BARO_SCL : "I2C0 SCL"
+GP21 -[#Blue,thickness=1.5]--> INA_SCL : "I2C0 SCL"
+
+' --- I2C1: Pico <-> IMU ---
+GP10 -[#Green,thickness=1.5]--> IMU_SDA : "I2C1 SDA"
+GP11 -[#Blue,thickness=1.5]--> IMU_SCL : "I2C1 SCL"
+
+' --- PWM: Pico <-> ESCs ---
+GP2 -[#Yellow,thickness=1.5]--> ESC : "PWM M1"
+GP3 -[#Yellow,thickness=1.5]--> ESC : "PWM M2"
+GP4 -[#Yellow,thickness=1.5]--> ESC : "PWM M3"
+GP5 -[#Yellow,thickness=1.5]--> ESC : "PWM M4"
+
+' --- Interrupt: IMU -> Pico ---
+IMU_INT -[#Purple,thickness=1]--> GP22 : "INT"
+
+' --- Ground Connections ---
+GNDP -[#Black,thickness=1]--> IMU_GND : "GND"
+GNDP -[#Black,thickness=1]--> BARO_GND : "GND"
+GNDP -[#Black,thickness=1]--> INA_GND : "GND"
+GNDP -[#Black,thickness=1]--> LIDAR_GND : "GND"
+GNDP -[#Black,thickness=1]--> GPS_GND : "GND"
+GNDP -[#Black,thickness=1]--> PIGND : "GND"
+
+' --- INA219 Sense Lines ---
+INA_VINP -[#Orange,thickness=1]--> CONN : "VIN+"
+INA_VINN -[#Orange,thickness=1]--> CONN : "VIN-"
+
+' --- STM32 Peripherals ---
+STM_PWM -[#Yellow,thickness=1]--> ESC : "PWM"
+STM_PPM -[#Yellow,thickness=1]--> SBUS : "PPM"
+STM_ADCV -[#Orange,thickness=1]--> CONN : "ADC V"
+STM_ADCI -[#Orange,thickness=1]--> CONN : "ADC I"
+STM_BUZ -[#Purple,thickness=1]--> CONN : "Buzzer"
+STM_LED -[#Purple,thickness=1]--> CONN : "RGB LED"
+
+' ============================================================
+' LEGEND
+' ============================================================
+note top of PCB
+  LEGEND:
+  Red   = 3.3V
+  Orange= 5V
+  Black = GND
+  Yellow= UART/PWM/Signal
+  Green = UART RX / I2C SDA
+  Blue  = I2C SCL
+  Purple= Interrupt/Control
+end note
+
+@enduml

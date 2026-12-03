@@ -1,4 +1,5 @@
-# LaTeX auxiliary files
+# ---------------------------------------------------------------- LaTeX ----
+# Generated on every build. The PDF is committed, the intermediates are not.
 *.aux
 *.log
 *.out
@@ -10,35 +11,29 @@
 *.synctex.gz
 *.bbl
 *.blg
+*.bcf
+*.run.xml
+*-SAVE-ERROR
 
-# build products that are regenerated, not committed
-sources/thesis_unified.pdf
-sources/thesis_unified.toc
-sources/thesis_unified.lof
-sources/thesis_unified.lot
-sources/thesis_unified.aux
+# The built document lives in thesis/ and is committed for convenience;
+# the copy inside sources/ is a build by-product.
+thesis/sources/thesis_unified.pdf
 
-# tutorial build products (the PDF is committed)
-thesis_unified_tutorial.aux
-thesis_unified_tutorial.log
-thesis_unified_tutorial.out
-thesis_unified_tutorial.toc
-thesis_unified_tutorial.lof
-thesis_unified_tutorial.lot
-thesis_unified_tutorial.fls
-thesis_unified_tutorial.fdb_latexmk
-
-# editor and OS
-.vscode/
-.idea/
-*.swp
-.DS_Store
-
-# python
+# --------------------------------------------------------------- Python ----
 __pycache__/
-*.pyc
+*.py[cod]
+.pytest_cache/
 .venv/
+venv/
 
-# Stray PlantUML copies at the repository root (the tracked set lives in
-# figures/diagrams/ and is listed explicitly)
-/*.puml
+# ------------------------------------------------------------------ Data ----
+# Captures larger than a few MB do not belong in git; keep the README beside
+# them so the provenance is never lost.
+data/sdr/*.f32
+data/sdr/*.sigmf
+
+# ------------------------------------------------------------------- OS ----
+.DS_Store
+Thumbs.db
+*.swp
+*~

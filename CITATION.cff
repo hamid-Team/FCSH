@@ -1,0 +1,31 @@
+cff-version: 1.2.0
+message: "If you use this work, please cite it as below."
+title: "Distributed Drone Architecture and Flight Control Engineering"
+abstract: >
+  A record of building and characterising a small quadrotor across three
+  flight-controller boards (Pico 2W, STM32F303, Pixhawk 2.4.8), with the
+  theory behind every claim, the firmware evidence for every mechanism, and
+  an index of every retracted statement.
+authors:
+  - family-names: "Mohammed"
+    name-suffix: ""
+version: "1.0.0"
+date-released: "2026-12-02"
+license: "MIT"
+license-url: "https://opensource.org/licenses/MIT"
+keywords:
+  - quadrotor
+  - ArduPilot
+  - Pixhawk
+  - RP2350
+  - flight control
+  - software-defined radio
+  - LTE
+  - model reference adaptive control
+url: "https://github.com/USERNAME/drone-thesis"
+repository-code: "https://github.com/USERNAME/drone-thesis"
+type: software
+notes: >
+  The thesis text and figures are licensed CC-BY-4.0; the code is MIT.
+  See LICENSE for the split, and figures/hardware/credits.json for the
+  licences of individual photographs.

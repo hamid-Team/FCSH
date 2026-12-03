@@ -1,0 +1,59 @@
+@startuml
+' =====================================================================
+' CORRECTED 2026-11-27.
+' Was: "Golden Reference - TELEM2 UART (57600) -> Pico; TX->GP1, RX->GP0".
+' Both are wrong for the link that was actually built and verified:
+'   - the Pico link is SERIAL4, not TELEM2/SERIAL2;
+'   - 115200, not 57600;
+'   - the Pico UART is UART1 on GP4/GP5, not UART0 on GP0/GP1.
+'   - the Pixhawk firmware is ArduCopter 3.6.12 (ArduPilot), not PX4.
+' The 57600/TELEM2 description matches the Pi Zero bridge attempt, which
+' never worked; the Pi side is corrected separately.
+' =====================================================================
+
+title Golden reference - Pixhawk 2.4.8 observed by the Pico 2W
+
+rectangle "Golden reference\nPixhawk 2.4.8" as Pixhawk #LightGray {
+  [ArduCopter 3.6.12\n(ArduPilot, ChibiOS)] as FW
+  [Parameter set\n(AP_Param)] as ParamDB
+  [MAVLink v2.0] as Mav2
+  [SERIAL4] as S4
+}
+
+rectangle "Observer\nPico 2W (RP2350)" as Target #LightBlue {
+  [MAVLink listener\n(v2 only)] as Listener
+  [ATTITUDE / RC_CHANNELS\nparser] as Parser
+  [MRAC 400 Hz +\nshadow log] as Logger
+}
+
+rectangle "Analysis" as Tools #LightYellow {
+  [Replay harness\nrun_mrac_replay.sh] as Replay
+  [Parity harness\nrun_mrac_parity.sh] as Parity
+  [Python scripts] as PyScripts
+}
+
+Pixhawk *-down- S4
+S4 -down-> Listener : SERIAL4_PROTOCOL = 2\nSERIAL4_BAUD = 115 (115200)
+Listener -down-> Parser
+Parser -down-> Logger
+Logger -right-> Tools : logs / results
+
+note left of Pixhawk
+  3.3 V logic only.
+  TX (pin 2) -> GP5 (RX)
+  RX (pin 3) <- GP4 (TX)
+  GND (pin 6) REQUIRED
+  +5V (pin 1) LEFT OPEN
+end note
+
+note right of Target
+  Listens and computes.
+  Never commands the aircraft.
+  sysid 250.
+end note
+
+note bottom of Parity
+  22 checks, 0 failures
+end note
+
+@enduml

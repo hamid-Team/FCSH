@@ -1,0 +1,56 @@
+@startuml
+' =====================================================================
+' CORRECTED 2026-11-27.
+' Was: Pico 2W is the "Flight Controller", runs "PID / EKF2", outputs
+'      ESC PWM, hosts a "MAVLink Server" at 57600, Pi reads it.
+' That controller was never built and never flew. Corrected:
+'   - Pixhawk 2.4.8 (ArduCopter 3.6.12) is the flight controller.
+'   - Pico 2W is a MAVLink LISTENER running an MRAC in shadow mode at
+'     400 Hz. It publishes HEARTBEAT/STATUSTEXT as sysid 250, it does
+'     not fly the aircraft.
+'   - Pi Zero 2W bridges Pixhawk SERIAL2 (TELEM2, 921600) to UDP 14550.
+'     57600 is the value that silently never worked (57.6k vs 921.6k).
+'   - No OpenCV, mission planning or CSI-2 camera path was implemented.
+' Power is drawn separately in drone_connections.puml.
+' =====================================================================
+
+title High-level system architecture - roles on board
+
+left to right direction
+skinparam componentStyle rectangle
+skinparam ranksep 60
+skinparam nodesep 20
+skinparam component {
+  FontSize 13
+}
+
+component "SENSORS + ACTUATORS\n\r\nFS-iA6B RC (PPM)\nGPS M8N, partial lock\nTF-Luna  SERIAL1 = 9\nPower module, BATT_MONITOR = 0\n4x ESC -> 4x Motor" as SENS #FFFCE8
+
+component "AUTOPILOT - flies\n\r\nPixhawk 2.4.8\nArduCopter 3.6.12\n\r\nEKF, rate/attitude\ncontrollers, mixer\nMAVLink v2 SERIAL1/2/4" as FC #LightBlue
+
+component "SHADOW CONTROLLER\n\r\nRaspberry Pi Pico 2W\nMRAC 400 Hz, dt = 2.5 ms\n\r\nMAVLink listener:\nATTITUDE, RC_CHANNELS\nPublishes HEARTBEAT /\nSTATUSTEXT, sysid 250" as PICO #Plum
+
+component "COMPANION - unproven\n\r\nRaspberry Pi Zero 2W\nbridge /dev/serial0\n-> UDP 14550\nLTE (PPP)" as PIZERO #LightGreen
+
+component "GROUND STATION\n\r\nQGroundControl /\nMAVProxy" as GCS #LightCoral
+
+SENS <--> FC : PPM, I2C, UART, PWM
+FC <--> PICO : SERIAL4 115200\nGP5 <- pin 2\nGP4 -> pin 3
+FC ..> PIZERO : SERIAL2 / TELEM2\n921600
+PIZERO ..> GCS : UDP 14550
+
+note bottom of PICO
+  Computes. NEVER actuates.
+  No output wire to any ESC.
+end note
+
+note bottom of PIZERO
+  never enumerated over USB
+end note
+
+note top of GCS
+  solid = verified working
+  dashed = configured, unproven
+end note
+
+@enduml

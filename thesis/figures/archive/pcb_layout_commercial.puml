@@ -1,0 +1,186 @@
+@startuml
+!define RECTANGLE class
+
+title Flight Controller PCB - 30.5x30.5mm\nCommercial-Grade Connection Diagram
+
+' ============================================================
+' POWER GROUP
+' ============================================================
+package "POWER DISTRIBUTION" as PowerGroup {
+  rectangle "LiPo Battery\n2-4S (7.4-16.8V)" as BAT
+  rectangle "Holybro X500 PDB" as PDB
+  rectangle "TPS5450 BEC\n5V / 5A" as BEC
+  rectangle "5V Rail" as V5
+  rectangle "3.3V Rail" as V33
+  rectangle "VBAT Rail" as VBAT
+}
+
+' ============================================================
+' PROCESSORS
+' ============================================================
+package "PROCESSORS" as ProcGroup {
+  rectangle "Pico 2W (RP2350)\nFlight Controller" as PICO
+  rectangle "Pi Zero 2W\nCompanion Computer" as PI
+  rectangle "STM32F103\nI/O Coprocessor" as STM
+}
+
+' ============================================================
+' SENSORS
+' ============================================================
+package "SENSORS" as SensGroup {
+  rectangle "GY-521 (MPU6050)\nIMU" as IMU
+  rectangle "GY-63 (MS5611)\nBarometer" as BARO
+  rectangle "INA219\nPower Monitor" as INA
+  rectangle "TF-Luna\nLiDAR" as LIDAR
+  rectangle "NEO-M9N\nGPS" as GPS
+}
+
+' ============================================================
+' COMMUNICATION
+' ============================================================
+package "COMMUNICATION" as CommGroup {
+  rectangle "FS-iA6B\nSBUS Receiver" as RX
+  rectangle "SiK 433MHz\nTelemetry Radio" as SIK
+  rectangle "DK-7670\nLTE Module" as LTE
+}
+
+' ============================================================
+' ACTUATORS & CONNECTORS
+' ============================================================
+package "ACTUATORS & CONNECTORS" as ActGroup {
+  rectangle "ESC 1 (Motor 1)\nBack Right CW" as ESC1
+  rectangle "ESC 2 (Motor 2)\nFront Right CCW" as ESC2
+  rectangle "ESC 3 (Motor 3)\nBack Left CCW" as ESC3
+  rectangle "ESC 4 (Motor 4)\nFront Left CW" as ESC4
+  rectangle "JST-GH Connectors\nPower / Telemetry / GPS / I2C" as JST
+  rectangle "USB-C / MicroSD" as USB_SD
+  rectangle "RGB LED / Buzzer" as IO
+}
+
+' ============================================================
+' POWER CONNECTIONS
+' ============================================================
+BAT -[#Red]-> PDB : "VBAT"
+PDB -[#Red]-> BEC : "VBAT"
+PDB -[#Red]-> ESC1 : "VBAT"
+PDB -[#Red]-> ESC2 : "VBAT"
+PDB -[#Red]-> ESC3 : "VBAT"
+PDB -[#Red]-> ESC4 : "VBAT"
+BEC -[#Orange]-> V5 : "5V / 5A"
+V5 -[#Orange]-> PICO : "VSYS (Pin39)"
+V5 -[#Orange]-> PI : "5V (Pin2)"
+V5 -[#Orange]-> LIDAR : "VCC"
+V5 -[#Orange]-> SIK : "VCC"
+V5 -[#Orange]-> LTE : "VCC"
+PICO -[#Red]-> V33 : "3.3V"
+V33 -[#Red]-> IMU : "VCC"
+V33 -[#Red]-> BARO : "VCC"
+V33 -[#Red]-> INA : "VCC"
+V33 -[#Red]-> GPS : "VCC"
+V33 -[#Red]-> RX : "VCC"
+V33 -[#Red]-> STM : "VDD"
+
+' --- Ground ---
+V5 -[#Black]-> PICO : "GND"
+V5 -[#Black]-> PI : "GND"
+V5 -[#Black]-> LIDAR : "GND"
+V5 -[#Black]-> SIK : "GND"
+V5 -[#Black]-> LTE : "GND"
+V33 -[#Black]-> IMU : "GND"
+V33 -[#Black]-> BARO : "GND"
+V33 -[#Black]-> INA : "GND"
+V33 -[#Black]-> GPS : "GND"
+V33 -[#Black]-> RX : "GND"
+V33 -[#Black]-> STM : "GND"
+
+' ============================================================
+' SIGNAL CONNECTIONS
+' ============================================================
+
+' --- UART0: Pico <-> Pi Zero (MAVLink) ---
+PICO -[#Yellow]-> PI : "GP0 (TX) -> Pin8 (RX)"
+PICO -[#Green]-> PI : "GP1 (RX) <- Pin10 (TX)"
+
+' --- UART0: Pico <-> STM32 (PX4IO) ---
+PICO -[#Yellow]-> STM : "GP0 (TX) -> PA10 (RX)"
+PICO -[#Green]-> STM : "GP1 (RX) <- PA9 (TX)"
+
+' --- UART1: Pico <-> GPS ---
+PICO -[#Yellow]-> GPS : "GP8 (TX) -> RX"
+PICO -[#Green]-> GPS : "GP9 (RX) <- TX"
+
+' --- PIO UART: Pico <-> TF-Luna ---
+PICO -[#Yellow]-> LIDAR : "GP16 (TX) -> RX"
+PICO -[#Green]-> LIDAR : "GP17 (RX) <- TX"
+
+' --- PIO UART: Pico <-> SiK Radio ---
+PICO -[#Yellow]-> SIK : "GP16 (TX) -> RX"
+PICO -[#Green]-> SIK : "GP17 (RX) <- TX"
+
+' --- PIO UART: Pico <-> LTE Module ---
+PICO -[#Yellow]-> LTE : "GP18 (TX) -> RXD"
+PICO -[#Green]-> LTE : "GP19 (RX) <- TXD"
+
+' --- PIO UART: Pico <-> SBUS Receiver ---
+PICO -[#Yellow]-> RX : "GP6 (RX) <- SBUS"
+
+' --- I2C0: Pico <-> Baro & INA219 ---
+PICO -[#Green]-> BARO : "GP20 (SDA) -> SDA"
+PICO -[#Green]-> INA : "GP20 (SDA) -> SDA"
+PICO -[#Blue]-> BARO : "GP21 (SCL) -> SCL"
+PICO -[#Blue]-> INA : "GP21 (SCL) -> SCL"
+
+' --- I2C1: Pico <-> IMU ---
+PICO -[#Green]-> IMU : "GP10 (SDA) -> SDA"
+PICO -[#Blue]-> IMU : "GP11 (SCL) -> SCL"
+
+' --- PWM: Pico <-> ESCs ---
+PICO -[#Yellow]-> ESC1 : "GP2 (PWM) -> Signal"
+PICO -[#Yellow]-> ESC2 : "GP3 (PWM) -> Signal"
+PICO -[#Yellow]-> ESC3 : "GP4 (PWM) -> Signal"
+PICO -[#Yellow]-> ESC4 : "GP5 (PWM) -> Signal"
+
+' --- IMU Interrupt ---
+IMU -[#Purple]-> PICO : "INT -> GP22"
+
+' --- INA219 Sense Lines ---
+INA -[#Orange]-> PDB : "VIN+ (Battery)"
+INA -[#Orange]-> PDB : "VIN- (Load)"
+
+' --- STM32 Peripherals ---
+STM -[#Yellow]-> ESC1 : "PA0 (PWM)"
+STM -[#Yellow]-> ESC2 : "PA1 (PWM)"
+STM -[#Yellow]-> ESC3 : "PA2 (PWM)"
+STM -[#Yellow]-> ESC4 : "PA3 (PWM)"
+STM -[#Yellow]-> RX : "PA6 (PPM) -> PPM"
+STM -[#Orange]-> PDB : "PA4 (ADC V) -> Voltage Sense"
+STM -[#Orange]-> PDB : "PA5 (ADC I) -> Current Sense"
+STM -[#Purple]-> IO : "PB6 (Buzzer)"
+STM -[#Purple]-> IO : "PB0/PA7/PB1 (RGB LED)"
+
+' --- USB and SD ---
+PICO -[#Blue]-> USB_SD : "USB D+/D-"
+PICO -[#Blue]-> USB_SD : "SDIO/SPI"
+
+' ============================================================
+' LEGEND
+' ============================================================
+note left of PowerGroup
+  **LEGEND**
+  ═════════════════════════
+  🔴 Red    = VBAT / 3.3V
+  🟠 Orange = 5V
+  ⚫ Black  = Ground
+  🟡 Yellow = UART TX / PWM / Signal
+  🟢 Green  = UART RX / I2C SDA
+  🔵 Blue   = I2C SCL / USB / SPI
+  🟣 Purple = Interrupt / Control
+  ────────────────────────
+  **Connector Types**
+  PWR  = 6-pin JST-GH
+  TLM  = 6-pin JST-GH
+  GPS  = 10-pin JST-GH
+  I2C  = 4-pin JST-GH
+end note
+
+@enduml

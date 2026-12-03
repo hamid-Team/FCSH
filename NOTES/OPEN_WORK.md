@@ -1,0 +1,47 @@
+# Open work, stated rather than hidden
+
+Every item here is a defect the author knows about. This file exists so that
+none of them can be mistaken for an oversight.
+
+## Document
+
+| Item                                                      | Where           | Status                                                             |
+| --------------------------------------------------------- | --------------- | ------------------------------------------------------------------ |
+| `BATT_MONITOR = 0` on an aircraft that flew               | Ch 9            | **Open** — recorded, not fixed                                     |
+| No battery low-voltage failsafe action                    | Ch 9            | **Open**                                                           |
+| Failed internal compass (`COMPASS_USE`)                   | Ch 9, 11        | **Open** — diagnosed, not resolved                                 |
+| Untracked `*.puml` sketches still show GP4/GP5 as ESC 3/4 | repository root | **Open** — not included in the build; the built diagram is correct |
+
+## Evidence
+
+| Item                                                  | Why it is open                                                                      |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| The Pico's controller never actuated an ESC           | Shadow mode by design. The parity test proves the arithmetic; nothing proves flight |
+| Pi Zero never completed an end-to-end `SERIAL2` proof | Needs wiring and a Pixhawk power cycle for `SERIAL2_BAUD=921`                       |
+| No aerial-UE characterisation                         | Tool exists (`code/sdr/aerial_ue_bench.py`); needs a live `ppp0`                    |
+| No transmit-and-observe capture                       | One radio cannot do both; needs a second, receive-only SDR                          |
+
+## Literature
+
+Three results used in the thesis have no sourced derivation in the collection
+that backs it. Each is named in Appendix C, §C.19, rather than paraphrased:
+
+| Gap                             | Text that would close it                  | Why it is absent                        |
+| ------------------------------- | ----------------------------------------- | --------------------------------------- |
+| The optimal estimator in full   | Simon, _Optimal State Estimation_         | Not in the collection                   |
+| Real-time scheduling bound      | Liu, _Real-Time Systems_                  | Not in the collection                   |
+| Small-aircraft static stability | Beard & McLain, _Small Unmanned Aircraft_ | A file of that name is a different book |
+
+## Claims deliberately not made
+
+- **OpenRAN / RIC.** srsRAN 4G has no E2 interface. The project ran an autonomic
+  manager, not a near-RT RIC. Appendix C, §C.16–C.17 says so explicitly.
+- **HackRF as an eNodeB for a FDD UE.** Half-duplex; demonstrated in practice
+  (`data/sdr/README.md`), not merely argued.
+- **LTE as a control link.** The measured 34.7 ms round trip cannot carry a
+  400 Hz loop; the autonomous manager never routes control over LTE.
+
+## How to close an item
+
+Per `CONTRIBUTING.md`: add the evidence, and if a previous claim was wrong, wrap
+it in a `corrected` box with the next number and add it to the errata index.

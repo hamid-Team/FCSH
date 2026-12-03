@@ -1,0 +1,81 @@
+@startuml
+' =====================================================================
+' CORRECTED 2026-11-27.
+' Was: "PX4 Stack" - Navigator, Commander, uORB, NuttX/FreeRTOS, param
+'      manager - with the Pico 2W running it and driving the ESCs.
+' Corrections:
+'   - The stack that flew is ArduPilot (ArduCopter 3.6.12) on the
+'     Pixhawk, on ChibiOS. PX4/NuttX/uORB appears in this project only
+'     as a reference design that was evaluated and not ported.
+'   - The "port PX4 to RP2350" plan is R01 in the risk matrix. It did
+'     not happen. No flight code ran on the Pico.
+'   - ArduPilot's message bus is not uORB; it is the GCS_MAVLINK /
+'     AP_Scheduler task model with AP_Param.
+'   - The Pico side is a small FreeRTOS/Arduino-style loop with a
+'     polled MAVLink reader and an MRAC hook at 400 Hz.
+' =====================================================================
+
+title Software architecture - ArduPilot (what flew) and Pico (what was built)
+
+package "Pixhawk 2.4.8 - ArduCopter 3.6.12 (FLEW)" {
+  package "Application" {
+    [Flight modes\n(Stabilize/Loiter/RTL)] as Modes
+    [ArduCopter vehicle code] as AC
+  }
+  package "Control & estimation" {
+    [EKF (AP_NavEKF2)] as EKF
+    [AC_AttitudeControl\nrate PID] as AttCtrl
+    [AP_MotorsMulticopter\nmixer] as Mixer
+  }
+  package "Drivers" {
+    [MPU6000-class IMU driver] as IMUDrv
+    [MS5611 baro driver] as BaroDrv
+    [Analog/power module] as PwrDrv
+    [GPS u-blox driver] as GPSDrv
+    [RCOutput (50 Hz PWM)] as ESCDrv
+    [RCInput (PPM)] as RCDrv
+    [TF-Luna rangefinder\n(SERIAL1 = 9)] as LidarDrv
+  }
+  package "RTOS & system" {
+    [ChibiOS] as RTOS
+    [AP_Scheduler + AP_Param\n(not uORB)] as Bus
+    [GCS_MAVLINK v2\nSERIAL1/2/4] as Mav
+  }
+}
+
+package "Pico 2W - shadow (bench)" {
+  [mavlink_uart.c\npolled reader, v2 only] as PMav
+  [MRAC update\ndt = 0.0025 s] as PMrac
+  [HEARTBEAT / STATUSTEXT\nsysid 250] as PPub
+}
+
+Modes --> AC
+AC --> AttCtrl
+EKF --> AttCtrl
+AttCtrl --> Mixer
+Mixer --> ESCDrv
+IMUDrv --> EKF
+BaroDrv --> EKF
+GPSDrv --> EKF
+LidarDrv --> EKF
+PwrDrv --> Bus
+RCDrv --> AC
+RTOS --> Bus
+Bus --> Mav
+
+PMav -down-> PMrac
+PMrac -down-> PPub
+Mav <--> PMav : SERIAL4 115200
+
+note right of Mav
+  SERIAL4_PROTOCOL = 2
+  SERIAL4_BAUD = 115
+  SERIAL5_PROTOCOL = -1
+end note
+
+note bottom of PMrac
+  Computes a correction;
+  never writes to an ESC.
+end note
+
+@enduml

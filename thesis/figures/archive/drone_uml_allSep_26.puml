@@ -1,0 +1,237 @@
+@startuml
+!define RECTANGLE class
+!define COMPONENT component
+!define ACTOR actor
+!define USECASE usecase
+!define STATE state
+!define PARTICIPANT participant
+!define DATABASE database
+!define NODE node
+!define ARTIFACT artifact
+!define PACKAGE package
+
+title Drone System - Full UML Diagrams (Minimal)
+
+' ============================================================
+' PACKAGE DIAGRAM - System Layers
+' ============================================================
+package "Ground Station" {
+    [QGroundControl]
+    [Mission Planner]
+    [Custom GCS (GeoAI/Wireshark)]
+}
+
+package "Drone (Onboard)" {
+    package "Application Layer" {
+        [Mission Planning (Nav2)]
+        [Computer Vision (OpenCV/YOLO)]
+        [Geofencing / Failsafe]
+    }
+    package "Communication Layer" {
+        [MAVLink v2.0]
+        [micro-ROS]
+        [MQTT / HTTP / TLS]
+    }
+    package "Control & Estimation" {
+        [PX4 Flight Stack]
+        [EKF2 Estimator]
+        [PID Controller]
+    }
+    package "RTOS & Drivers" {
+        [Zephyr RTOS Kernel]
+        [PIO Subsystem]
+        [Sensor Drivers]
+    }
+    package "Hardware" {
+        [Pico 2W (RP2350)]
+        [STM32F103 (IO)]
+        [Pi Zero 2W]
+        [Sensors: IMU, Baro, GPS, LiDAR]
+        [ESCs & Motors]
+    }
+}
+
+' ============================================================
+' COMPONENT DIAGRAM - System Components
+' ============================================================
+package "Drone System" {
+    component "Flight Controller (Pico 2W)" as FC
+    component "I/O Coprocessor (STM32F103)" as IO
+    component "Companion Computer (Pi Zero 2W)" as CC
+    component "Sensor Suite" as SENSORS
+    component "Actuators (ESCs + Motors)" as ACT
+    component "Telemetry Modules" as TEL
+    component "Power Distribution (TPS5450 + PDB)" as PWR
+
+    FC --> IO : PX4IO Protocol (UART0)
+    FC --> CC : MAVLink (UART0)
+    FC --> SENSORS : I2C / SPI / UART
+    FC --> ACT : PWM / DSHOT
+    FC --> TEL : UART
+    PWR --> FC : 5V
+    PWR --> CC : 5V
+    PWR --> TEL : 5V
+}
+
+' ============================================================
+' DEPLOYMENT DIAGRAM - Physical Deployment
+' ============================================================
+node "Drone" {
+    artifact "Pico 2W" as PICO_ART
+    artifact "STM32F103" as STM_ART
+    artifact "Pi Zero 2W" as PI_ART
+    artifact "Sensors" as SENS_ART
+    artifact "ESCs" as ESC_ART
+    artifact "LTE/SiK/Wi-Fi" as TEL_ART
+    PICO_ART -down- STM_ART : UART
+    PICO_ART -down- PI_ART : UART
+    PICO_ART -down- SENS_ART : I2C/SPI
+    PICO_ART -down- ESC_ART : PWM
+    PICO_ART -down- TEL_ART : UART
+}
+node "Ground Station" {
+    artifact "QGroundControl" as QGC
+    artifact "Custom GCS" as CUSTOM
+    artifact "Wireshark" as WIRESHARK
+}
+node "Cloud" {
+    artifact "MQTT/HTTP Server" as CLOUD
+}
+
+PI_ART -right- QGC : Wi-Fi/4G
+PI_ART -right- CUSTOM : UDP
+PI_ART -up- CLOUD : LTE
+
+' ============================================================
+' CLASS DIAGRAM - COMMENTED OUT (to isolate error)
+' ============================================================
+/' 
+package "Core Classes" {
+    class Main {
+        +main()
+    }
+}
+'/
+
+' ============================================================
+' SEQUENCE DIAGRAM - Startup Sequence
+' ============================================================
+participant "Pico 2W" as PICO
+participant "STM32F103" as STM
+participant "Sensors" as SENS
+participant "Pi Zero 2W" as PI
+participant "Ground Station" as GCS
+
+PICO -> STM : Power-on, reset
+STM -> STM : Init I/O, PWM, PPM
+PICO -> SENS : Init I2C/SPI
+SENS --> PICO : Ack + data
+PICO -> PI : UART MAVLink handshake
+PI --> PICO : Heartbeat
+PICO -> GCS : MAVLink telemetry start
+GCS --> PICO : Command ACK
+PICO -> STM : Enable motor outputs
+STM --> PICO : Ready
+
+' ============================================================
+' STATE MACHINE DIAGRAM - Drone States
+' ============================================================
+[*] --> BOOT
+BOOT --> INIT : Power-on complete
+INIT --> CONFIG : Sensors detected, RTOS ready
+CONFIG --> READY : Parameters loaded, self-test passed
+READY --> CALIBRATE : User triggers calimu
+CALIBRATE --> READY : Calibration successful
+READY --> PRE_ARM : Throttle low, arm switch toggled
+PRE_ARM --> ARMED : All checks passed
+ARMED --> FLYING : Throttle > idle
+FLYING --> ARMED : Throttle = idle
+ARMED --> DISARMED : Kill switch / failsafe
+FLYING --> DISARMED : Failsafe / crash
+DISARMED --> READY : Disarm complete
+READY --> ERROR : Critical sensor failure
+CONFIG --> ERROR : Configuration corrupt
+ERROR --> [*] : Reset required
+
+' ============================================================
+' ACTIVITY DIAGRAM - Main Control Loop
+' ============================================================
+start
+:Read IMU, Baro, GPS, LiDAR;
+:Sensor Fusion (EKF2);
+:Calculate Attitude & Position;
+:Get RC / MAVLink setpoint;
+:PID Controller (Roll, Pitch, Yaw, Throttle);
+:Mix Motor Outputs;
+:Send PWM/DSHOT to ESCs;
+:Update MAVLink Telemetry;
+if (Armed?) then (yes)
+    :Update LED (Red);
+else (no)
+    :Update LED (Green);
+endif
+:Wait for next loop interval (5ms);
+stop
+
+' ============================================================
+' USE CASE DIAGRAM - Actors and Use Cases
+' ============================================================
+actor "Pilot" as PILOT
+actor "Ground Station" as GCS_ACTOR
+actor "Developer" as DEV
+
+usecase "Arm/Disarm" as UC1
+usecase "Fly" as UC2
+usecase "Emergency Stop" as UC3
+usecase "Upload Mission" as UC4
+usecase "Monitor Telemetry" as UC5
+usecase "Calibrate Sensors" as UC6
+usecase "Configure Parameters" as UC7
+usecase "Update Firmware" as UC8
+usecase "Analyze Logs" as UC9
+usecase "Visualize (GeoAI)" as UC10
+
+PILOT --> UC1
+PILOT --> UC2
+PILOT --> UC3
+GCS_ACTOR --> UC4
+GCS_ACTOR --> UC5
+GCS_ACTOR --> UC6
+GCS_ACTOR --> UC7
+DEV --> UC8
+DEV --> UC9
+DEV --> UC10
+
+' ============================================================
+' PACKAGE DIAGRAM - Software Layers
+' ============================================================
+package "Application" {
+    [Mission Planner]
+    [Computer Vision]
+    [Geofencing]
+}
+package "Middleware" {
+    [MAVLink]
+    [micro-ROS]
+    [MQTT]
+}
+package "RTOS" {
+    [Zephyr Kernel]
+    [NuttX (PX4)]
+}
+package "Drivers" {
+    [Sensor Drivers]
+    [PIO Drivers]
+    [UART/I2C/SPI]
+}
+package "Hardware Abstraction" {
+    [HAL RP2350]
+    [HAL STM32]
+}
+
+Application -down-> Middleware
+Middleware -down-> RTOS
+RTOS -down-> Drivers
+Drivers -down-> Hardware Abstraction
+
+@enduml

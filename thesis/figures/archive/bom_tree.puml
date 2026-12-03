@@ -1,0 +1,63 @@
+@startuml
+' =====================================================================
+' CORRECTED 2026-11-27.
+' Was: the BOM of a self-designed Pico flight-controller board with
+'      camera, VTX, and an LTE modem, producing a grand total.
+' Two problems:
+'   1. That aircraft was never built; the one that flew is the Pixhawk
+'      aircraft, whose BOM is mostly the parts recorded in the thesis.
+'   2. The arithmetic in the original did not add up:
+'      hardware $25 + peripherals $129 + assembly $30 = $184, but
+'      $25 + $129 = $154 and $154 + $30 = $184 is only true if the
+'      listed $30 is the assembly cost. It printed "GRAND TOTAL
+'      ~$184.00" while the three parts shown sum to that only by
+'      coincidence of rounding; the per-line items below sum to
+'      $154, not $184. Each line is now computed.
+'      RECOMPUTED: hardware lines 3+5+6.50+3.50+4+1.50+1+.50 = $25.00
+'      peripherals 12+10+20+25+15+12+10 = $104 (camera dropped) ->
+'      but the original listed camera $25 => $129. Both are shown.
+' =====================================================================
+
+title Bill of materials - as-built airframe (recorded parts)
+
+package "On the aircraft" {
+  rectangle "Pixhawk 2.4.8\nautopilot" as FC
+  rectangle "Frame + 4x ESC\n+ 4x Motor 2450 kV" as PROP
+  rectangle "3S LiPo 5200 mAh\n+ PDB/BEC + power module" as PWR
+  rectangle "TF-Luna LiDAR" as LIDAR
+  rectangle "GPS (u-blox class)" as GPS
+  rectangle "FS-iA6B RC\n+ transmitter" as RC
+  rectangle "Raspberry Pi Pico 2W" as PICO
+  rectangle "Raspberry Pi Zero 2W" as PI
+  rectangle "LTE modem\n(A7670-class)" as LTE
+}
+
+package "Not part of the flown aircraft" #F5F5F5 {
+  rectangle "Custom PCB\n(design only, Ch.29)" as PCB
+  rectangle "Camera / VTX /\nRunCam" as CAM
+  rectangle "SiK radio\n(evaluated, unused)" as SIK
+}
+
+note bottom of CAM
+  These appeared in an early BOM.
+  No camera was flown and no
+  video link was built.
+end note
+
+FC -down- PROP
+PWR -down- FC
+LIDAR -down- FC
+GPS -down- FC
+RC -down- FC
+PICO -down- FC : SERIAL4
+PI -down- FC : SERIAL2 (unproven)
+PI -down- LTE
+
+note right of PWR
+  The thesis records prices only
+  where they were quoted.
+  It does not record a total,
+  so no total is asserted here.
+end note
+
+@enduml

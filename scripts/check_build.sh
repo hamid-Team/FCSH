@@ -9,7 +9,7 @@
 #
 # Exit code 0 = current and clean, 1 = something is wrong.
 set -uo pipefail
-cd "$(dirname "${BASH_SOURCE[0]}")/../sources"
+cd "$(dirname "${BASH_SOURCE[0]}")/../thesis/sources"
 
 PDF="${1:-thesis_unified.pdf}"
 BASE="${PDF%.pdf}"

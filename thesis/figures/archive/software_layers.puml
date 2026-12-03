@@ -1,0 +1,12 @@
+@startuml
+package "Application" as App
+package "Middleware" as Mid
+package "RTOS" as RT
+package "Drivers" as Drv
+package "Hardware Abstraction" as Hw
+
+App --> Mid
+Mid --> RT
+RT --> Drv
+Drv --> Hw
+@enduml

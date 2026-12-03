@@ -8,7 +8,7 @@ Each photograph k becomes \cr<k>, e.g. \crpico2, so a caption can write
 import json, os, re
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-C = json.load(open(os.path.join(ROOT, "figures", "hardware", "credits.json")))
+C = json.load(open(os.path.join(ROOT, "thesis", "figures", "hardware", "credits.json")))
 
 
 def esc(s):
@@ -55,7 +55,7 @@ for i, line in enumerate(out):
     if m:
         name = "".join(LATEX_ROMAN.get(c, c) for c in m.group(2))
         out[i] = m.group(1) + name + m.group(3) + line[m.end() :]
-open(os.path.join(ROOT, "sources", "ch_plates_credits.tex"), "w").write(
+open(os.path.join(ROOT, "thesis", "sources", "ch_plates_credits.tex"), "w").write(
     "\n".join(out) + "\n"
 )
 print(f"{len(C)} credit macros written")

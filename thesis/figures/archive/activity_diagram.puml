@@ -1,0 +1,18 @@
+@startuml
+start
+:Read IMU, Baro, GPS, LiDAR;
+:Sensor Fusion (EKF2);
+:Calculate Attitude & Position;
+:Get RC / MAVLink setpoint;
+:PID Controller (Roll, Pitch, Yaw, Throttle);
+:Mix Motor Outputs;
+:Send PWM/DSHOT to ESCs;
+:Update MAVLink Telemetry;
+if (Armed?) then (yes)
+    :Update LED (Red);
+else (no)
+    :Update LED (Green);
+endif
+:Wait for next loop interval (5ms);
+stop
+@enduml

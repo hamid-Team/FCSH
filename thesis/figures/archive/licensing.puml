@@ -1,0 +1,36 @@
+@startuml
+!define RECTANGLE class
+
+title Logical Licensing Framework
+
+package "Hardware" {
+    [Schematics\nPCB Layout\nGerbers] as Hw
+    note right : CERN-OHL-P\nOpen hardware\nPermissive
+}
+
+package "Software" {
+    [PX4 Firmware\nDrivers\nBoard Config] as Sw
+    note right : BSD 3-Clause\nPermissive\nAttribution required
+}
+
+package "Documentation" {
+    [Tutorials\nGuides\nAPI Docs] as Docs
+    note right : CC BY-SA 4.0\nShare-alike\nAttribution required
+}
+
+package "Third-Party" {
+    [MAVLink Library] as Mav
+    note right : LGPL\nLibrary license
+}
+
+rectangle "License Compliance" as Compliance {
+    [Pixhawk Standard] as PCS
+    [CE / FCC] as CE
+    [RoHS] as RoHS
+}
+
+Hw -down-> Compliance
+Sw -down-> Compliance
+Mav -down-> Compliance
+
+@enduml

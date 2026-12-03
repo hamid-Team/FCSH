@@ -1,0 +1,50 @@
+@startuml
+skinparam componentStyle rectangle
+skinparam defaultTextAlignment center
+
+title MG90S Servo Implementation for Camera Shutter (Pixhawk 2.4.8)
+
+package "Physical Mounting (3D Printed Bracket)" {
+    [Camera Body\n(Generic Action Cam)] as Camera
+    [MG90S Servo\n(Metal Gear)] as Servo
+    
+    note bottom of Camera
+      Shutter Button
+      is on top of the camera
+    end note
+
+    Servo -right-> Camera : Servo Arm with Rubber Tip\n**Physical Press**\n(When PWM = 1900)
+}
+
+package "Electrical Wiring" {
+    [Pixhawk 2.4.8] as FC
+    [External 5V BEC\n(Power Supply)] as BEC
+    [MG90S Servo Connector] as ServoConn
+
+    ' Define the actual wire connections
+    FC --> ServoConn : White/Orange (Signal)\n(PWM to AUX OUT 5)
+    BEC --> ServoConn : Red (Power)\n(5V Supply)
+    
+    ' The critical common ground
+    FC <-- BEC : **Common Ground (CRITICAL)**\n(AUX OUT 5 GND to BEC GND)
+    BEC --> ServoConn : Brown/Black (Ground)
+}
+
+note bottom of FC
+  **Mission Planner Params:**
+  SERVO13_FUNCTION = 10
+  CAM1_TYPE = 1
+  CAM1_SERVO_ON = 1900
+  CAM1_SERVO_OFF = 1100
+  RC7_OPTION = 9
+end note
+
+note right of BEC
+  **WARNING:**
+  DO NOT connect the 
+  Servo Red (Power) wire 
+  to the Pixhawk AUX pin. 
+  It will fry the FC.
+end note
+
+@enduml

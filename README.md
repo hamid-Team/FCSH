@@ -1,88 +1,124 @@
 # Distributed Drone Architecture and Flight Control Engineering
 
-The consolidated thesis, its sources, and a tutorial that tells a reader how to
-build every topic in it.
+A complete record of building and characterising a small quadrotor across three
+flight-controller boards — a Pico 2W, an STM32F303, and a Pixhawk 2.4.8 — with
+the theory behind every claim, the firmware evidence for every mechanism, and
+an honest index of everything that was retracted.
 
-    thesis_unified.pdf              215 pages -- read this first
-    thesis_unified_tutorial.pdf     build guide, 28 pages
-    thesis_unified_tutorial.tex     source of the build guide
-    sources/                        thesis LaTeX (build with LuaLaTeX)
-    code/                           every program the thesis quotes
-    data/                           plotted series, for redrawing figures
-    scripts/                        helper scripts for this repository
+**316 pages · 41 chapters · 4 appendices · 35 cited sources · 23 documented corrections.**
 
-## Rungs of the tutorial
+[![build](https://img.shields.io/badge/build-passing-brightgreen)](#verification)
+[![pages](https://img.shields.io/badge/thesis-316%20pages-blue)](thesis/thesis_unified.pdf)
+[![engine](https://img.shields.io/badge/engine-LuaLaTeX-orange)](#building)
+[![licence](https://img.shields.io/badge/licence-MIT%20%2B%20CC--BY--4.0-lightgrey)](LICENSE)
 
-0. Airframe and board choice (Ch. 1, 11, 12, 29, 31-33)
-1. Propulsion model (Ch. 2-4)
-2. Sensors and estimator (Ch. 5, 8)
-3. Autopilot configuration (Ch. 7, 9, 26)
-4. Companion links (Ch. 13, 16, 22, 27)
-5. The custom controller (Ch. 15, 18-21)
-6. Simulation and X-in-the-Loop (Ch. 17, 25, 28)
-7. Reproducing the written record (App. A-B, Ch. 30)
+---
 
-All 34 chapters are covered. Each section states a goal, prerequisites, a
-procedure, a verification step, and the chapter that explains why it works.
+## Start here
 
-## Read in this order
+| If you want to…          | Read                                                     |
+| ------------------------ | -------------------------------------------------------- |
+| Understand the result    | [`thesis/thesis_unified.pdf`](thesis/thesis_unified.pdf) |
+| See how it was verified  | [`docs/VERIFY.md`](docs/VERIFY.md)                       |
+| Rebuild everything       | [`docs/BUILD.md`](docs/BUILD.md)                         |
+| Reproduce a number       | [`docs/REPRODUCE.md`](docs/REPRODUCE.md)                 |
+| Know what is still wrong | [`NOTES/OPEN_WORK.md`](NOTES/OPEN_WORK.md)               |
 
-1. `thesis_unified.pdf` -- the record of what was done and what it proved.
-2. `thesis_unified_tutorial.pdf` -- how to do it again, rung by rung.
-3. Appendix B of the thesis (`Errata`) -- before quoting any number.
+## What this project is
 
-## Build
+A quadrotor whose flight controller was attempted on three different
+processors, with the Pixhawk 2.4.8 as the reference that actually flew. The
+thesis is written as a record rather than a pitch: every claim is tied to
+evidence, and every claim that was later found wrong is kept in place, marked,
+and corrected in a numbered box (c1–c23, indexed in Appendix D).
 
-LuaLaTeX is required; pdfTeX runs out of main memory on the full source
-appendix.
+The unusual part is not the aircraft. It is the discipline:
 
-    latexmk -lualatex thesis_unified_tutorial.tex   # tutorial, from the root
-    cd sources && latexmk -lualatex thesis_unified.tex   # thesis
+- **Nothing is deleted.** A retracted statement stays where it was, in a
+  `corrected` box, with the correction beside it.
+- **Theory is cited or derived.** Appendix C supplies the background the
+  chapters assume, and names the three results it _cannot_ source rather than
+  paraphrasing them.
+- **Scripts print `SKIP`, never a vacuous pass.** A check that cannot verify
+  says so.
 
-`sources/code` and `sources/data` are symlinks to the top-level directories.
-The thesis lists sources by relative path, so keep them in place or the build
-stops at the first `\\lstinputlisting`.
+## Kitchen table
 
-If `latexmk` says "Nothing to do" after an edit, run `latexmk -C` first.
-That is a stale lock, not a build failure.
+|                     |                                                     |
+| ------------------- | --------------------------------------------------- |
+| Airframe            | 350 mm quad, 2212 920 KV motors                     |
+| Battery             | HRB 3S 1300 mAh, 90 C                               |
+| Reference autopilot | Pixhawk 2.4.8, ArduCopter 3.6.12                    |
+| Custom boards       | Raspberry Pi Pico 2W (RP2350), STM32F303            |
+| Companion           | Raspberry Pi Zero 2W over LTE (A7670)               |
+| Links               | SiK 433 MHz, LTE (Open5GS + srsRAN), OpenHD 5.8 GHz |
+| Radio               | HackRF One (receive + eNodeB bring-up)              |
 
-## Quick checks
+## The three boards, in one line each
 
-    ./scripts/verify.sh          # repository consistency + parity test
-    ./scripts/check_build.sh     # is the PDF the current, clean build?
+- **Pico 2W** — a model-reference adaptive rate controller, bit-identical to
+  the ArduPilot implementation, that **never flew**: it computes and discards
+  (shadow mode). The parity test proves the arithmetic; nothing proves flight.
+- **STM32F303** — three separate projects wearing one name; chronicled rather
+  than unified.
+- **Pixhawk 2.4.8** — the reference. It flew the aircraft, and its parameters
+  were audited line by line, including the settings that made it unsafe.
 
-`check_build.sh` answers "did my build actually take?" It compares the log
-against the PDF on disk in six ways: output filename, page count, exact byte
-size, errors, undefined references, and whether any source is newer than the
-PDF. Page count alone is not enough -- a stale 215-page log and a fresh
-215-page PDF look identical by page count but differ in bytes.
+## Repository layout
 
-Underfull boxes are reported as a note, never a failure: they are loose lines,
-not errors.
+```
+thesis/     the document and its LaTeX sources
+code/       every program the thesis quotes (incl. code/sdr/)
+data/       plotted series and SDR captures, with provenance
+figures/    PlantUML sources and rendered diagrams, free-licensed photos
+scripts/    build and verification gates
+docs/       build, verify, reproduce, layout
+NOTES/      literature map and open work
+```
 
-Compiles and runs the parity test (no hardware needed) and confirms the
-repository is internally consistent.
+Full map: [`docs/LAYOUT.md`](docs/LAYOUT.md).
 
-## Safety
+## Building
 
-Nothing here has been cleared for flight.
+```bash
+make doctor     # what tools are present
+make thesis     # -> thesis/thesis_unified.pdf
+make check      # every gate
+make all        # thesis + check + test
+```
 
-- The MRAC controller runs in **shadow mode**: it computes and never
-  actuates. It has never commanded the aircraft.
-- The recorded Pixhawk configuration is **not safe**: `ARMING_CHECK = 0` and
-  `BATT_MONITOR = 0`. Chapter 26, Table 26.3 gives the values to use instead.
+LuaLaTeX only. pdfLaTeX runs out of main memory on the full source appendix.
+Details: [`docs/BUILD.md`](docs/BUILD.md).
 
-## Provenance
+## Verification
 
-Every number in the thesis comes from running the code in `code/` against real
-flight data, or from reading it off the physical hardware. Nothing is
-illustrative. `code/` is a verbatim copy of the working tree at the time of
-writing, with two path fixes to the Mrac scripts so they run from a flat
-`code/` directory.
+`make check` runs three gates:
 
-## Licence and attribution
+| Gate                      | Proves                                                                  |
+| ------------------------- | ----------------------------------------------------------------------- |
+| `check_build.sh`          | 0 errors, 0 overfull, 0 missing characters, 0 real undefined references |
+| `errata_index.py --check` | 23 boxes numbered c1–c23, no gaps                                       |
+| `verify.sh`               | 22 MRAC parity checks; Python models run                                |
 
-This repository is the author's own work for a university thesis. Third-party
-components referenced but not redistributed here: ArduPilot (GPLv3), Zephyr
-(Apache 2.0), FreeRTOS (MIT), the Pico SDK (BSD-3), Open5GS and srsRAN (AGPL).
-Consult each before reuse.
+None can pass vacuously. What each gate does _not_ prove:
+[`docs/VERIFY.md`](docs/VERIFY.md).
+
+## What is not done
+
+Stated in full in [`NOTES/OPEN_WORK.md`](NOTES/OPEN_WORK.md). In short:
+
+- the Pico's controller never actuated an ESC;
+- the Pi Zero never completed an end-to-end `SERIAL2` proof;
+- `BATT_MONITOR = 0` and no low-voltage failsafe action, on an aircraft that flew;
+- no OpenRAN RIC — srsRAN 4G has no E2 interface, and the thesis says so.
+
+## Citing
+
+[`CITATION.cff`](CITATION.cff). If you use the code alone, MIT applies; the
+prose is CC-BY-4.0.
+
+## Licence
+
+Code: MIT. Thesis and figures: CC-BY-4.0. Photographs carry their own licences,
+generated from `figures/hardware/credits.json` and printed beneath each figure.
+See [`LICENSE`](LICENSE).

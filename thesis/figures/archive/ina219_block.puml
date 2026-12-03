@@ -1,0 +1,58 @@
+@startuml
+!define RECTANGLE class
+
+title Software Layers & Data Flow
+
+rectangle "Application Layer" {
+    [main.c]
+}
+
+rectangle "BMS Module" {
+    [bms.c]
+    note right of [bms.c]
+        bms_data_t bms;
+        bms_update()
+    end note
+}
+
+rectangle "INA219 Driver" {
+    [ina219.c]
+    [ina219_read_bus_voltage()]
+    [ina219_read_current()]
+    [ina219_read_power()]
+}
+
+rectangle "I2C HAL (Zephyr)" {
+    [i2c_write()]
+    [i2c_burst_read()]
+}
+
+rectangle "STM32 I2C Peripheral" {
+    [I2C1 (PB6/PB7)]
+}
+
+rectangle "Hardware" {
+    [INA219 IC]
+}
+
+' Data flow arrows
+[main.c] --> [bms.c] : calls bms_init/update
+[bms.c] --> [ina219.c] : calls ina219_read_*
+[ina219.c] --> [ina219_read_bus_voltage()]
+[ina219.c] --> [ina219_read_current()]
+[ina219.c] --> [ina219_read_power()]
+
+[ina219_read_bus_voltage()] --> [i2c_burst_read()] : reads REG_BUS
+[ina219_read_current()] --> [i2c_burst_read()] : reads REG_CURRENT
+[ina219_read_power()] --> [i2c_burst_read()] : reads REG_POWER
+
+[i2c_burst_read()] --> [i2c_write()] : via I2C API
+[i2c_write()] --> [STM32 I2C Peripheral] : hardware registers
+[STM32 I2C Peripheral] --> [INA219 IC] : SCL/SDA
+
+note bottom of [INA219 IC]
+    Registers updated continuously
+    Data available on demand
+end note
+
+@enduml

@@ -2421,6 +2421,22 @@
     <bcf:citekey order="53" intorder="1">meier2011pixhawk</bcf:citekey>
     <bcf:citekey order="54" intorder="1">mahony2012multirotor</bcf:citekey>
     <bcf:citekey order="55" intorder="1">quan2017</bcf:citekey>
+    <bcf:citekey order="56" intorder="1">mahony2012multirotor</bcf:citekey>
+    <bcf:citekey order="57" intorder="1">mahony2012multirotor</bcf:citekey>
+    <bcf:citekey order="58" intorder="1">quan2017</bcf:citekey>
+    <bcf:citekey order="59" intorder="1">corda2022flighttest</bcf:citekey>
+    <bcf:citekey order="60" intorder="1">mahony2012multirotor</bcf:citekey>
+    <bcf:citekey order="61" intorder="1">ieee647_2006</bcf:citekey>
+    <bcf:citekey order="61" intorder="2">ieee952_2020</bcf:citekey>
+    <bcf:citekey order="62" intorder="1">quan2017</bcf:citekey>
+    <bcf:citekey order="63" intorder="1">maybeck1979</bcf:citekey>
+    <bcf:citekey order="64" intorder="1">kephart2003autonomic</bcf:citekey>
+    <bcf:citekey order="65" intorder="1">yang2019bms</bcf:citekey>
+    <bcf:citekey order="66" intorder="1">batteryuniversity2019</bcf:citekey>
+    <bcf:citekey order="67" intorder="1">openran2026project</bcf:citekey>
+    <bcf:citekey order="68" intorder="1">openran2026project</bcf:citekey>
+    <bcf:citekey order="69" intorder="1">aerpaw2022works</bcf:citekey>
+    <bcf:citekey order="70" intorder="1">aerpaw2024oran</bcf:citekey>
   </bcf:section>
   <!-- SORTING TEMPLATES -->
   <bcf:sortingtemplate name="nyt">

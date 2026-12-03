@@ -1,0 +1,47 @@
+@startuml
+title Flight Controller PCB - 30.5x30.5mm (Simplified)
+
+rectangle "PCB Boundary" {
+  
+  rectangle "Mounting Hole" as MH1
+  rectangle "Mounting Hole" as MH2
+  rectangle "Mounting Hole" as MH3
+  rectangle "Mounting Hole" as MH4
+  
+  rectangle "Pico 2W (RP2350)\n21x51mm Center" as PICO
+  rectangle "Pi Zero 2W (Stacked)\n65x30mm Above Pico" as PIZERO
+  
+  rectangle "GY-521 (IMU)\n15x15mm Exact Center" as IMU
+  rectangle "GY-63 (Baro)\n10x10mm Near IMU" as BARO
+  rectangle "INA219 (Power)\n12x12mm Near Battery" as INA
+  
+  rectangle "TF-Luna\n35x21mm Corner" as LIDAR
+  rectangle "GPS (NEO-M9N)\n25x25mm Corner" as GPS
+  
+  rectangle "TPS5450 BEC\n35x20mm Edge" as BEC
+  rectangle "STM32F103 (IO)\n20x52mm Offset" as STM
+  
+  rectangle "JST-GH Connectors" as CONN
+  rectangle "ESC Headers" as ESC
+  rectangle "SBUS Header" as SBUS
+  rectangle "USB-C" as USB
+  rectangle "MicroSD Slot" as SD
+}
+
+' --- Connections ---
+BEC --> PICO : "5V"
+BEC --> PIZERO : "5V"
+PICO --> PIZERO : "UART0 (MAVLink)"
+PICO --> IMU : "I2C1"
+PICO --> BARO : "I2C0"
+PICO --> INA : "I2C0"
+PICO --> LIDAR : "PIO UART"
+PICO --> GPS : "UART1"
+PICO --> SBUS : "PIO UART"
+PICO --> ESC : "PWM/DSHOT"
+PICO --> CONN : "UARTs/I2C"
+STM --> PICO : "UART0 (PX4IO)"
+STM --> ESC : "PWM"
+STM --> CONN : "ADC/Buzzer/LED"
+
+@enduml

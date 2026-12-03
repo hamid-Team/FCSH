@@ -1,0 +1,20 @@
+@startuml
+package "Drone System" {
+    component "Flight Controller (Pico 2W)" as FC
+    component "I/O Coprocessor (STM32F103)" as IO
+    component "Companion Computer (Pi Zero 2W)" as CC
+    component "Sensor Suite" as SENSORS
+    component "Actuators (ESCs + Motors)" as ACT
+    component "Telemetry Modules" as TEL
+    component "Power Distribution (TPS5450 + PDB)" as PWR
+
+    FC --> IO : PX4IO Protocol (UART0)
+    FC --> CC : MAVLink (UART0)
+    FC --> SENSORS : I2C / SPI / UART
+    FC --> ACT : PWM / DSHOT
+    FC --> TEL : UART
+    PWR --> FC : 5V
+    PWR --> CC : 5V
+    PWR --> TEL : 5V
+}
+@enduml

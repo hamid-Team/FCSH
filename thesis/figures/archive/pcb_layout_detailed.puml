@@ -1,0 +1,102 @@
+@startuml
+title Flight Controller PCB - 30.5x30.5mm with Detailed Connections
+
+rectangle "PCB Boundary" {
+  
+  rectangle "MH1" as MH1
+  rectangle "MH2" as MH2
+  rectangle "MH3" as MH3
+  rectangle "MH4" as MH4
+  
+  rectangle "Pico 2W (RP2350)\n21x51mm Center" as PICO
+  rectangle "Pi Zero 2W (Stacked)\n65x30mm Above Pico" as PIZERO
+  
+  rectangle "GY-521 (IMU)\n15x15mm Exact Center" as IMU
+  rectangle "GY-63 (Baro)\n10x10mm Near IMU" as BARO
+  rectangle "INA219 (Power)\n12x12mm Near Battery" as INA
+  
+  rectangle "TF-Luna\n35x21mm Corner" as LIDAR
+  rectangle "GPS (NEO-M9N)\n25x25mm Corner" as GPS
+  
+  rectangle "TPS5450 BEC\n35x20mm Edge" as BEC
+  rectangle "STM32F103 (IO)\n20x52mm Offset" as STM
+  
+  rectangle "JST-GH Connectors" as CONN
+  rectangle "ESC Headers" as ESC
+  rectangle "SBUS Header" as SBUS
+  rectangle "USB-C" as USB
+  rectangle "MicroSD Slot" as SD
+}
+
+' --- Detailed Connection Arrows ---
+
+' Power Distribution
+BEC -[#Orange]-> PICO : "5V (VSYS)"
+BEC -[#Orange]-> PIZERO : "5V (Pin2)"
+BEC -[#Red]-> IMU : "3.3V (VCC)"
+BEC -[#Red]-> BARO : "3.3V (VCC)"
+BEC -[#Red]-> INA : "3.3V (VCC)"
+BEC -[#Red]-> GPS : "3.3V (VCC)"
+BEC -[#Orange]-> LIDAR : "5V (VCC)"
+
+' Ground
+PICO -[#Black]-> IMU : "GND"
+PICO -[#Black]-> BARO : "GND"
+PICO -[#Black]-> INA : "GND"
+PICO -[#Black]-> LIDAR : "GND"
+PICO -[#Black]-> GPS : "GND"
+PICO -[#Black]-> PIZERO : "GND"
+
+' UART0: Pico <-> Pi Zero (MAVLink)
+PICO -[#Yellow]-> PIZERO : "GP0(TX) -> Pin8(RX)"
+PICO -[#Green]-> PIZERO : "GP1(RX) <- Pin10(TX)"
+
+' UART0: Pico <-> STM32 (PX4IO)
+PICO -[#Yellow]-> STM : "GP0(TX) -> PA10(RX)"
+PICO -[#Green]-> STM : "GP1(RX) <- PA9(TX)"
+
+' UART1: Pico <-> GPS
+PICO -[#Yellow]-> GPS : "GP8(TX) -> RX"
+PICO -[#Green]-> GPS : "GP9(RX) <- TX"
+
+' PIO UART: Pico <-> TF-Luna
+PICO -[#Yellow]-> LIDAR : "GP16(TX) -> RX"
+PICO -[#Green]-> LIDAR : "GP17(RX) <- TX"
+
+' PIO UART: Pico <-> SBUS Receiver
+PICO -[#Yellow]-> SBUS : "GP6(RX) <- SBUS"
+
+' I2C0: Pico <-> Baro & INA219
+PICO -[#Green]-> BARO : "GP20(SDA) -> SDA"
+PICO -[#Green]-> INA : "GP20(SDA) -> SDA"
+PICO -[#Blue]-> BARO : "GP21(SCL) -> SCL"
+PICO -[#Blue]-> INA : "GP21(SCL) -> SCL"
+
+' I2C1: Pico <-> IMU
+PICO -[#Green]-> IMU : "GP10(SDA) -> SDA"
+PICO -[#Blue]-> IMU : "GP11(SCL) -> SCL"
+
+' PWM: Pico <-> ESCs
+PICO -[#Yellow]-> ESC : "GP2(PWM) -> M1"
+PICO -[#Yellow]-> ESC : "GP3(PWM) -> M2"
+PICO -[#Yellow]-> ESC : "GP4(PWM) -> M3"
+PICO -[#Yellow]-> ESC : "GP5(PWM) -> M4"
+
+' Interrupt: IMU -> Pico
+IMU -[#Purple]-> PICO : "INT -> GP22"
+
+' INA219 Sense Lines
+INA -[#Orange]-> CONN : "VIN+ (Battery)"
+INA -[#Orange]-> CONN : "VIN- (Load)"
+
+' STM32 Peripherals
+STM -[#Yellow]-> ESC : "PA0-3(PWM)"
+STM -[#Yellow]-> SBUS : "PA6(PPM)"
+STM -[#Orange]-> CONN : "PA4(ADC V), PA5(ADC I)"
+STM -[#Purple]-> CONN : "PB6(Buzzer), RGB LED"
+
+' USB and SD
+PICO -[#Blue]-> USB : "USB D+/D-"
+PICO -[#Blue]-> SD : "SDIO/SPI"
+
+@enduml

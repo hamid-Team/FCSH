@@ -1,0 +1,54 @@
+@startuml
+' =====================================================================
+' CORRECTED 2026-11-27.
+' Was: the state machine of the Pico "flight controller" (ARMED, Flying,
+'      Hover, Mission, 'calimu').
+' Nothing ran that machine: the Pico never armed and never flew. The
+' states that exist are ArduPilot's, on the Pixhawk, plus the Pico's own
+' bench states. Both are shown, side by side and labelled.
+' =====================================================================
+
+title System state machine - autopilot (flies) and Pico (shadow)
+
+state "Pixhawk - ArduCopter 3.6.12" as Pixhawk {
+  [*] --> BOOT
+  BOOT --> INIT : power on
+  INIT --> CALIBRATE : board init, sensors
+  CALIBRATE --> PRE_ARM : parameters loaded
+  PRE_ARM --> ARMED : ARMING_CHECK\n(= 0 in this build)
+  ARMED --> READY : DISARM
+  READY --> PRE_ARM : throttle low + arm switch
+  ARMED --> FAILSAFE : RC loss / throttle failsafe
+  FAILSAFE --> READY : recover / disarm
+}
+
+state "Pico 2W - shadow, never arms" as Pico {
+  [*] --> PICO_BOOT
+  PICO_BOOT --> LINK_SEARCH : UART1 up
+  LINK_SEARCH --> LISTENING : HEARTBEAT from sysid 1
+  LISTENING --> MRAC_RUN : ATTITUDE stream, 400 Hz
+  MRAC_RUN --> LISTENING : link lost
+  MRAC_RUN --> LOGGING : replay 25 548 samples
+}
+
+Pixhawk -right-> Pico : SERIAL4 115200\n(read-only observer)
+
+note right of ARMED
+  Defects recorded in the
+  flown configuration:
+  ARMING_CHECK = 0
+  COMPASS_USE = 0
+end note
+
+note right of MRAC_RUN
+  Computes a correction.
+  No armed state, no output
+  path to an ESC.
+end note
+
+note bottom of FAILSAFE
+  FS_THR_VALUE was 975,
+  later 1050.
+end note
+
+@enduml

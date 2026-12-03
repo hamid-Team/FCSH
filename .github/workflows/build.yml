@@ -1,0 +1,53 @@
+name: build-and-verify
+
+# Every push and pull request rebuilds the document and runs all three gates.
+# If this workflow goes red, a claim in the repository no longer matches its
+# evidence, and the change must not be merged.
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install TeX Live (LuaLaTeX only)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            texlive-luatex texlive-latex-extra texlive-science \
+            texlive-pictures texlive-fonts-recommended \
+            latexmk biber poppler-utils
+          lualatex --version | head -1
+          latexmk -v | head -1
+
+      - name: Build the thesis
+        run: make thesis
+
+      - name: Gate 1/3 -- build
+        run: bash scripts/check_build.sh
+
+      - name: Gate 2/3 -- errata index is contiguous
+        run: python3 scripts/errata_index.py --check
+
+      - name: Gate 3/3 -- repository consistency
+        run: bash scripts/verify.sh
+
+      - name: Compile and smoke-test Python
+        run: make test
+
+      - name: Upload the PDF
+        uses: actions/upload-artifact@v4
+        with:
+          name: thesis-pdf
+          path: thesis/thesis_unified.pdf
+          if-no-files-found: error

@@ -1,0 +1,27 @@
+@startuml
+node "Drone" {
+    artifact "Pico 2W" as PICO_ART
+    artifact "STM32F103" as STM_ART
+    artifact "Pi Zero 2W" as PI_ART
+    artifact "Sensors" as SENS_ART
+    artifact "ESCs" as ESC_ART
+    artifact "LTE/SiK/Wi-Fi" as TEL_ART
+    PICO_ART -down- STM_ART : UART
+    PICO_ART -down- PI_ART : UART
+    PICO_ART -down- SENS_ART : I2C/SPI
+    PICO_ART -down- ESC_ART : PWM
+    PICO_ART -down- TEL_ART : UART
+}
+node "Ground Station" {
+    artifact "QGroundControl" as QGC
+    artifact "Custom GCS" as CUSTOM
+    artifact "Wireshark" as WIRESHARK
+}
+node "Cloud" {
+    artifact "MQTT/HTTP Server" as CLOUD
+}
+
+PI_ART -right- QGC : Wi-Fi/4G
+PI_ART -right- CUSTOM : UDP
+PI_ART -up- CLOUD : LTE
+@enduml

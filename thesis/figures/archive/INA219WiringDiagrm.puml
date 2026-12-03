@@ -1,0 +1,25 @@
+@startuml
+skinparam componentStyle rectangle
+
+component "STM32F303" as STM32
+component "INA219" as INA219
+component "DC Motor" as Motor
+component "Battery 3.86V" as Battery
+
+STM32 -[#FF0000]> INA219 : 3.3V
+STM32 -[#000000]> INA219 : GND
+STM32 -[#FFD700]> INA219 : SDA (PB7)
+STM32 -[#1E90FF]> INA219 : SCL (PB6)
+
+Battery -[#00AA00]> INA219 : V+
+INA219 -[#FFFFFF]> Motor : V- → Motor +
+Motor -[#000000]> Battery : Motor - → Battery -
+Battery -[#000000]> STM32 : GND (common)
+
+note right of Motor
+  Optional flyback diode (1N4001)
+  across motor terminals
+  cathode to +
+end note
+
+@enduml

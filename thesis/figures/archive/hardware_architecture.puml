@@ -1,0 +1,57 @@
+@startuml
+' =====================================================================
+' CORRECTED 2026-11-27.
+' Was: a Pico 2W PCB block diagram with the Pico as the flight controller
+'      (ESC on GP4/GP5, SD on GP22/24 4-bit SDIO, 16 MB flash).
+' Corrections:
+'   - ESC outputs are GP2/GP3/GP14/GP15 (motor_mixing.py).
+'   - GP4/GP5 are UART1 to the Pixhawk.
+'   - RP2350 Pico 2W has 4 MB flash and no SDIO; there is no SD card on
+'     the RP2350 in this build.
+'   - The board in this project is the Raspberry Pi Pico 2W (Pico H-class
+'     headers). The "PCB as drawn" is a design, Chapter 29, not a board
+'     that was fabricated; it also carries the Pixhawk as the autopilot
+'     rather than an on-PCB flight controller.
+'   - The power tree is a 3S pack with a 5 V BEC. 2-4S input and a
+'     TPS5430 were in the early design.
+' =====================================================================
+
+title Hardware: Pico 2W and what it is wired to
+
+rectangle "Raspberry Pi Pico 2W (RP2350)" as MCU #LightBlue {
+  rectangle "CPU: dual ARM Cortex-M33\n150 MHz (300 MHz max)" as CPU
+  rectangle "Memory\n520 KB SRAM, 4 MB QSPI flash" as Mem
+  rectangle "Peripherals\nUART0/1, I2C0/1, SPI0/1,\n12 PWM channels, 4 ADC, USB" as Periph
+}
+
+rectangle "Autopilot (separate board)" as FC #LightCoral {
+  rectangle "Pixhawk 2.4.8\nArduCopter 3.6.12" as PX
+  rectangle "SERIAL4 <-> Pico GP4/GP5\n115200" as S4
+}
+
+rectangle "ESC / motors" as Outputs #LightCoral {
+  rectangle "ESC 1 - GP2 - Motor 1" as M1
+  rectangle "ESC 2 - GP3 - Motor 2" as M2
+  rectangle "ESC 3 - GP14 - Motor 3" as M3
+  rectangle "ESC 4 - GP15 - Motor 4" as M4
+}
+
+rectangle "Power" as Power #LightGreen {
+  rectangle "3S LiPo 11.1 V" as Batt
+  rectangle "PDB + 5 V BEC" as Reg5
+  rectangle "Pico VSYS (5 V)" as VSYS
+  rectangle "Pixhawk 5 V (own BEC)\n+5V pin LEFT OPEN" as FC5
+}
+
+MCU -right-> FC : UART1 (GP4 TX / GP5 RX)
+MCU -down-> Outputs : PWM (unused in shadow mode)
+Reg5 -down-> VSYS
+Reg5 -down-> FC5
+Batt -down-> Reg5
+
+note right of Outputs
+  Wired, but the Pico's
+  outputs were never applied.
+end note
+
+@enduml

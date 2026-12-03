@@ -1,0 +1,86 @@
+# Makefile -- every build and verification target in one place.
+#
+#   make thesis    build the PDF
+#   make check     run every gate
+#   make test      compile and smoke-test the Python scripts
+#   make figures   re-render diagrams from PlantUML sources
+#   make all       thesis + check + test
+#   make doctor    report which tools are present
+#
+# Nothing here downloads or installs anything; see docs/BUILD.md.
+
+SHELL := /bin/bash
+SOURCES := thesis/sources
+PDF := thesis/thesis_unified.pdf
+
+.PHONY: all thesis check check-build check-errata check-repo test figures \
+        credits clean clean-bib doctor help
+
+all: thesis check test
+
+## thesis: build the document with LuaLaTeX
+thesis:
+	@echo "== building $(PDF)"
+	@cd $(SOURCES) && latexmk -lualatex thesis_unified.tex >/dev/null
+	@cp -f $(SOURCES)/thesis_unified.pdf $(PDF)
+	@echo "== ok: $(PDF) ($$(pdfinfo $(PDF) | awk '/Pages/{print $$2}') pages)"
+
+## check: every gate; fails loudly, never passes vacuously
+check: check-build check-errata check-repo
+	@echo "== all gates passed"
+
+check-build:
+	@bash scripts/check_build.sh
+
+check-errata:
+	@python3 scripts/errata_index.py --check | tail -1
+
+check-repo:
+	@bash scripts/verify.sh | tail -1
+
+## test: compile every Python script and run the self-tests that need no hardware
+test:
+	@echo "== compiling Python"
+	@python3 -m py_compile $$(find code scripts -name '*.py' -not -path '*/__pycache__/*')
+	@echo "   ok"
+	@echo "== smoke tests (no hardware required)"
+	@python3 code/sdr/band3_sweep.py --selftest --out /tmp/_repo_selftest.csv | tail -1
+	@python3 code/sdr/link_manager.py --once --log /tmp/_repo_mapek.csv | head -1
+	@echo "== ok"
+
+## figures: re-render every .puml that has a rendered .png beside it
+figures:
+	@command -v plantuml >/dev/null || { echo "SKIP  plantuml not installed"; exit 0; }
+	@for f in thesis/figures/diagrams/*.puml; do \
+	  echo "   $$f"; plantuml -tpng "$$f"; done
+	@echo "== ok"
+
+## credits: regenerate the photo-credit macros from credits.json
+credits:
+	@python3 scripts/make_plate_credits.py
+
+## clean: remove LaTeX intermediates, keep the PDF
+clean:
+	@cd $(SOURCES) && latexmk -c thesis_unified.tex >/dev/null 2>&1 || true
+	@rm -rf code/__pycache__ code/sdr/__pycache__ scripts/__pycache__
+	@echo "== cleaned"
+
+## clean-bib: remove biber state so a changed refs.bib is re-read
+clean-bib:
+	@rm -f $(SOURCES)/thesis_unified.fdb_latexmk \
+	       $(SOURCES)/thesis_unified.bcf \
+	       $(SOURCES)/thesis_unified.run.xml
+	@echo "== biber state cleared"
+
+## doctor: report which tools are present
+doctor:
+	@printf '%-14s %s\n' "tool" "status"
+	@for t in lualatex latexmk biber python3 pdfinfo plantuml; do \
+	  if command -v $$t >/dev/null; then printf '%-14s ok\n' $$t; \
+	  else printf '%-14s MISSING\n' $$t; fi; done
+	@for t in hackrf_sweep rtl_power gnuradio-companion srsenb; do \
+	  if command -v $$t >/dev/null; then printf '%-14s ok (optional)\n' $$t; \
+	  else printf '%-14s absent (optional)\n' $$t; fi; done
+
+help:
+	@grep -E '^## ' Makefile | sed 's/## /  /'

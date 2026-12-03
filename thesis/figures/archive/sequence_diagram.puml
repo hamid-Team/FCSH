@@ -1,0 +1,18 @@
+@startuml
+participant "Pico 2W" as PICO
+participant "STM32F103" as STM
+participant "Sensors" as SENS
+participant "Pi Zero 2W" as PI
+participant "Ground Station" as GCS
+
+PICO -> STM : Power-on, reset
+STM -> STM : Init I/O, PWM, PPM
+PICO -> SENS : Init I2C/SPI
+SENS --> PICO : Ack + data
+PICO -> PI : UART MAVLink handshake
+PI --> PICO : Heartbeat
+PICO -> GCS : MAVLink telemetry start
+GCS --> PICO : Command ACK
+PICO -> STM : Enable motor outputs
+STM --> PICO : Ready
+@enduml

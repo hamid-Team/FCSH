@@ -2,7 +2,7 @@
 # make_repository.sh -- copy the thesis repository to a new location.
 #
 # Copies exactly the committed working tree (74 tracked files), the git
-# history, and the two symlinks (sources/code, sources/data). LaTeX build
+# history, and the two symlinks (thesis/sources/code, thesis/sources/data). LaTeX build
 # artefacts are not copied: a fresh clone regenerates them.
 #
 #   ./make_repository.sh                          # -> ~/drone_repos_final
@@ -73,7 +73,7 @@ ok "source is a git repository"
 
 # The root must contain the deliverable, not just be any git directory.
 # Without this, pointing at the wrong level fails much later and confusingly.
-for must in thesis_unified.pdf thesis_unified_tutorial.pdf sources/thesis_unified.tex; do
+for must in thesis/thesis_unified.pdf thesis/sources/thesis_unified.tex; do
     [ -e "$SRC/$must" ] || die "source does not look like the thesis repository (missing $must): $SRC" 1
 done
 ok "source contains the thesis deliverables"
@@ -217,7 +217,7 @@ say "  Copy:   $DEST"
 say "  Files:  $new_tracked tracked, $link_ok symlinks, $commits commits"
 say ""
 say "  Build the tutorial:  cd $DEST && latexmk -lualatex thesis_unified_tutorial.tex"
-say "  Build the thesis:    cd $DEST/sources && latexmk -lualatex thesis_unified.tex"
+say "  Build the thesis:    make thesis   (or cd $DEST/thesis/sources && latexmk -lualatex thesis_unified.tex)"
 say "  Check both:          cd $DEST && ./scripts/verify.sh && ./scripts/check_build.sh"
 say ""
 exit 0

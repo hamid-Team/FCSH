@@ -15,21 +15,21 @@ bad()  { printf '  \033[31mFAIL\033[0m  %s\n' "$1"; fail=1; }
 skip() { printf '  \033[33mSKIP\033[0m  %s\n' "$1"; }
 
 echo "== repository layout =="
-for f in thesis_unified.pdf thesis_unified_tutorial.tex README.md \
-         sources/thesis_unified.tex code/mrac_math.cpp data; do
+for f in thesis/thesis_unified.pdf thesis/thesis_unified_tutorial.tex README.md \
+         thesis/sources/thesis_unified.tex code/mrac_math.cpp data; do
     if [ -e "$f" ]; then pass "$f"; else bad "$f missing"; fi
 done
 
 echo
 echo "== thesis sources =="
-n_ch=$(ls sources/ch_unified_*.tex 2>/dev/null | wc -l)
+n_ch=$(ls thesis/sources/ch_unified_*.tex 2>/dev/null | wc -l)
 if [ "$n_ch" -ge 20 ]; then pass "$n_ch chapter files present"
 else bad "only $n_ch chapter files"; fi
 
 echo
 echo "== PDF page counts =="
 if command -v pdfinfo >/dev/null; then
-    pages=$(pdfinfo thesis_unified.pdf | awk '/^Pages/{print $2}')
+    pages=$(pdfinfo thesis/thesis_unified.pdf | awk '/^Pages/{print $2}')
     if [ "${pages:-0}" -ge 200 ]; then pass "thesis is $pages pages"
     else bad "thesis is only $pages pages"; fi
 else

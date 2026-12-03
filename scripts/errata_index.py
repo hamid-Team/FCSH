@@ -24,7 +24,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SRC = ROOT / "sources"
+SRC = ROOT / "thesis" / "sources"
 MASTER = "thesis_unified.tex"
 EXCLUDED = {"ch_front_readme.tex"}
 

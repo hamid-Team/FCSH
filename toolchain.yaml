@@ -1,0 +1,44 @@
+# Toolchain versions this repository is built and tested with.
+#
+# Not a package manager file: it records the exact versions the committed
+# build state was produced with, so a difference here explains a difference
+# in output. See docs/BUILD.md.
+
+latex:
+  engine: LuaLaTeX
+  distribution: TeX Live 2023 (Debian)
+  lualatex: "1.17.0 (LuaHBTeX)"
+  latexmk: "4.83"
+  biber: "2.19"
+  package: siunitx, tcolorbox, biblatex, tikz, listings, hyphenat, longtable
+  note: >
+    pdfLaTeX does not work: the full source appendix exceeds its main memory.
+    LuaLaTeX is the only supported engine.
+
+python:
+  version: "3.12"
+  stdlib_only_for_core: true
+  third_party:
+    - name: pyyaml
+      used_by: code/sdr/link_manager.py
+      optional: true          # falls back to DEFAULT_POLICY if absent
+    - name: pymavlink
+      used_by: code/mavlink_bridge_pi.py, code/takeoff_land.py, code/verify_serial2_pi.py
+      optional: true          # MAVLink scripts only
+    - name: pyserial
+      used_by: code/tfluna_parser.py
+      optional: true
+
+system:
+  bash: "5.2"
+  tools_required:
+    - latexmk
+    - lualatex
+    - biber
+    - python3
+  tools_optional:
+    - plantuml         # regenerate figures/diagrams/*.png from *.puml
+    - hackrf/hackrf_sweep  # code/sdr/band3_sweep.py --backend hackrf
+    - rtl-sdr/rtl_power    # code/sdr/band3_sweep.py --backend rtl
+    - gnuradio         # code/sdr/band3_spectrum.py
+    - srsRAN 4G        # Appendix E; srsenb/srsepc for the LTE path

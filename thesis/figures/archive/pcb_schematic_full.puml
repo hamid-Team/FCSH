@@ -1,0 +1,430 @@
+@startuml
+!define RECTANGLE class
+skinparam componentStyle rectangle
+skinparam backgroundColor #FEFEFE
+skinparam component {
+  BackgroundColor #E8F4FD
+  BorderColor #2C3E50
+  FontColor #2C3E50
+}
+skinparam interface {
+  BackgroundColor #FDF2E9
+  BorderColor #E67E22
+}
+skinparam arrow {
+  Color #2C3E50
+  FontColor #2C3E50
+}
+
+title Flight Controller - Full Electronic Schematic with Pinouts
+
+' ============================================================
+' POWER SUPPLY SECTION (TOP)
+' ============================================================
+package "POWER SUPPLY" {
+  rectangle "LiPo Battery\n2-4S (7.4V-16.8V)" as BAT #LightYellow {
+    interface "+" as BATP
+    interface "-" as BATN
+  }
+  rectangle "TPS5450 BEC\n5V / 5A" as BEC #LightCoral {
+    interface "VIN+" as BEC_INP
+    interface "VIN-" as BEC_INN
+    interface "VOUT+" as BEC_OUTP
+    interface "VOUT-" as BEC_OUTN
+  }
+  rectangle "5V Rail\n(5.0V / 5A)" as V5 #LightGreen
+  rectangle "3.3V Rail\n(3.3V / 500mA)" as V33 #LightBlue
+  rectangle "VBAT Rail\n(Battery Direct)" as VBAT #LightRed
+}
+
+BATP --> BEC_INP : "VBAT+"
+BATN --> BEC_INN : "VBAT-"
+BEC_OUTP --> V5 : "5V"
+BEC_OUTN --> V5 : "GND"
+V5 --> V33 : "3.3V Reg"
+
+' ============================================================
+' MAIN PROCESSORS (MIDDLE LEFT)
+' ============================================================
+package "FLIGHT CONTROLLER" {
+  rectangle "Pico 2W (RP2350)" as PICO #LightBlue {
+    interface "VSYS (5V)" as PICO_VSYS
+    interface "3V3 (Out)" as PICO_3V3
+    interface "GND" as PICO_GND
+    
+    interface "GP0 (TX0)" as PICO_TX0
+    interface "GP1 (RX0)" as PICO_RX0
+    interface "GP2 (PWM1)" as PICO_PWM1
+    interface "GP3 (PWM2)" as PICO_PWM2
+    interface "GP4 (PWM3)" as PICO_PWM3
+    interface "GP5 (PWM4)" as PICO_PWM4
+    interface "GP6 (SBUS RX)" as PICO_SBUS
+    interface "GP8 (TX1)" as PICO_TX1
+    interface "GP9 (RX1)" as PICO_RX1
+    interface "GP10 (SDA1)" as PICO_SDA1
+    interface "GP11 (SCL1)" as PICO_SCL1
+    interface "GP16 (TX2)" as PICO_TX2
+    interface "GP17 (RX2)" as PICO_RX2
+    interface "GP18 (TX3)" as PICO_TX3
+    interface "GP19 (RX3)" as PICO_RX3
+    interface "GP20 (SDA0)" as PICO_SDA0
+    interface "GP21 (SCL0)" as PICO_SCL0
+    interface "GP22 (INT)" as PICO_INT
+    interface "GP25 (LED)" as PICO_LED
+    interface "GP26 (ADC)" as PICO_ADC
+  }
+}
+
+rectangle "Pi Zero 2W\nCompanion Computer" as PI #LightGreen {
+  interface "Pin 2 (5V)" as PI_5V
+  interface "Pin 6 (GND)" as PI_GND
+  interface "Pin 8 (TX0)" as PI_TX0
+  interface "Pin 10 (RX0)" as PI_RX0
+  interface "GPIO14" as PI_GPIO14
+  interface "GPIO15" as PI_GPIO15
+  interface "GPIO2" as PI_GPIO2
+  interface "GPIO3" as PI_GPIO3
+  interface "GPIO4" as PI_GPIO4
+  interface "GPIO17" as PI_GPIO17
+  interface "GPIO27" as PI_GPIO27
+  interface "GPIO22" as PI_GPIO22
+  interface "GPIO23" as PI_GPIO23
+  interface "GPIO24" as PI_GPIO24
+  interface "GPIO25" as PI_GPIO25
+  interface "GPIO5" as PI_GPIO5
+  interface "GPIO6" as PI_GPIO6
+  interface "GPIO12" as PI_GPIO12
+  interface "GPIO13" as PI_GPIO13
+  interface "GPIO16" as PI_GPIO16
+  interface "GPIO18" as PI_GPIO18
+  interface "GPIO19" as PI_GPIO19
+  interface "GPIO20" as PI_GPIO20
+  interface "GPIO21" as PI_GPIO21
+}
+
+rectangle "STM32F103\nI/O Coprocessor" as STM #LightPink {
+  interface "PA0 (PWM1)" as STM_PWM1
+  interface "PA1 (PWM2)" as STM_PWM2
+  interface "PA2 (PWM3)" as STM_PWM3
+  interface "PA3 (PWM4)" as STM_PWM4
+  interface "PA4 (ADC V)" as STM_ADCV
+  interface "PA5 (ADC I)" as STM_ADCI
+  interface "PA6 (PPM)" as STM_PPM
+  interface "PA7 (LED G)" as STM_LEDG
+  interface "PA9 (TX)" as STM_TX
+  interface "PA10 (RX)" as STM_RX
+  interface "PB0 (LED R)" as STM_LEDR
+  interface "PB1 (LED B)" as STM_LEDB
+  interface "PB6 (Buzzer)" as STM_BUZ
+  interface "VDD (3.3V)" as STM_VDD
+  interface "VSS (GND)" as STM_VSS
+}
+
+' ============================================================
+' SENSORS (MIDDLE RIGHT)
+' ============================================================
+package "SENSORS" {
+  rectangle "GY-521 (MPU6050)\nIMU" as IMU #LightYellow {
+    interface "VCC (3.3V)" as IMU_VCC
+    interface "GND" as IMU_GND
+    interface "SDA" as IMU_SDA
+    interface "SCL" as IMU_SCL
+    interface "INT" as IMU_INT
+    interface "AD0" as IMU_AD0
+  }
+  rectangle "GY-63 (MS5611)\nBarometer" as BARO #LightYellow {
+    interface "VCC (3.3V)" as BARO_VCC
+    interface "GND" as BARO_GND
+    interface "SDA" as BARO_SDA
+    interface "SCL" as BARO_SCL
+    interface "CSB" as BARO_CSB
+  }
+  rectangle "INA219\nPower Monitor" as INA #LightYellow {
+    interface "VCC (3.3V)" as INA_VCC
+    interface "GND" as INA_GND
+    interface "SDA" as INA_SDA
+    interface "SCL" as INA_SCL
+    interface "VIN+" as INA_VINP
+    interface "VIN-" as INA_VINN
+    interface "A0" as INA_A0
+  }
+  rectangle "TF-Luna LiDAR" as LIDAR #LightCyan {
+    interface "VCC (5V)" as LIDAR_VCC
+    interface "GND" as LIDAR_GND
+    interface "TX" as LIDAR_TX
+    interface "RX" as LIDAR_RX
+    interface "PWM" as LIDAR_PWM
+  }
+  rectangle "NEO-M9N GPS" as GPS #LightCyan {
+    interface "VCC (3.3V)" as GPS_VCC
+    interface "GND" as GPS_GND
+    interface "TX" as GPS_TX
+    interface "RX" as GPS_RX
+    interface "PPS" as GPS_PPS
+    interface "SCL" as GPS_SCL
+    interface "SDA" as GPS_SDA
+  }
+}
+
+' ============================================================
+' COMMUNICATION MODULES
+' ============================================================
+package "COMMUNICATION" {
+  rectangle "FS-iA6B (SBUS)" as RX #LightGray {
+    interface "VCC (3.3V)" as RX_VCC
+    interface "GND" as RX_GND
+    interface "SBUS OUT" as RX_SBUS
+    interface "CH1-CH6" as RX_CH
+  }
+  rectangle "SiK 433MHz Radio" as SIK #LightGray {
+    interface "VCC (5V)" as SIK_VCC
+    interface "GND" as SIK_GND
+    interface "TX" as SIK_TX
+    interface "RX" as SIK_RX
+    interface "CTS" as SIK_CTS
+    interface "RTS" as SIK_RTS
+  }
+  rectangle "DK-7670 LTE" as LTE #LightGray {
+    interface "VCC (5V)" as LTE_VCC
+    interface "GND" as LTE_GND
+    interface "TXD" as LTE_TXD
+    interface "RXD" as LTE_RXD
+    interface "PWRKEY" as LTE_PWR
+    interface "STATUS" as LTE_STATUS
+  }
+}
+
+' ============================================================
+' ACTUATORS
+' ============================================================
+package "ACTUATORS" {
+  rectangle "ESC 1 (Motor 1)" as ESC1 #LightCoral {
+    interface "VBAT+" as ESC1_VBAT
+    interface "GND" as ESC1_GND
+    interface "Signal" as ESC1_SIG
+    interface "BEC" as ESC1_BEC
+  }
+  rectangle "ESC 2 (Motor 2)" as ESC2 #LightCoral {
+    interface "VBAT+" as ESC2_VBAT
+    interface "GND" as ESC2_GND
+    interface "Signal" as ESC2_SIG
+    interface "BEC" as ESC2_BEC
+  }
+  rectangle "ESC 3 (Motor 3)" as ESC3 #LightCoral {
+    interface "VBAT+" as ESC3_VBAT
+    interface "GND" as ESC3_GND
+    interface "Signal" as ESC3_SIG
+    interface "BEC" as ESC3_BEC
+  }
+  rectangle "ESC 4 (Motor 4)" as ESC4 #LightCoral {
+    interface "VBAT+" as ESC4_VBAT
+    interface "GND" as ESC4_GND
+    interface "Signal" as ESC4_SIG
+    interface "BEC" as ESC4_BEC
+  }
+}
+
+' ============================================================
+' CONNECTORS
+' ============================================================
+package "CONNECTORS" {
+  rectangle "JST-GH (6-pin)\nPower 1" as PWR1 #LightGray {
+    interface "VDD (5V)" as PWR1_VDD
+    interface "GND" as PWR1_GND
+    interface "CURRENT" as PWR1_CUR
+    interface "VOLTAGE" as PWR1_VOL
+    interface "GND" as PWR1_GND2
+  }
+  rectangle "JST-GH (6-pin)\nTelem 1" as TLM1 #LightGray {
+    interface "VCC" as TLM1_VCC
+    interface "TX" as TLM1_TX
+    interface "RX" as TLM1_RX
+    interface "CTS" as TLM1_CTS
+    interface "RTS" as TLM1_RTS
+    interface "GND" as TLM1_GND
+  }
+  rectangle "JST-GH (6-pin)\nTelem 2" as TLM2 #LightGray {
+    interface "VCC" as TLM2_VCC
+    interface "TX" as TLM2_TX
+    interface "RX" as TLM2_RX
+    interface "CTS" as TLM2_CTS
+    interface "RTS" as TLM2_RTS
+    interface "GND" as TLM2_GND
+  }
+  rectangle "JST-GH (10-pin)\nGPS/Compass" as GPS_CONN #LightGray {
+    interface "VCC (5V)" as GPS_CONN_VCC
+    interface "TX" as GPS_CONN_TX
+    interface "RX" as GPS_CONN_RX
+    interface "SCL" as GPS_CONN_SCL
+    interface "SDA" as GPS_CONN_SDA
+    interface "SAFETY" as GPS_CONN_SAFE
+    interface "LED" as GPS_CONN_LED
+    interface "3.3V" as GPS_CONN_3V3
+    interface "BUZZER" as GPS_CONN_BUZ
+    interface "GND" as GPS_CONN_GND
+  }
+  rectangle "JST-GH (4-pin)\nI2C" as I2C_CONN #LightGray {
+    interface "VCC" as I2C_CONN_VCC
+    interface "GND" as I2C_CONN_GND
+    interface "SCL" as I2C_CONN_SCL
+    interface "SDA" as I2C_CONN_SDA
+  }
+  rectangle "ESC Header\n3-pin x4" as ESC_HEADER #LightGray {
+    interface "VBAT" as ESC_HEAD_VBAT
+    interface "GND" as ESC_HEAD_GND
+    interface "SIG1" as ESC_HEAD_SIG1
+    interface "SIG2" as ESC_HEAD_SIG2
+    interface "SIG3" as ESC_HEAD_SIG3
+    interface "SIG4" as ESC_HEAD_SIG4
+  }
+  rectangle "SBUS Header\n3-pin" as SBUS_HEAD #LightGray {
+    interface "VCC (3.3V)" as SBUS_HEAD_VCC
+    interface "GND" as SBUS_HEAD_GND
+    interface "SIGNAL" as SBUS_HEAD_SIG
+  }
+  rectangle "USB-C" as USB #LightGray {
+    interface "VBUS" as USB_VBUS
+    interface "D+" as USB_Dp
+    interface "D-" as USB_Dn
+    interface "GND" as USB_GND
+  }
+  rectangle "MicroSD Slot" as SD #LightGray {
+    interface "DAT0" as SD_DAT0
+    interface "DAT1" as SD_DAT1
+    interface "DAT2" as SD_DAT2
+    interface "DAT3" as SD_DAT3
+    interface "CMD" as SD_CMD
+    interface "CLK" as SD_CLK
+    interface "VDD" as SD_VDD
+    interface "GND" as SD_GND
+  }
+}
+
+' ============================================================
+' POWER CONNECTIONS
+' ============================================================
+V5 -[#Orange]-> PICO_VSYS
+V5 -[#Orange]-> PI_5V
+V5 -[#Orange]-> LIDAR_VCC
+V5 -[#Orange]-> SIK_VCC
+V5 -[#Orange]-> LTE_VCC
+V5 -[#Orange]-> ESC_HEAD_VBAT
+
+V33 -[#Red]-> STM_VDD
+V33 -[#Red]-> IMU_VCC
+V33 -[#Red]-> BARO_VCC
+V33 -[#Red]-> INA_VCC
+V33 -[#Red]-> GPS_VCC
+V33 -[#Red]-> RX_VCC
+V33 -[#Red]-> SBUS_HEAD_VCC
+
+' Ground Connections
+PICO_GND -[#Black]-> IMU_GND
+PICO_GND -[#Black]-> BARO_GND
+PICO_GND -[#Black]-> INA_GND
+PICO_GND -[#Black]-> LIDAR_GND
+PICO_GND -[#Black]-> GPS_GND
+PICO_GND -[#Black]-> RX_GND
+PICO_GND -[#Black]-> SIK_GND
+PICO_GND -[#Black]-> LTE_GND
+PICO_GND -[#Black]-> PI_GND
+PICO_GND -[#Black]-> STM_VSS
+PICO_GND -[#Black]-> USB_GND
+
+' ============================================================
+' UART CONNECTIONS
+' ============================================================
+PICO_TX0 -[#Yellow]-> PI_RX0 : "UART0 TX"
+PICO_RX0 -[#Green]-> PI_TX0 : "UART0 RX"
+
+PICO_TX0 -[#Yellow]-> STM_RX : "UART0 TX (PX4IO)"
+PICO_RX0 -[#Green]-> STM_TX : "UART0 RX (PX4IO)"
+
+PICO_TX1 -[#Yellow]-> GPS_RX : "UART1 TX"
+PICO_RX1 -[#Green]-> GPS_TX : "UART1 RX"
+
+PICO_TX2 -[#Yellow]-> LIDAR_RX : "PIO UART TX"
+PICO_RX2 -[#Green]-> LIDAR_TX : "PIO UART RX"
+
+PICO_TX2 -[#Yellow]-> SIK_RX : "PIO UART TX"
+PICO_RX2 -[#Green]-> SIK_TX : "PIO UART RX"
+
+PICO_TX3 -[#Yellow]-> LTE_RXD : "PIO UART TX"
+PICO_RX3 -[#Green]-> LTE_TXD : "PIO UART RX"
+
+PICO_SBUS -[#Yellow]-> RX_SBUS : "PIO UART RX (SBUS)"
+
+' ============================================================
+' I2C CONNECTIONS
+' ============================================================
+PICO_SDA0 -[#Green]-> BARO_SDA : "I2C0 SDA"
+PICO_SDA0 -[#Green]-> INA_SDA : "I2C0 SDA"
+PICO_SCL0 -[#Blue]-> BARO_SCL : "I2C0 SCL"
+PICO_SCL0 -[#Blue]-> INA_SCL : "I2C0 SCL"
+
+PICO_SDA1 -[#Green]-> IMU_SDA : "I2C1 SDA"
+PICO_SCL1 -[#Blue]-> IMU_SCL : "I2C1 SCL"
+
+' ============================================================
+' PWM CONNECTIONS
+' ============================================================
+PICO_PWM1 -[#Yellow]-> ESC1_SIG : "PWM M1"
+PICO_PWM2 -[#Yellow]-> ESC2_SIG : "PWM M2"
+PICO_PWM3 -[#Yellow]-> ESC3_SIG : "PWM M3"
+PICO_PWM4 -[#Yellow]-> ESC4_SIG : "PWM M4"
+
+' STM32 PWM (alternative)
+STM_PWM1 -[#Yellow]-> ESC1_SIG : "PWM M1 (Alt)"
+STM_PWM2 -[#Yellow]-> ESC2_SIG : "PWM M2 (Alt)"
+STM_PWM3 -[#Yellow]-> ESC3_SIG : "PWM M3 (Alt)"
+STM_PWM4 -[#Yellow]-> ESC4_SIG : "PWM M4 (Alt)"
+
+' ============================================================
+' INTERRUPTS & CONTROL
+' ============================================================
+IMU_INT -[#Purple]-> PICO_INT : "INT (Data Ready)"
+LTE_PWR -[#Purple]-> PICO_GPIO : "PWRKEY (Optional)"
+
+' ============================================================
+' ADC SENSE LINES
+' ============================================================
+INA_VINP -[#Orange]-> PWR1_VOL : "Battery Voltage"
+INA_VINN -[#Orange]-> PWR1_CUR : "Battery Current"
+
+' ============================================================
+' USB & SD CARD
+' ============================================================
+USB -[#Blue]-> PICO : "USB D+/D-"
+SD -[#Blue]-> PICO : "SDIO/SPI"
+
+' ============================================================
+' BUZZER & LED
+' ============================================================
+STM_BUZ -[#Purple]-> STM : "Buzzer PB6"
+STM_LEDR -[#Purple]-> STM : "LED R PB0"
+STM_LEDG -[#Purple]-> STM : "LED G PA7"
+STM_LEDB -[#Purple]-> STM : "LED B PB1"
+
+' ============================================================
+' LEGEND
+' ============================================================
+note left of PowerSupply
+  **LEGEND**
+  ═════════════════════════
+  🔴 Red    = 3.3V Power
+  🟠 Orange = 5V Power
+  ⚫ Black  = Ground
+  🟡 Yellow = UART TX / PWM
+  🟢 Green  = UART RX / I2C SDA
+  🔵 Blue   = I2C SCL / USB / SPI
+  🟣 Purple = Interrupt / Control
+  ────────────────────────
+  **Connector Types**
+  JST-GH 6-pin = Power, Telemetry
+  JST-GH 10-pin = GPS/Compass
+  JST-GH 4-pin = I2C
+  ESC Header = 3-pin x4
+  SBUS Header = 3-pin
+end note
+
+@enduml

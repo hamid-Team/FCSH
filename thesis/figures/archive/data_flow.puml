@@ -1,0 +1,80 @@
+@startuml
+' =====================================================================
+' CORRECTED 2026-11-27.
+' Was: "Data flow - sensor to actuator" with PID, EKF2, MPU6050, SBUS
+'      all inside one unnamed controller, plus the Pico hosting MAVLink.
+' Corrections:
+'   - The EKF / PID / mixer in the flying aircraft are ArduPilot's, on
+'     the Pixhawk. The Pico has no input in the actuator path.
+'   - The Pico's own flow is: MAVLink in -> MRAC -> log/publish. It is
+'     a parallel, read-only branch. Drawn below the flight path.
+'   - RC input is PPM (FS-iA6B), not SBUS, in the thesis record.
+'   - The MRAC runs at 400 Hz. ArduPilot's loop rate is not asserted
+'     here because the thesis does not record it for this build.
+' =====================================================================
+
+title Data flow - the flight path, and the shadow branch beside it
+
+left to right direction
+skinparam componentStyle rectangle
+skinparam ranksep 55
+skinparam nodesep 22
+skinparam DefaultFontSize 12
+
+package "Pixhawk 2.4.8 - ACTUATES" #E8F0FB {
+  component "FS-iA6B RC\n(PPM)" as RC #FFFCE8
+  component "IMU, barometer\n(Pixhawk internal)" as IMU #FFFCE8
+  component "GPS u-blox\n(partial lock)" as GPS #FFFCE8
+  component "TF-Luna\nSERIAL1 = 9" as LIDAR #FFFCE8
+
+  component "ArduPilot EKF" as EKF #LightBlue
+  component "Rate / attitude\ncontrol" as PID #LightBlue
+  component "Mixer" as Mixer #LightBlue
+  component "4x ESC" as ESC #LightCoral
+
+  RC -[hidden]down- IMU
+  IMU -[hidden]down- GPS
+  GPS -[hidden]down- LIDAR
+}
+
+package "Pico 2W - SHADOW, no actuator path" #F3E8F5 {
+  component "MAVLink receiver\nATTITUDE, RC_CHANNELS" as RXIn #Plum
+  component "MRAC update\n400 Hz" as MRAC #Plum
+  component "Shadow log /\nSTATUSTEXT" as Log #Plum
+  RXIn -[hidden]down- MRAC
+  MRAC -[hidden]down- Log
+}
+
+package "Telemetry" #F5F5F5 {
+  component "MAVLink v2\nSERIAL2 -> Pi -> UDP" as MAV #LightGray
+  component "GCS\nQGC / MAVProxy" as GCS #LightCoral
+  MAV -[hidden]down- GCS
+}
+
+RC --> PID : stick input
+IMU --> EKF
+GPS --> EKF
+LIDAR --> EKF
+EKF --> PID : attitude/position
+PID --> Mixer : roll/pitch/yaw/throttle
+Mixer --> ESC : PWM
+
+MAV <-- IMU : via ArduPilot
+MAV <-- EKF : attitude
+MAV --> GCS : unproven
+
+MAV <--> RXIn : SERIAL4 115200
+RXIn --> MRAC
+MRAC --> Log
+
+note right of MRAC
+  Computed, then discarded.
+  Nothing here reaches
+  an ESC.
+end note
+
+note bottom of ESC
+  PWM only from the Pixhawk.
+end note
+
+@enduml
