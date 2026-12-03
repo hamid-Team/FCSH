@@ -178,7 +178,7 @@ latexmk -lualatex thesis_unified.tex
 
 Every statement below appeared in an earlier document of this project and is
 wrong. Each is retained in the body of this thesis, marked, and corrected, in a
-box whose heading carries its number here: c1 to c24, in the order in which the
+box whose heading carries its number here: c1 to c25, in the order in which the
 boxes appear in the book.
 
 \begin{longtable}{@{}p{0.42\linewidth}p{0.52\linewidth}@{}}
@@ -311,6 +311,14 @@ all. The parser is now in \texttt{code/parse\_gyr2.py} and the axis is
 pinned by a test. The \SI{137.4}{\degree\per\second} peak cannot be
 confirmed either way until the replay is regenerated.
 Ch.~\ref{ch:picosrc}. \\
+\addlinespace
+``The aircraft is running something other than the tree in this repository.'' &
+A \SI{40}{\second} capture of the console shows \texttt{CMP0:} and
+\texttt{CMP1:} and never \texttt{Mode:}, which matches
+\texttt{code/UserCodePanel.cpp} and not \texttt{ArduCopter/UserCode.cpp}.
+The aircraft runs the read-only test panel, a file in this repository since
+the initial commit. What is missing is the controller, not a reconciliation.
+Ch.~\ref{ch:notready}. \\
 \end{longtable}
 
 \section*{Pending corrections}

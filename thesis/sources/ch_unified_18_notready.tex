@@ -99,6 +99,57 @@ rebuilding from the tree and flashing it -- before any controller is loaded into
 the autopilot.
 \end{finding}
 
+\begin{corrected}[title={Corrected earlier statement; number c25: The aircraft runs the panel, not the controller}]
+The section above compares the console against
+\texttt{UserCode.cpp} and concludes that the aircraft runs ``something other
+than the tree in this repository''. Measured on the aircraft, that conclusion
+is wrong, and the comparison was against the wrong file.
+
+A \SI{40}{\second} capture of \texttt{STATUSTEXT} over \texttt{/dev/ttyACM0}
+(recorded in \texttt{data/pixhawk/panel\_signature\_20261203.json}) reports
+\texttt{ArduCopter 3.6.12} and emits these prefixes: \texttt{A:},
+\texttt{B:}, \texttt{CMP:}, \texttt{CMP0:}, \texttt{CMP1:}, \texttt{G:},
+\texttt{GMB:}, \texttt{Gp:}, \texttt{M:}, \texttt{RNG:} --- and never
+\texttt{Mode:}. That signature identifies the source exactly:
+
+\begin{center}
+\small
+\begin{tabular}{@{}lcc@{}}
+\toprule
+\textbf{Prefix} & \texttt{code/UserCodePanel.cpp} & \texttt{ArduCopter/UserCode.cpp} \\
+\midrule
+\texttt{CMP0:}, \texttt{CMP1:} & present & absent \\
+\texttt{Mode:}                & absent  & present \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The aircraft matches the first column and not the second. It is running the
+read-only test panel of Chapter~\ref{ch:panel}, which is a file in this
+repository and has been since the initial commit --- not an unknown firmware.
+
+What this changes, and what it does not:
+
+\begin{itemize}[itemsep=3pt]
+  \item The \emph{worry} was that the parity result might be about a
+        reconstruction. It is not: the flashes and the repository are the same
+        project, and the panel commands no actuator, so the claim that the
+        flashed code cannot move the aircraft is now demonstrated rather than
+        assumed.
+  \item The \emph{action} the section recommends --- rebuilding and flashing
+        from the tree --- is still right, but for a different reason. The
+        aircraft is running a test panel, not a controller. Nothing needs
+        reconciling; what is missing is the controller itself.
+  \item The \emph{original} comparison was not careless: the two files share
+        eight of their ten message prefixes, so a glance at the console cannot
+        tell them apart. Only \texttt{CMP0}/\texttt{CMP1} against \texttt{Mode}
+        separates them, and that is the test now recorded above.
+\end{itemize}
+
+The measurement that settles it is reproducible:
+\texttt{python3 code/pixhawk\_panel\_signature.py}.
+\end{corrected}
+
 \section{7. Smaller items, each real}
 
 \begin{table}[htbp]
