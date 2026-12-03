@@ -332,7 +332,7 @@ prose.
 ---
 
 _Maintained alongside `thesis/sources/thesis_unified.tex`. Build state at time of
-writing: 320 pages, `latexmk` rc=0, 0 errors, 0 overfull, 0 missing characters,
+writing: 321 pages, `latexmk` rc=0, 0 errors, 0 overfull, 0 missing characters,
 0 undefined references (21 silent lmodern font-shape substitutions, reported
 separately), 23 retraction boxes (c1–c23). Appendix B is 9 pages; Appendix C is
 21 pages (including the notation table, claim index, the three radio-layer

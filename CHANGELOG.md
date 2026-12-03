@@ -7,7 +7,7 @@ count are stated per release because they change.
 
 ## 1.1.0 — 2026-12-02
 
-**320 pages · 41 chapters · 6 appendices (A–F) · 35 cited sources · 23 corrections.**
+**321 pages · 41 chapters · 6 appendices (A–F) · 35 cited sources · 23 corrections.**
 
 ### Appendix D — the repository
 

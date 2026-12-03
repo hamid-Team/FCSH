@@ -1,6 +1,6 @@
 # The document
 
-`thesis_unified.pdf` — 316 pages, 41 chapters in 8 parts, 5 appendices.
+`thesis_unified.pdf` — 321 pages, 41 chapters in 8 parts, 6 appendices.
 
 ## What it contains
 
