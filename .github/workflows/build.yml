@@ -20,13 +20,18 @@ jobs:
         with:
           python-version: "3.12"
 
+      # Package list verified by running this job's commands in an
+      # ubuntu:24.04 container. texlive-bibtex-extra is what provides
+      # biblatex.sty; without it the build dies at \usepackage{biblatex}.
       - name: Install TeX Live (LuaLaTeX only)
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             texlive-luatex texlive-latex-extra texlive-science \
             texlive-pictures texlive-fonts-recommended \
-            latexmk biber poppler-utils
+            texlive-bibtex-extra \
+            latexmk biber poppler-utils \
+            make python3-venv g++
           lualatex --version | head -1
           latexmk -v | head -1
 
