@@ -56,21 +56,24 @@ else
     git archive HEAD | tar -x -C "$TMP"
 fi
 
-echo "== running in $IMAGE"
-# The container must run as root to apt-get install. That means the .venv it
-# builds in the export is root-owned, so cleanup needs sudo; the trap below
-# handles that. (Running with --user instead fails at apt-get.)
-docker run --rm -v "$TMP":/repo -w /repo "$IMAGE" bash -c '
+# Build the image once and reuse it. Installing TeX Live takes about seven
+# minutes and 1.5 GB; with --rm on every run that cost is paid every time.
+IMAGE_TAG="fcsh-ci:latest"
+echo "== runner image: $IMAGE_TAG (from $IMAGE)"
+if ! docker image inspect "$IMAGE_TAG" >/dev/null 2>&1; then
+    echo "== building $IMAGE_TAG (first run: downloads 1.5 GB of TeX, 15 minutes here)"
+    docker build -q -t "$IMAGE_TAG" -f "$ROOT/scripts/Dockerfile.ci" "$ROOT/scripts" >/dev/null \
+        || { echo "FAIL  could not build the image"; exit 1; }
+    echo "== image built; later runs reuse it"
+else
+    echo "== using cached $IMAGE_TAG"
+fi
+
+docker run --rm -v "$TMP":/repo -w /repo "$IMAGE_TAG" bash -c '
 set -o pipefail
 pass=0; fail=0
 r() { if eval "$2" >/dev/null 2>&1; then printf "  OK    %s\n" "$1"; pass=$((pass+1));
       else printf "  FAIL  %s\n" "$1"; fail=$((fail+1)); fi; }
-
-apt-get update -qq >/dev/null 2>&1
-DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-  texlive-luatex texlive-latex-extra texlive-science texlive-pictures \
-  texlive-fonts-recommended texlive-bibtex-extra latexmk biber poppler-utils \
-  make python3-venv g++ >/dev/null 2>&1
 
 r "Build the thesis"             "make thesis"
 r "Build companion documents"    "make docs"

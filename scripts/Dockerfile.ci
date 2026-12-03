@@ -1,0 +1,35 @@
+# CI environment for this repository, matching .github/workflows/build.yml.
+#
+# Built once, reused: the packages are about 1.5 GB, so rebuilding them on
+# every run is the difference between ~8 minutes and ~3.
+#
+#   docker build -t fcsh-ci -f scripts/Dockerfile.ci scripts/..
+#   docker run --rm -v "$PWD":/repo -w /repo fcsh-ci make thesis
+#
+# scripts/ci-in-docker.sh builds and uses this image automatically.
+
+FROM ubuntu:24.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+# The package list is the one in .github/workflows/build.yml. If you change
+# one, change the other: they describe the same environment.
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        texlive-luatex texlive-latex-extra texlive-science \
+        texlive-pictures texlive-fonts-recommended \
+        texlive-bibtex-extra \
+        latexmk biber poppler-utils \
+        make python3-venv g++ git ca-certificates \
+        build-essential && \
+    rm -rf /var/lib/apt/lists/*
+
+# Fail the build early if the toolchain is broken, rather than at first use.
+RUN lualatex --version | head -1 && \
+    latexmk -v | head -1 && \
+    biber --version | head -1
+
+WORKDIR /repo
+
+# No ENTRYPOINT: the caller supplies the command (usually a script or make).
+CMD ["bash"]

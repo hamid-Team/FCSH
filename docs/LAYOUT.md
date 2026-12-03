@@ -40,6 +40,8 @@
 │   └── test_*.py              one file per module or concern
 │
 ├── scripts/                   build and verification helpers
+│   ├── ci-in-docker.sh        run the CI steps in a cached container
+│   ├── Dockerfile.ci          that container's image (TeX Live, ~1.6 GB)
 │
 └── NOTES/
     ├── LITERATURE_MAP.md      which sources are used, and which are not

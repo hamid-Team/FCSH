@@ -40,8 +40,16 @@ workflow installs, and runs the ten CI steps:
 == all 10 steps passed
 ```
 
-Takes about four minutes the first time, under two afterwards (the image and
-apt cache are reused).
+The **first run takes 15-19 minutes**: it builds a 1.5 GB image with TeX
+Live in it. Every run after that takes about **4 minutes**, because the image
+is cached and only the build steps re-run.
+
+```
+== runner image: fcsh-ci:latest (from ubuntu:24.04)
+== building fcsh-ci:latest (first run: 1.5 GB of TeX, 15 min here)
+...
+== using cached fcsh-ci:latest        # second run onwards
+```
 
 | Flag         | Effect                                                 |
 | ------------ | ------------------------------------------------------ |
@@ -73,26 +81,26 @@ step:
 # export the committed tree
 mkdir -p /tmp/ci-export && git -C ~/drone_repos_final archive HEAD | tar -x -C /tmp/ci-export
 
-# run one step in the runner's environment
-docker run --rm -v /tmp/ci-export:/repo -w /repo ubuntu:24.04 bash -c '
-  apt-get update -qq
-  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-    texlive-luatex texlive-latex-extra texlive-science texlive-pictures \
-    texlive-fonts-recommended texlive-bibtex-extra latexmk biber poppler-utils \
-    make python3-venv g++ >/dev/null
-  make thesis
-'
+# build the runner image once (about 15 minutes, 1.6 GB)
+docker build -t fcsh-ci:latest -f scripts/Dockerfile.ci scripts/
+
+# run one step in it
+docker run --rm -v /tmp/ci-export:/repo -w /repo fcsh-ci:latest make thesis
 ```
 
-The package list is copied from `.github/workflows/build.yml`. If you change
-one, change the other — they are the same environment.
+The package list lives in `scripts/Dockerfile.ci`, and is copied from
+`.github/workflows/build.yml`. If you change one, change the other: they
+describe the same environment.
 
 ### Interactive shell, to explore a failure
 
 ```bash
-docker run --rm -it -v /tmp/ci-export:/repo -w /repo ubuntu:24.04 bash
-# then install what you need and poke at it
+docker run --rm -it -v /tmp/ci-export:/repo -w /repo fcsh-ci:latest bash
+# everything is already installed; poke at it
 ```
+
+This is where the cached image earns its keep: an interactive shell opens in
+about a second instead of waiting seven minutes for TeX.
 
 ---
 
@@ -106,9 +114,18 @@ image (about 3 GB) and outside this repository's scope.
 
 ## Disk
 
-The `ubuntu:24.04` image is 119 MB. Each run installs about 1.5 GB of packages
-**inside the container**, which is discarded with `--rm` — the host does not
-grow.
+The runner image `fcsh-ci:latest` is about **1.6 GB** once built, which is the
+TeX Live install. It is built once and reused.
+
+Without the cached image every run would re-install those packages from
+scratch — that was the original design, and it made a run take 19 minutes
+each time instead of 4. The image is the fix.
+
+Remove it when you no longer need it:
+
+```bash
+docker rmi fcsh-ci:latest
+```
 
 What _can_ accumulate is the export in `/tmp`. The script removes it on exit,
 including the files the root container wrote:
@@ -127,8 +144,7 @@ sudo rm -rf /tmp/ci-export-*
 
 ### When the host disk is full
 
-`apt-get install` inside the container needs roughly 1.5 GB of the host's
-free space. This has caused a real failure here:
+The image needs about 1.6 GB of the host's free space, once. This has caused a real failure here:
 
 ```
 mkdir /home/mohammed/.config/gh: no space left on device
