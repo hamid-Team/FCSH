@@ -196,8 +196,9 @@ done
     && ok "$link_ok symlink(s) resolve in the copy" \
     || die "symlink count differs: source $link_count, copy $link_ok" 1
 
-# The two files the deliverable is judged on.
-for f in thesis_unified.pdf thesis_unified_tutorial.pdf; do
+# The three documents the deliverable is judged on.
+for f in thesis/thesis_unified.pdf thesis/thesis_unified_tutorial.pdf \
+         thesis/repository_guide.pdf; do
     [ -s "$DEST/$f" ] && ok "$f present ($(stat -c %s "$DEST/$f") bytes)" \
                       || die "$f missing or empty in the copy" 1
 done
@@ -216,8 +217,8 @@ say "  Source: $SRC"
 say "  Copy:   $DEST"
 say "  Files:  $new_tracked tracked, $link_ok symlinks, $commits commits"
 say ""
-say "  Build the tutorial:  cd $DEST && latexmk -lualatex thesis_unified_tutorial.tex"
-say "  Build the thesis:    make thesis   (or cd $DEST/thesis/sources && latexmk -lualatex thesis_unified.tex)"
-say "  Check both:          cd $DEST && ./scripts/verify.sh && ./scripts/check_build.sh"
+say "  Build the thesis:    make thesis"
+say "  Build the companions: make docs      (tutorial + repository guide)"
+say "  Check everything:    make check && make test"
 say ""
 exit 0

@@ -1,1172 +1,414 @@
-% ===========================================================================
-%  thesis_unified_tutorial.tex
+% ======================================================================
+% thesis_unified_tutorial.tex -- how to build every topic in the thesis
 %
-%  A build guide for the thesis "Distributed Drone Architecture and Flight
-%  Control Engineering". It is a companion, not a replacement: it does not
-%  restate the results, it tells a reader how to obtain them.
+% A standalone guide, organised by rung rather than by chapter. Build:
+%     latexmk -lualatex thesis_unified_tutorial.tex     (from thesis/)
+% or  make tutorial                                    (from the root)
 %
-%  Every topic in the thesis appears here at least once, in an order in which
-%  it can actually be attempted. Each section follows the same shape:
-%
-%      Goal -> Prerequisites -> Procedure -> Verify -> Where it is written up
-%
-%  Build with LuaLaTeX, from this directory:
-%
-%      latexmk -lualatex thesis_unified_tutorial.tex
-%
-%  The thesis itself is in ./sources and is copied to ./thesis_unified.pdf.
-% ===========================================================================
-\documentclass[11pt,a4paper,oneside]{report}
+% Companion to thesis_unified.pdf. Chapter references here are to the
+% 322-page, 41-chapter, 6-appendix build.
+% ======================================================================
+\documentclass[11pt,a4paper]{report}
 
-\usepackage[a4paper,margin=2.5cm]{geometry}
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
 \usepackage{lmodern}
-\usepackage{microtype}
+\usepackage[margin=2.5cm]{geometry}
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs}
 \usepackage{array}
-\renewcommand{\arraystretch}{1.12}
 \usepackage{longtable}
-\usepackage{multirow}
-\usepackage{graphicx}
-\usepackage{xcolor}
-\usepackage{listings}
-\usepackage{tcolorbox}
-\usepackage{siunitx}
-\usepackage{caption}
 \usepackage{enumitem}
-\usepackage[colorlinks=false,hidelinks]{hyperref}
-
-\sisetup{detect-all}
-\setlength{\emergencystretch}{2em}
-
-% --- listings: same palette as the thesis -------------------------------
-\definecolor{codebg}{RGB}{247,247,250}
-\definecolor{codekw}{RGB}{0,0,160}
-\definecolor{codestr}{RGB}{150,40,40}
-\definecolor{codecmt}{RGB}{60,120,60}
-\definecolor{rulegray}{RGB}{120,120,120}
-
-\lstdefinestyle{cpp}{
-  language=C++, backgroundcolor=\color{codebg},
-  basicstyle=\ttfamily\scriptsize, columns=fullflexible, keepspaces=true,
-  keywordstyle=\color{codekw}\bfseries, stringstyle=\color{codestr},
-  commentstyle=\color{codecmt}\itshape,
-  numbers=left, numberstyle=\tiny\color{rulegray}, numbersep=6pt,
-  frame=single, rulecolor=\color{rulegray},
-  breaklines=true, postbreak=\mbox{\textcolor{rulegray}{$\hookrightarrow$}\space},
-  showstringspaces=false, tabsize=2, captionpos=b,
-}
-\lstdefinestyle{py}{
-  language=Python, backgroundcolor=\color{codebg},
-  basicstyle=\ttfamily\scriptsize, columns=fullflexible, keepspaces=true,
-  keywordstyle=\color{codekw}\bfseries, stringstyle=\color{codestr},
-  commentstyle=\color{codecmt}\itshape,
-  numbers=left, numberstyle=\tiny\color{rulegray}, numbersep=6pt,
-  frame=single, rulecolor=\color{rulegray},
-  breaklines=true, postbreak=\mbox{\textcolor{rulegray}{$\hookrightarrow$}\space},
-  showstringspaces=false, tabsize=4, captionpos=b,
-}
-\lstdefinestyle{sh}{
-  language=bash, backgroundcolor=\color{codebg},
-  basicstyle=\ttfamily\scriptsize, commentstyle=\color{codecmt}\itshape,
-  frame=single, rulecolor=\color{rulegray},
-  breaklines=true, showstringspaces=false, captionpos=b,
-}
-
-% --- page furniture ------------------------------------------------------
+\usepackage{xcolor}
+\usepackage[most]{tcolorbox}
+\usepackage{listings}
 \usepackage{fancyhdr}
+\usepackage{hyperref}
+\usepackage{siunitx}
+\usepackage{microtype}
+
+\hypersetup{
+  colorlinks=true, linkcolor=blue!50!black, urlcolor=blue!50!black,
+  pdftitle={The thesis tutorial: how to rebuild every topic},
+  pdfauthor={}
+}
+
+\definecolor{lstbg}{RGB}{247,247,245}
+\definecolor{lstkw}{RGB}{40,60,140}
+\lstdefinestyle{sh}{
+  backgroundcolor=\color{lstbg}, basicstyle=\ttfamily\small,
+  keywordstyle=\color{lstkw}\bfseries, commentstyle=\color{gray},
+  frame=single, rulecolor=\color{gray!40}, framesep=4pt,
+  columns=fullflexible, keepspaces=true, breaklines=true,
+  showstringspaces=false, language=bash,
+}
+\lstset{style=sh}
+
+\newtcolorbox{note}[1][]{
+  colback=blue!4, colframe=blue!55!black, boxrule=0.6pt,
+  fonttitle=\bfseries, title=Note, #1}
+\newtcolorbox{warn}[1][]{
+  colback=orange!5, colframe=orange!60!black, boxrule=0.6pt,
+  fonttitle=\bfseries, title=Watch out, #1}
+\newtcolorbox{notrepro}[1][]{
+  colback=gray!6, colframe=gray!55!black, boxrule=0.6pt,
+  fonttitle=\bfseries, title=Not reproducible, #1}
+
 \pagestyle{fancy}
 \fancyhf{}
-\fancyhead[L]{\small\itshape\nouppercase{\leftmark}}
-\fancyfoot[C]{\small\thepage}
+\fancyhead[L]{\small The thesis tutorial}
+\fancyhead[R]{\small\thepage}
 \renewcommand{\headrulewidth}{0.4pt}
-\fancypagestyle{plain}{%
-  \fancyhf{}%
-  \fancyfoot[C]{\small\thepage}%
-  \renewcommand{\headrulewidth}{0pt}}
-\renewcommand{\chaptermark}[1]{\markboth{\thechapter.\ #1}{}}
 
-% --- callout boxes: distinct from the thesis ----------------------------
-\newtcolorbox{goal}[1][]{
-  colback=green!4, colframe=green!45!black, boxrule=0.6pt,
-  fonttitle=\bfseries, title=Goal, #1}
-\newtcolorbox{prereq}[1][]{
-  colback=blue!3, colframe=blue!50!black, boxrule=0.6pt,
-  fonttitle=\bfseries, title=Prerequisites, #1}
-\newtcolorbox{verify}[1][]{
-  colback=yellow!5, colframe=yellow!55!black, boxrule=0.6pt,
-  fonttitle=\bfseries, title=Verify, #1}
-\newtcolorbox{warn}[1][]{
-  colback=red!4, colframe=red!60!black, boxrule=0.6pt,
-  fonttitle=\bfseries, title=Safety, #1}
-\newtcolorbox{refbox}[1][]{
-  colback=black!3, colframe=black!45, boxrule=0.6pt,
-  fonttitle=\bfseries, title=Written up in, #1}
-
-\setlength{\parindent}{0pt}
-\setlength{\parskip}{0.35em}
-
-\title{\bfseries Thesis Implementation Tutorial\\[0.4em]
-  \large Building every topic of\\[0.2em]
-  \emph{Distributed Drone Architecture and Flight Control Engineering}}
-\author{Mohammed\\Department of Aerospace Engineering}
-\date{November 2026}
+\title{\textbf{The thesis tutorial}\\[4pt]
+\large How to rebuild every topic in the thesis}
+\date{December 2026}
 
 \begin{document}
-\pagenumbering{arabic}
 \maketitle
-
-\begin{abstract}
-This is the build guide for the thesis in this repository. The thesis states
-what was done and what it proved; this document states how to do it again.
-
-It is organised by \emph{rung}, not by chapter: the propulsion model first,
-because everything downstream assumes the mass and thrust; the sensors next,
-because the estimator depends on them; the autopilot configuration after that;
-then the companion links, the custom controller, and finally the validation
-that is the thesis's actual result. Every section has the same five parts ---
-a goal, the prerequisites, a procedure, a verification step, and a pointer back
-to the chapter that explains \emph{why} it works.
-
-Read the thesis chapter named at the end of each section before attempting it.
-Each section here assumes you have.
-\end{abstract}
-
 \tableofcontents
-\clearpage
 
-\chapter{How to use this repository}
+% ======================================================================
+\chapter{How to use this guide}
 
-\section*{What is here}
+The thesis is a record of what was done. This guide is how to do it again,
+rung by rung. Each section states a goal, the prerequisites, a procedure, a
+verification step, and the chapter that explains why it works.
 
-\begin{table}[htbp]
-\centering
-\caption{Repository layout.}
-\label{tab:repo:layout}
-\footnotesize
-\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.30\linewidth}>{\raggedright\arraybackslash}p{0.62\linewidth}@{}}
+\begin{note}[title={Read the thesis first}]
+Every rung assumes you have the thesis open beside this guide. When a
+section says ``Chapter~24'', read that chapter before attempting the work:
+the guide gives the steps, the thesis gives the argument and the numbers
+the steps are meant to reproduce.
+\end{note}
+
+\section*{What is in the repository}
+
+\begin{center}
+\small
+\begin{tabular}{@{}ll@{}}
 \toprule
-\textbf{Path} & \textbf{Contents} \\
+\textbf{Path} & \textbf{What it is} \\
 \midrule
-\texttt{thesis\_unified.pdf} & The thesis, 215 pages. Read this first. \\
-\texttt{thesis\_unified\_\allowbreak tutorial.tex} & This document. \\
-\texttt{sources/} & The thesis \LaTeX{} sources. Build with \texttt{latexmk -lualatex}. \\
-\texttt{code/} & Every program the thesis quotes: Python models, C++ controller, shell tools. \\
-\texttt{data/} & The plotted series, so figures can be redrawn without re-running the models. \\
-\texttt{scripts/} & Helper scripts added for this repository (see below). \\
+\texttt{thesis/thesis\_unified.pdf} & The thesis, 322 pages. Read this first. \\
+\texttt{thesis/thesis\_unified\_tutorial.pdf} & This guide. \\
+\texttt{thesis/sources/} & The thesis \LaTeX{} sources; build with LuaLaTeX. \\
+\texttt{thesis/figures/} & Diagrams (\texttt{.puml} + \texttt{.png}), photographs. \\
+\texttt{code/} & Every program the thesis quotes. \\
+\texttt{data/} & Plotted series and SDR captures, with provenance. \\
+\texttt{tests/} & 153 unit tests over every module. \\
+\texttt{scripts/} & The three verification gates. \\
+\texttt{docs/} & Build, verify, reproduce, layout. \\
 \bottomrule
 \end{tabular}
-\end{table}
+\end{center}
 
-\section*{Build the thesis}
+\section{Build the thesis}
 
-\begin{lstlisting}[style=sh]
-cd sources
-latexmk -lualatex thesis_unified.tex
+\begin{lstlisting}
+cd ~/drone_repos_final
+make thesis          # -> thesis/thesis_unified.pdf
+make check           # all three gates
 \end{lstlisting}
 
-LuaLaTeX is required: the full source appendix exceeds pdfTeX's default main
-memory. The thesis builds with no missing references, no overfull boxes and no
-undefined labels. If \texttt{latexmk} reports ``Nothing to do'' after you edit
-a source file, run \texttt{latexmk -C} and rebuild --- a stale lock file is the
-usual cause.
+\textbf{LuaLaTeX only.} pdfLaTeX runs out of main memory on the full source
+appendix, so there is no fallback engine. A cold build reports
+\texttt{pass 1: settling references} and converges; that is latexmk settling
+the bibliography, not an error.
 
-\section*{Build this tutorial}
+\section{Build this tutorial}
 
-\begin{lstlisting}[style=sh]
+\begin{lstlisting}
+cd ~/drone_repos_final/thesis
 latexmk -lualatex thesis_unified_tutorial.tex
 \end{lstlisting}
 
-\section*{Where the code comes from}
+\section{Run the tests}
 
-Nothing in \texttt{code/} was written for the thesis. It is a verbatim copy of
-the working tree, so a listing in the thesis is the program that produced the
-number. If you change the programs, the thesis and the results diverge; the
-\emph{Errata} appendix records every place this has already happened once.
+The suite needs three packages the LaTeX build does not:
 
-\begin{warn}[title={Two things in this repository must not be run on an aircraft}]
-The MRAC controller is in \textbf{shadow mode}: it computes, and it never
-actuates. It has never commanded the aircraft. The Pixhawk configuration as
-recorded is also not safe to fly --- \texttt{ARMING\_CHECK = 0} and
-\texttt{BATT\_MONITOR = 0}. Chapter~26's three-column table gives the safe
-values. Nothing here has been cleared for flight.
+\begin{lstlisting}
+make test-setup      # creates .venv/ with pytest, hypothesis, pytest-cov
+make test            # 153 tests, no hardware required
+make coverage        # with a coverage report
+\end{lstlisting}
+
+\begin{warn}[title={A skipped test is not a pass}]
+Several tests print \texttt{SKIP} when their target is absent (no radio, no
+\texttt{ppp0}, no flight log). That is the repository's own rule and it is
+deliberate: a check that cannot verify must say so rather than report
+success. Read the skip reasons; do not read a green run as proof that the
+hardware path works.
 \end{warn}
 
 % ======================================================================
-\chapter{Rung 0: choosing the airframe and the boards}
-\label{tut:scope}
+\chapter{Rung 0: choosing the boards}
 
-Before any of the work above, a handful of decisions determine what everything
-else looks like. Each is worth re-deciding deliberately rather than
-inheriting.
+\section{Defining the vehicle}
 
-\section{Defining the vehicle and its cost}
+\textbf{Goal.} Fix a mass, a pack and a propeller before any code runs,
+because every later number depends on them.
 
-\begin{goal}
-  State the mass, cell count, sensors and budget before buying anything, and
-  check the result against the \SI{600}{\gram} 3S reference of Chapter~1.
-\end{goal}
+\textbf{The reference vehicle.} \SI{600}{\gram} all-up, four
+2212-class motors on an 8-inch propeller, a \SI{3}{S} \SI{1300}{mAh} pack.
+Chapter~4 derives the hover point from these; Chapters~5--6 re-derive it two
+other ways and disagree, which is itself a result.
 
-\begin{prereq}
-  Chapter~1 (scope, three tiers, three phases, cost) and Chapter~2's platform
-  table.
-\end{prereq}
-
-\begin{verify}
-  Chapter~1's cost table is the floor for a build like this. If your budget is
-  materially below it, the honest outcome is fewer sensors, not a cheaper
-  autopilot --- the thesis's own failures all trace to the cheap component
-  (the uncalibrated receiver, the partially-seated connector, the GPS partial
-  lock), not to the boards.
-\end{verify}
-
-\begin{refbox}
-  Chapter~1, and Chapter~14 for the distributed architecture's cost.
-\end{refbox}
+\textbf{Verification.} \texttt{python3 code/hover\_analysis.py} must print
+\SI{1.4715}{\newton} per motor and an endurance of \SI{10.88}{minute}. If it
+does not, your Python or your constants differ and nothing downstream is
+comparable.
 
 \section{Choosing between the three boards}
 
-\begin{goal}
-  Decide which of the Pixhawk, STM32F303 and Pico 2W carries which job in your
-  build.
-\end{goal}
+Chapter~38 compares them directly; Chapter~31 covers the Pico, 32 the
+STM32F303 and 33 the Pixhawk. Read those three before choosing, because the
+comparison is not ``which is fastest'' but ``which could be proved''.
 
-\begin{prereq}
-  None before you start; Chapters~31 and~32 are the comparison, Chapters~24--26
-  the evidence, and Chapter~33 the comparison against other open-source
-  projects.
-\end{prereq}
+\begin{center}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Board} & \textbf{Role in this project} & \textbf{What it proved} \\
+\midrule
+Pixhawk 2.4.8 & the reference that flew & that the aircraft flies \\
+Pico 2W & shadow controller & that the arithmetic matches \\
+STM32F303 & three projects, one name & benchmark only \\
+\bottomrule
+\end{tabular}
+\end{center}
 
-\begin{verify}
-  The thesis's own answer is the one to test: the \textbf{Pixhawk} flies, the
-  \textbf{Pico} runs custom control in shadow mode, and the \textbf{STM32} was
-  a classroom that never flew. If you intend to fly a custom loop on the
-  STM32, Chapters~24 and~25 are the reason to expect to fail at it first, and
-  Chapter~29's PCB suggestions are what would change the odds.
-\end{verify}
+\section{Reviewing the PCB before ordering}
 
-\begin{refbox}
-  Chapters~31--33. Chapter~33 places this project against ArduPilot, PX4 and
-  the other reference implementations on the same axes, which is the honest
-  way to decide which board to add next.
-\end{refbox}
-
-\section{Understanding the Pixhawk boot before adding to it}
-
-\begin{goal}
-  Know the six phases a Pixhawk 2.4.8 passes through before it arms, so that a
-  custom controller is inserted where it belongs.
-\end{goal}
-
-\begin{prereq}
-  A Pixhawk with a serial console, and Chapter~11 read in full.
-\end{prereq}
-
-\begin{verify}
-  Watch a boot: bootloader integrity, NuttX watchdog, HAL and sensor
-  isolation, EKF convergence, pre-arm gatekeeper, arming and failsafe monitors.
-  A custom control law belongs \emph{after} the EKF and \emph{not} inside the
-  arming gate --- inserting it earlier is how a board ends up refusing to arm
-  for reasons nobody can find. Chapter~11 \S{What this means for a custom
-  control law} is the rule.
-\end{verify}
-
-\begin{refbox}
-  Chapter~11, and Chapter~23 \S{ArduCopter will not arm on the bench} for the
-  failure this causes.
-\end{refbox}
-
-\section{Running the Python 6-DOF simulator}
-
-\begin{goal}
-  Run the thesis's own 6-DOF model and map its outputs back to the
-  ArduPilot conventions.
-\end{goal}
-
-\begin{prereq}
-  \texttt{numpy}, and \texttt{code/quadcopter\_sim.py}.
-\end{prereq}
-
-\begin{lstlisting}[style=sh]
-cd code
-python3 quadcopter_sim.py
-\end{lstlisting}
-
-\begin{verify}
-  Chapter~12 gives the expected output. Check the quaternion propagation, the
-  control-effectiveness matrix and the motor lag, because those three are where
-  a simulator built without an airframe differs from one built with it --- the
-  criticism Chapter~23 makes of every model in this project.
-\end{verify}
-
-\begin{refbox}
-  Chapter~12.
-\end{refbox}
-
-\section{Reviewing the PCB before ordering it}
-
-\begin{goal}
-  Read the drawn carrier board, find where it disagrees with the wiring that
-  was actually verified, and fix the drawing before manufacture.
-\end{goal}
-
-\begin{prereq}
-  The schematic in Chapter~29, and the pin tables of Chapters~5, 18, 22.
-\end{prereq}
-
-\begin{verify}
-  Chapter~29 \S{Where the drawing and the implementation disagree} lists the
-  conflicts. Each is cheap to fix on paper and expensive after fabrication.
-  Chapter~29 \S{Suggestions for the board} adds the electrical ones: a series
-  resistor on every UART line, dual grounds on every connector, and a fuse on
-  any VSYS header.
-\end{verify}
-
-\begin{refbox}
-  Chapter~29.
-\end{refbox}
-
-\section{What has no build step}
-
-\begin{goal}
-  Know which chapters are reading only, so you do not look for a procedure
-  that does not exist.
-\end{goal}
-
-\begin{prereq}
-  None.
-\end{prereq}
-
-Chapters~3, 6 and~10 are records rather than instructions. Chapter~3 covers
-the propulsion simulation scripts (run those; see the first chapter here).
-Chapter~6 covers the gimbal, where the thesis's own conclusion is that the
-\emph{configuration} matters more than any procedure, and its two valid
-configurations are printed as tables. Chapter~10 explains why
-\texttt{UserCode.cpp} was the right integration point rather than the book's
-appendix; read it before writing your own panel. Chapter~14 is a cost
-analysis, Chapter~23 a list of what was not done, and Chapters~31--32 the
-comparison and conclusion --- all of them things to read against your own
-build, not to reproduce.
+Chapter~36 is the drawing; Chapter~37 lists what to change. The one defect
+that would cost a board spin is the UART routing --- the schematic labels
+\texttt{UART0 TX} twice and sends both links to GP0/GP1, while the firmware
+uses UART1 on GP4/GP5. The thesis records that disagreement rather than
+quietly fixing the drawing.
 
 % ======================================================================
 \chapter{Rung 1: the propulsion model}
-\label{tut:propulsion}
-
-Everything downstream --- hover point, endurance, battery threshold, PI gains
---- depends on the thrust model. This is the first thing to rebuild.
-
-\section{Installing the Python environment}
-
-\begin{goal}
-  Reproduce the hover analysis and the sizing script on your own machine, and
-  understand why the thesis rejects the document's own numbers.
-\end{goal}
-
-\begin{prereq}
-  Python 3.9 or newer. No packages beyond the standard library are needed for
-  \texttt{propulsion\_sizing.py}, \texttt{hover\_analysis.py} and
-  \texttt{motor\_mixing.py}; \texttt{numpy} and \texttt{matplotlib} are needed
-  for the plotting scripts.
-\end{prereq}
-
-\begin{lstlisting}[style=sh]
-python3 -m venv .venv
-. .venv/bin/activate
-pip install numpy matplotlib
-cd code
-python3 propulsion_sizing.py
-python3 hover_analysis.py
-\end{lstlisting}
-
-\texttt{motor\_mixing.py} is \emph{not} a desktop script. It imports
-\texttt{machine} and is MicroPython firmware for a Pico; it runs on the
-microcontroller, described in the next section.
 
 \section{Running the hover analysis}
 
-\begin{goal}
-  Obtain the disc loading, hover thrust fraction, ideal power, shaft power and
-  endurance for the \SI{600}{\gram} 3S airframe.
-\end{goal}
+\textbf{Goal.} Reproduce the hover point from the constants.
 
-\begin{prereq}
-  The platform constants are hard-coded at the top of
-  \texttt{hover\_analysis.py}: mass, propeller diameter and pitch, motor
-  \texttt{Kv}, battery capacity and cell count. Read them against
-  Chapter~2 before trusting the output.
-\end{prereq}
+\begin{lstlisting}
+cd ~/drone_repos_final
+python3 code/hover_analysis.py
+python3 code/propulsion_sizing.py
+\end{lstlisting}
 
-\begin{verify}
-  The script prints an endurance figure. Chapter~2 shows that the source
-  document's efficiencies and currents are internally inconsistent by a factor
-  of three, which \emph{inverts its own conclusion}. Check that the script's
-  figure agrees with the recomputation in Chapter~2, not with the original
-  document, before you use it anywhere.
-\end{verify}
+\textbf{Expected.} \texttt{hover\_analysis} prints \SI{5302.5}{rpm},
+\SI{6.03}{\ampere}, \SI{10.88}{minute}. \texttt{propulsion\_sizing} prints
+\SI{11.10}{minute} and a thrust-to-weight of \SI{21.19}{}. The two endurance
+figures differ because they model the pack differently; Chapter~4 explains
+which to trust for what.
 
-\begin{refbox}
-  Chapters~2--4. Chapter~2 is the worked example of a document whose numbers
-  do not follow from its own equations; read it before trusting any single
-  endurance number in the record.
-\end{refbox}
+\begin{note}[title={The model is tested}]
+Both modules have unit tests (\texttt{tests/test\_hover\_analysis.py},
+\texttt{tests/test\_propulsion\_sizing.py}) that pin these numbers and check
+physical invariants. If you change a constant, run \texttt{make test} and
+expect a failure naming the quantity that moved.
+\end{note}
 
 \section{Checking the motor mixer}
 
-\begin{goal}
-  Convert a roll, pitch, yaw command and a collective throttle into four
-  motor commands, and confirm the limits are enforced before the signals leave.
-\end{goal}
+\texttt{code/motor\_mixing.py} runs on a Pico, not on a laptop, because it
+imports MicroPython's \texttt{machine} module. The tests substitute a fake
+for that module, which is how the mixer is verified without hardware.
 
-\begin{prereq}
-  \texttt{motor\_mixing.py} is MicroPython and runs on a Pico H, not on your
-  laptop. You need the four ESCs on GP2, GP3, GP14 and GP15 (its
-  \texttt{ESC\_PINS} list), a \SI{50}{Hz} PWM period, and
-  \SIrange{1000}{2000}{\micro\second} pulses. The mixer ordering must match
-  the airframe; Chapter~4's ``Channel mapping'' section gives it.
-\end{prereq}
-
-\begin{lstlisting}[style=sh]
-# copy to the Pico as main.py and reset; it then runs on every boot
-mpremote connect auto cp code/motor_mixing.py :main.py
-mpremote connect auto reset
-\end{lstlisting}
-
-\begin{verify}
-  Command a pure roll and confirm two motors rise and two fall by equal
-  amounts and that the output is never outside \SIrange{1000}{2000}{\micro\second}.
-  Then note a defect in this listing, which is the author's reading of it
-  and \emph{not} something the thesis states: it clips each motor
-  \emph{individually} (\texttt{max(1000, min(2000, us))}), which is what makes
-  a quad flip when one motor tops out. A correct mixer scales the \emph{sum}
-  down so that the largest command just fits. That is a concrete improvement
-  to make here before trusting this file.
-\end{verify}
-
-\begin{refbox}
-  Chapter~4, ``Motor test and arming''. The channel mapping there was
-  \emph{verified} by watching \texttt{RC\_CHANNELS} while moving sticks, rather
-  than by assuming the AETR convention --- and that verification is what caught
-  an uncalibrated receiver reporting full throttle at rest. Do the same; do not
-  assume the order.
-\end{refbox}
+\textbf{The safety property, tested:} disarmed, every ESC must output
+exactly \SI{1000}{\micro\second}. \texttt{tests/test\_motor\_mixing.py}
+asserts it for any stick position.
 
 % ======================================================================
-\chapter{Rung 2: sensors and estimator}
-\label{tut:sensors}
+\chapter{Rung 2: sensors and the estimator}
 
-\section{Wiring and configuring the TF-Luna LiDAR}
+\section{Configuring the TF-Luna LiDAR}
 
-\begin{goal}
-  Get a \SI{0.2}{m}--\SI{8}{m} distance reading into ArduPilot as a rangefinder,
-  and see it change when you move an obstacle.
-\end{goal}
+Chapter~7 covers the sensor; \texttt{code/tfluna\_parser.py} is the frame
+parser. Its tests build frames to the datasheet layout and check that a bad
+checksum is rejected and a good frame after a corrupt one still parses.
 
-\begin{prereq}
-  TF-Luna wired to \textbf{TELEM 1} (SERIAL1) on 3.3\,V logic, common ground,
-  and \textbf{no 5\,V from the Pixhawk} to the sensor. Chapter~5's wiring table
-  is authoritative; use it, not a vendor diagram.
-\end{prereq}
-
-\begin{lstlisting}[style=sh]
-# in QGroundControl or MAVProxy
-param set SERIAL1_PROTOCOL 9      # 9 = LIDAR / TF-Luna driver
-param set SERIAL1_BAUD 115       # 115200
-param set RNGFND1_TYPE 20         # TF-Luna
-param set RNGFND1_ORIENT 25       # downward-facing
+\begin{lstlisting}
+python3 -m pytest tests/test_tfluna_parser.py -v
 \end{lstlisting}
 
-\begin{verify}
-  In the Flight Data screen, the rangefinder readout must follow the distance
-  to a hand-held board. Chapter~5 records a live indoor test of
-  \SI{0.89}{m}\,$\to$\,\SI{0.13}{m}; reproduce that shape. If the value is
-  frozen, the connector is the first suspect --- the thesis records exactly
-  that fault.
-\end{verify}
+\section{Reading the estimator correctly}
 
-\begin{refbox}
-  Chapter~5 in full, especially ``The connector fault'' and ``Bench
-  validation''.
-\end{refbox}
-
-\section{Configuring the indoor estimator (EKF without GPS)}
-
-\begin{goal}
-  Reach a stable attitude estimate indoors, without a compass, after an
-  internal compass failure produced a \SI{9818}{\metre} altitude reading.
-\end{goal}
-
-\begin{prereq}
-  LiDAR working (previous section). Be aware that disabling the compass removes
-  a yaw reference; this configuration is for bench and indoor work only.
-\end{prereq}
-
-\begin{lstlisting}[style=sh]
-param set COMPASS_USE 0
-param set EK3_ENABLE 0            # EKF2 only; no redundant estimator
-param set GPS_TYPE 0
-param set ARMING_CHECK 0          # bench only -- restore before flying
-\end{lstlisting}
-
-\begin{verify}
-  The altitude estimate must stay in a sane band as the board is tilted, with
-  no \SI{9818}{\metre} excursion. Chapter~8 explains why that value appeared,
-  and it is not a sentinel: the internal compass had failed and produced no
-  data, and the estimator accepted a partial indoor GPS lock as valid, so the
-  position solution ran away to \SI{9818}{\metre}. ArduCopter believed it and
-  commanded the motors to descend.
-\end{verify}
-
-\begin{warn}
-  Every parameter in this box was set for a bench. Chapter~26's three-column
-  table restores the safe values. Do not leave the aircraft in this state.
-\end{warn}
-
-\begin{refbox}
-  Chapter~8, and Chapter~26 \S26.2.4 for the safe column.
-\end{refbox}
+Chapter~11 is the indoor configuration and the altitude glitch. The one
+correction that matters for reading any log: \texttt{EKF\_STATUS\_REPORT}
+\texttt{flags} is a \emph{bitmask}, not a score. 997 and 229 are different
+sets of conditions, not two ranks.
 
 % ======================================================================
 \chapter{Rung 3: autopilot configuration}
-\label{tut:autopilot}
 
-\section{Reading and auditing a parameter dump}
+\section{Auditing a parameter dump}
 
-\begin{goal}
-  Produce a parameter dump, compare it against the ArduCopter 3.6.12 source,
-  and find the parameters that are unsafe.
-\end{goal}
+\textbf{Goal.} Find the settings that make an otherwise working aircraft
+unsafe. Chapter~9 is the worked audit of this airframe.
 
-\begin{prereq}
-  A connected Pixhawk 2.4.8 running ArduCopter 3.6.12, QGroundControl or
-  MAVProxy, and the parameter definitions from the ArduPilot source tree.
-\end{prereq}
+Read the chapter before the parameters: the audit's point is that most of
+the dangerous settings are \emph{absences} --- checks not enabled, monitors
+not configured --- so a search for wrong values will not find them.
 
-\begin{lstlisting}[style=sh]
-# save a dump
-param save params_$(date +%F).param
-\end{lstlisting}
+\section{The safe configuration, and what is still open}
 
-Then check each doubtful parameter against its definition, not against a web
-page. The thesis found several errors this way; the method is what matters:
+Chapter~9 records the settings that were wrong and the ones that remain
+wrong. Two are still open in this airframe and are not fixed by any
+parameter: \texttt{BATT\_MONITOR = 0} (no battery object exists, so no
+voltage is ever estimated) and no low-voltage failsafe action. The thesis
+states them rather than implying they were resolved; see also
+\texttt{NOTES/OPEN\_WORK.md} in the repository.
 
-\begin{lstlisting}[style=sh]
-grep -n "FRAME_TYPE" ArduCopter/Parameters.cpp | head
-# -> @Values: 0:Plus, 1:X, 2:V, 3:H, 4:V-Tail, 5:A-Tail, 10:Y6B
-\end{lstlisting}
+\section{Building a custom \texttt{UserCode} panel}
 
-\begin{verify}
-  The audit in Chapter~7 lists its findings; compare yours against them.
-  The \emph{most important} check is \texttt{ARMING\_CHECK}, which was
-  \texttt{0} in the record. \texttt{BATT\_MONITOR} was also \texttt{0}, which
-  makes every battery threshold inert --- a finding added after the first
-  audit and recorded in a correction box.
-\end{verify}
-
-\begin{refbox}
-  Chapter~7, and Chapter~26 \S26.2.3--26.2.4 for the QGC sheet corrected
-  against the same source.
-\end{refbox}
-
-\section{Setting the safe configuration before flight}
-
-\begin{goal}
-  Move from the record's as-built set to a set that is safe to fly.
-\end{goal}
-
-\begin{prereq}
-  The audit above, and a 3S pack (not 4S). Chapter~26 Table~26.3 is the
-  authority; copy the ``Safe'' column, not the ``Intended'' one.
-\end{prereq}
-
-\begin{lstlisting}[style=sh]
-param set FRAME_TYPE 1        # X frame; 10 is Y6B, six motors
-param set ARMING_CHECK 1      # restore all pre-arm checks
-param set COMPASS_USE 1       # restore the compass for outdoor flight
-param set SERIAL1_PROTOCOL 9  # keep the TF-Luna on TELEM 1
-param set BATT_MONITOR 4      # battery sensing on -- was 0
-param set BATT_LOW_VOLT 10.5  # 3.5 V/cell on a 3S pack
-param set BATT_CRT_VOLT 10.2  # 3.4 V/cell
-param set BATT_FS_LOW_ACT 1   # actually do something on low battery
-\end{lstlisting}
-
-\begin{verify}
-  Arm on the bench with the props off. With \texttt{ARMING\_CHECK = 1} a
-  disconnected compass must \emph{prevent} arming. If it arms anyway, the
-  setting did not take.
-\end{verify}
-
-\begin{refbox}
-  Chapter~26 \S26.2.4, Table~26.3.
-\end{refbox}
-
-\section{Building and flashing a custom \texttt{UserCode} panel}
-
-\begin{goal}
-  Add a small custom panel to ArduCopter that shows compass, rangefinder and
-  estimator status on the ground station, without changing flight behaviour.
-\end{goal}
-
-\begin{prereq}
-  An ArduPilot 3.6.12 build tree with \texttt{UserCode.cpp} enabled
-  (\texttt{AP\_USER\_CODE\_ENABLED}), \texttt{arm-none-eabi-gcc}, and the
-  twelve API incompatibilities in Chapter~9 read first. They are the reason
-  this takes a day rather than an hour.
-\end{prereq}
-
-\begin{lstlisting}[style=sh]
-# in the ArduPilot tree
-./waf configure --board Pixhawk1
-./waf copter
-./waf --targets bin/arducopter --upload
-\end{lstlisting}
-
-\begin{verify}
-  The pass-through proof in Chapter~9: with the panel compiled in but
-  \texttt{MNT\_TYPE = 0}, the aircraft behaves exactly as before. If a motor
-  twitches, the panel changed behaviour and something is wrong.
-\end{verify}
-
-\begin{refbox}
-  Chapter~9, \texttt{code/UserCodePanel.cpp} and \texttt{code/UserCode.cpp}.
-\end{refbox}
+Chapters~12--13. \texttt{code/UserCode.cpp} and
+\texttt{code/UserCodePanel.cpp} are the sources; the panel's constraint is
+that only a handful of pointers are reachable on 3.6.12
+(\texttt{motors->get\_spool\_state()} and \texttt{batt.remaining()} are
+not), which Chapter~13 establishes from the firmware rather than from
+documentation.
 
 % ======================================================================
-\chapter{Rung 4: the companion links}
-\label{tut:links}
+\chapter{Rung 4: the links}
 
-\section{Bringing up the Pi Zero 2W on SERIAL2}
+\section{The Pi Zero over SERIAL2}
 
-\begin{goal}
-  Prove a MAVLink link between the Pixhawk's SERIAL2 and the Pi Zero 2W, in
-  \emph{both} directions, with evidence that can fail.
-\end{goal}
+Chapter~28 is the link; \texttt{code/verify\_serial2\_pi.py} is the check.
+It is the only script in the repository that can prove an end-to-end
+MAVLink link, and it must be run \emph{on the Pi}, against a powered
+Pixhawk.
 
-\begin{prereq}
-  Pi Zero 2W with a working image, its UART exposed on the 40-pin header,
-  wired to TELEM 2 on 3.3\,V logic, common ground only. Chapter~16 and
-  Chapter~22 give the pinouts.
-\end{prereq}
-
-\begin{lstlisting}[style=sh]
-# on the Pi
-python3 verify_serial2_pi.py     # from code/
-# on the Pixhawk side
-param set SERIAL2_PROTOCOL 2     # MAVLink 2
-param set SERIAL2_BAUD 921       # 921600
+\begin{lstlisting}
+# on the Pi Zero
+python3 code/verify_serial2_pi.py --baud 921600
 \end{lstlisting}
 
-\begin{verify}
-  \texttt{verify\_serial2\_pi.py} must show frames arriving \emph{and} a
-  heartbeat leaving. The thesis records that this link was reported working
-  when it was not --- its success message was printed from a line that could
-  not fail. This tool exists because of that.
-\end{verify}
+\begin{notrepro}[title={This link was never proved end to end}]
+The Pi Zero never completed an end-to-end \texttt{SERIAL2} proof in this
+project. The tool exists and its argument parsing is tested; the link
+itself is outstanding. Do not read the presence of the script as evidence
+that the link worked.
+\end{notrepro}
 
-\begin{refbox}
-  Chapter~16 and Chapter~22 \S{The link was reported working. It was not.}
-  explains the false pass.
-\end{refbox}
+\section{The LTE path}
 
-\section{Cross-checking against the ROS 2 golden reference}
+Chapter~34 is the link chapter and Appendix~F is the configuration as it
+stands. Two facts from that chapter that no amount of configuration changes:
 
-\begin{goal}
-  Record a time-synchronised reference dataset from the autopilot through
-  MAVROS, and understand what it can and cannot prove.
-\end{goal}
+\begin{itemize}[itemsep=2pt]
+  \item the cell ran as a \SI{5}{\mega\hertz} channel, because
+        \texttt{enb.conf} sets no \texttt{n\_prb} and srsRAN defaults to
+        25 PRB;
+  \item a single HackRF cannot serve an FDD cell, which was \emph{demonstrated}
+        rather than argued: with the eNodeB transmitting, the same radio could
+        not be opened for receive.
+\end{itemize}
 
-\begin{prereq}
-  ROS 2 installed on the Pi or a companion PC, MAVROS configured, and a serial
-  link to the Pixhawk. Chapter~13 records the 83-second capture.
-\end{prereq}
+\section{The SDR as an instrument}
 
-\begin{lstlisting}[style=sh]
-# standard ROS 2 + MAVROS launch (the thesis records the configuration)
-ros2 launch mavros apm.launch fcu_url:=/dev/serial0:921600
-ros2 bag record /mavros/imu/data /mavros/local_position/pose \
-                /mavros/rangefinder/rangefinder
+\texttt{code/sdr/} holds the Stage~1--3 tooling. The spectrum sweep is the
+one with real evidence behind it:
+
+\begin{lstlisting}
+python3 code/sdr/band3_sweep.py --backend hackrf --minutes 0.2 --out band3.csv
 \end{lstlisting}
 
-\begin{verify}
-  The bag must contain a common time base. Chapter~13 warns explicitly that
-  this is \emph{not} a control dataset --- it proves the LiDAR is clean through
-  the middleware and that the sensors respond, nothing about control.
-\end{verify}
-
-\begin{refbox}
-  Chapter~13, including the false-synchronisation problem.
-\end{refbox}
-
-\section{Bringing up the A7670 LTE module over PPP}
-
-\begin{goal}
-  Get a Pi onto the internet through the A7670 cellular modem, reproducibly.
-\end{goal}
-
-\begin{prereq}
-  A7670 enumerated as USB serial (\texttt{1e0e:9011}), a SIM with an active
-  data plan, and the APN for your operator. Appendix~C prints every config
-  file verbatim.
-\end{prereq}
-
-\begin{lstlisting}[style=sh]
-sudo pkill pppd
-sudo systemctl stop ModemManager   # it fights for /dev/ttyUSB2
-sudo pppd call a7670
-ping -I ppp0 8.8.8.8 -c 4
-sudo tcpdump -i ppp0 -w lte_traffic.pcap
-\end{lstlisting}
-
-\begin{verify}
-  \texttt{ppp0} comes up with a peer address, and the ping returns. Then ---
-  and this is the part the thesis stresses --- measure a \emph{series}, not
-  one ping. Chapter~27 \S27.6 computes what the one measured round trip
-  (\SI{34.7}{ms}) implies: about \SI{29}{Hz} of command-and-acknowledge, an
-  order of magnitude below the \SI{400}{Hz} the controllers need.
-\end{verify}
-
-\begin{refbox}
-  Chapter~27 \S27.5--27.6, and Appendix~C for the config files.
-\end{refbox}
+A capture on 2026-12-02 found the noise floor near \SI{-66}{dB} and one
+steady carrier at \SI{1840.000}{MHz}, \SI{24}{dB} above it. Every capture in
+\texttt{data/sdr/} carries a README that says what it does \emph{not} prove,
+which for that capture is: nothing about this project's cell.
 
 % ======================================================================
 \chapter{Rung 5: the custom controller}
-\label{tut:controller}
 
-This is the thesis's centre of gravity. Approach it in the order the chapters
-do: build the reference, port it, find the bugs, then validate against real
-flight data.
+\section{The parity test}
 
-\section{Building and running the reference implementation}
+\textbf{Goal.} Show that the Pico's adaptive law and the ArduPilot reference
+are the same arithmetic, bit for bit.
 
-\begin{goal}
-  Run the reference roll controller in Python and get the numbers the C++
-  port must match bit-for-bit.
-\end{goal}
-
-\begin{prereq}
-  \texttt{numpy}. The reference is in \texttt{code/golden\_ref.py}.
-\end{prereq}
-
-\begin{lstlisting}[style=sh]
-cd code
-python3 golden_ref.py
+\begin{lstlisting}
+bash code/run_mrac_parity.sh
+#    -> 22 checks, 0 failures
 \end{lstlisting}
 
-\begin{verify}
-  The script prints a trajectory the parity test compares against
-  (Chapter~15's Phase~A). Record the output; you will diff the C++ against it.
-\end{verify}
+This needs only \texttt{g++}. It is the strongest control result in the
+project and the narrowest: it proves the arithmetic, not the flight.
 
-\begin{refbox}
-  Chapter~15 (Phase A golden reference) and Chapter~18 (the reference
-  implementation).
-\end{refbox}
+\section{The replay, and the axis it uses}
 
-\section{Building the Pico 2W firmware}
+\texttt{code/replay\_prepare.py} turns a Pixhawk \texttt{.BIN} log into a
+\SI{400}{\hertz} grid:
 
-\begin{goal}
-  Compile the FreeRTOS controller for the RP2350 and flash it.
-\end{goal}
-
-\begin{prereq}
-  Pico SDK, an arm-none-eabi toolchain, and the CMake configuration in
-  \texttt{code/CMakeLists.txt}. Chapter~18 records two FreeRTOS configuration
-  faults you will otherwise meet yourself.
-\end{prereq}
-
-\begin{lstlisting}[style=sh]
-mkdir -p build && cd build
-cmake .. -DPICO_BOARD=pico2_w
-make -j
-# flash via the UF2 or a debug probe
+\begin{lstlisting}
+python3 code/replay_prepare.py log247.bin gyr2_replay_400hz.txt --start 1522 --end 1586
 \end{lstlisting}
 
-\begin{verify}
-  On boot the board prints to its console. Chapter~18 \S{The console and bench
-  mode} gives the expected banner. If nothing appears, check the two FreeRTOS
-  faults before the toolchain.
-\end{verify}
+\begin{warn}[title={Corrected in c24}]
+This script previously imported its parser from a \texttt{/tmp/opencode}
+path that did not exist, so it could not run, and it read \texttt{GyrY}
+(pitch) while every figure said roll. Both are fixed; the errata box in
+Chapter~26 records it. The \SI{137.4}{\degree\per\second} peak quoted in
+Appendix~A is therefore \emph{unverified} until the replay is regenerated.
+\end{warn}
 
-\begin{refbox}
-  Chapter~18, and Chapter~21 for the complete source listing.
-\end{refbox}
+\section{The ratchet, and what fixes it}
 
-\section{Passing the parity test, then finding the rate bug}
-
-\begin{goal}
-  Prove the C++ controller matches the Python reference sample-for-sample,
-  then discover that it is running at the wrong rate.
-\end{goal}
-
-\begin{prereq}
-  Both implementations built. The parity harness is
-  \texttt{code/test\_mrac\_parity.cpp}.
-\end{prereq}
-
-\begin{lstlisting}[style=sh]
-cd code
-./run_mrac_parity.sh
-\end{lstlisting}
-
-\begin{verify}
-  Parity should pass --- and it did, in the record. The controller was still
-  wrong: it ran an \emph{accidental \SI{500}{Hz} loop} because the period it
-  computed differed from the period it assumed. Chapter~19 shows the code, what
-  it actually did, and why parity could not catch it: parity compares two
-  implementations of the \emph{same} arithmetic, not either one against the
-  clock. Always measure $\Delta t$; do not assume it.
-\end{verify}
-
-\begin{refbox}
-  Chapter~19 in full, especially ``Measured rather than assumed $\Delta t$''.
-\end{refbox}
-
-\section{Fixing the NaN bug}
-
-\begin{goal}
-  Understand and reproduce the NaN that appeared in the adaptation law, and
-  apply the guard that removes it.
-\end{goal}
-
-\begin{prereq}
-  The controller running, and the ability to inject a zero-velocity sample.
-\end{prereq}
-
-\begin{verify}
-  Feed a zero or a denormal into the regressor and confirm the original code
-  produces NaN. Chapter~19 \S{The NaN bug} gives the exact expression and the
-  fix. A controller that NaNs on one bad sample has, in effect, no controller:
-  the output freezes at whatever the NaN propagates to.
-\end{verify}
-
-\begin{refbox}
-  Chapter~19, \S{The NaN bug}.
-\end{refbox}
-
-\section{Validating against flight log 247 --- and the ratchet}
-
-\begin{goal}
-  Run the controller against real recorded roll-rate data and observe that the
-  adaptive law is a one-way ratchet.
-\end{goal}
-
-\begin{prereq}
-  The flight log from the aircraft, and \texttt{replay\_prepare.py} to put it
-  in the shape the harness expects.
-\end{prereq}
-
-\begin{lstlisting}[style=sh]
-cd code
-python3 replay_prepare.py <logfile>          # -> resampled series
-./run_mrac_replay.sh                         # runs the laws side by side
-\end{lstlisting}
-
-\begin{verify}
-  Watch the adaptive gain. Under the original law it rises monotonically and
-  hits its clamp. Chapter~20 computes how long: about 42 minutes of ordinary
-  ground handling, or \textbf{0.3 seconds} at the peak rotation actually
-  recorded. That is the thesis's central result and it is a negative one.
-\end{verify}
-
-\begin{refbox}
-  Chapter~20, and Chapter~19's replay harness.
-\end{refbox}
-
-\section{Repeating the two failed fixes, then the one that works}
-
-\begin{goal}
-  Reproduce both obvious fixes, see each fail, and then apply the
-  $\sigma$-modification that bounds the gain.
-\end{goal}
-
-\begin{prereq}
-  The replay harness from the previous section. Nothing else.
-\end{prereq}
-
-\begin{verify}
-  The two failures are specific and must be reproduced, not taken on trust:
-  \begin{itemize}[itemsep=2pt]
-    \item \textbf{Anti-windup} changed \emph{exactly zero} of 25\,548 samples.
-    \item \textbf{The regressor change} moved the ratchet from one limit to the
-          opposite one.
-  \end{itemize}
-  The working fix is a leak ($\sigma$-modification) that bounds the gain at a
-  measurable cost. Chapter~20 \S{Choosing $\sigma$} gives the sweep; the data
-  files \texttt{data/fig\_sigma*.dat} are the plotted series.
-\end{verify}
-
-\begin{refbox}
-  Chapter~20, \S{First attempted fix} through \S{Choosing $\sigma$}.
-\end{refbox}
+Chapter~25 is the validation chapter and the most important reading in the
+project. The sequence is: the law ratchets one way; a guard changes nothing;
+switching to the regressor moves the ratchet to the other rail; only the
+leak stops it. \texttt{code/golden\_ref.py} reproduces all three laws, and
+its tests assert the direction of each.
 
 \section{Keeping the controller in shadow mode}
 
-\begin{goal}
-  Connect the Pico to the Pixhawk over SERIAL4 and run the controller
-  \emph{without} letting it command anything.
-\end{goal}
-
-\begin{prereq}
-  Pico firmware running, wired to SERIAL4 on 3.3\,V logic, common ground.
-\end{prereq}
-
-\begin{lstlisting}[style=sh]
-param set SERIAL4_PROTOCOL 2     # MAVLink 2 to the Pico
-param set SERIAL4_BAUD 115       # 115200
-\end{lstlisting}
-
-\begin{verify}
-  The Pico must receive attitude estimates and emit its computed output to a
-  log --- and the Pixhawk must ignore that output. Chapter~18 \S{Shadow mode}
-  is the rule; the thesis has never crossed it. Chapter~33's
-  ``A suggestion for anyone reusing this board'' makes the same point for
-  every board in the record.
-\end{verify}
-
-\begin{warn}
-  Do not connect the controller to the mixer until the validation of
-  Chapter~20 is repeated on \emph{your} airframe. The thesis states plainly
-  that the controller has never commanded the aircraft.
-\end{warn}
-
-\begin{refbox}
-  Chapter~18 \S{Shadow mode}; Chapter~34.
-\end{refbox}
+The Pico computes and discards. That is not a limitation to be worked
+around --- it is the correct state for a controller whose only proof is a
+parity test. Chapter~29 lists what would have to be true before it flies.
 
 % ======================================================================
-\chapter{Rung 6: simulation and the X-in-the-Loop ladder}
-\label{tut:xil}
+\chapter{Rung 6: simulation and the ladder}
 
-\section{Running SITL and understanding what it proves}
+\section{What SITL proves}
 
-\begin{goal}
-  Fly the ArduCopter SITL and know which of the thesis's claims it does and
-  does not support.
-\end{goal}
+Chapter~35. It proves message flow and logic. It cannot produce the ratchet,
+because the ratchet is driven by real gyro bias, which a simulator does not
+have. This is the clearest example in the thesis of a test that passes for
+the wrong reason if over-trusted.
 
-\begin{prereq}
-  The ArduPilot source tree, \texttt{sim\_vehicle.py}, and MAVProxy or QGC.
-\end{prereq}
+\section{Where this project sits}
 
-\begin{lstlisting}[style=sh]
-cd ArduCopter
-sim_vehicle.py -v ArduCopter --console --map
-\end{lstlisting}
-
-\begin{verify}
-  It flies. Chapter~28 states precisely what that proves: the \emph{autopilot
-  logic} runs, not the \emph{airframe}. SITL has no sensor noise, no
-  actuator dynamics and no clock jitter --- the three things this project's
-  failures were made of.
-\end{verify}
-
-\begin{refbox}
-  Chapter~28, \S{What SITL cannot prove}.
-\end{refbox}
-
-\section{Placing your work on the X-in-the-Loop ladder}
-
-\begin{goal}
-  Decide honestly which rung your implementation occupies: MIL, SIL, PIL or
-  HIL.
-\end{goal}
-
-\begin{prereq}
-  Your build so far. Chapter~17 gives the ladder and a fidelity \emph{vector}
-  rather than a single number.
-\end{prereq}
-
-\begin{verify}
-  The thesis's own placement is the model. Its STM32 HITL bench closed the
-  mixer loop under Zephyr, but with a \emph{synthetic} plant and no dynamics ---
-  so it is HIL by wiring and not HIL by fidelity. Chapter~25 \S{Why this did
-  not close the HIL rung} explains why, and the six faults it records are the
-  most useful part of that chapter.
-\end{verify}
-
-\begin{refbox}
-  Chapter~17 (the ladder and the stage-to-configuration matrix), Chapter~25
-  \S25.5.
-\end{refbox}
-
-\section{Building the Zephyr bench}
-
-\begin{goal}
-  Run the STM32F303 HITL bench: a Python bridge sends stick input, the board
-  mixes it to four PWM commands and returns them.
-\end{goal}
-
-\begin{prereq}
-  STM32F3Discovery, Zephyr 3.7.0 and SDK 0.16.8, and the three verbatim
-  listings in \texttt{code/zephyr\_hitl\_*}. You will meet all six recorded
-  faults --- the pinmux and UART ones are printed in full so you do not have to
-  rediscover them.
-\end{prereq}
-
-\begin{lstlisting}[style=sh]
-west build -b stm32f3_disco/E -t flash
-# then, from the host, run the bridge
-python3 hitl_bridge.py
-\end{lstlisting}
-
-\begin{verify}
-  The transcript in Chapter~25 is the target: the bridge sends
-  \texttt{HITL,5,0,0,0,0,9.81,} (5\(^\circ\) of roll, \SI{9.81}{m/s^2} on
-  \(z\)) and the board answers with \texttt{R: 5.00}, a mixer output of
-  \texttt{0.35} on all four motors, and \texttt{ACT,1350,1350,1350,1350}. Note
-  what that proves and what it does not: the PWM values are \emph{logical};
-  the edge was never scoped.
-\end{verify}
-
-\begin{refbox}
-  Chapter~25 \S25.5, including the build-environment section
-  \S25.5.5 and its Dockerfile.
-\end{refbox}
+Chapter~21 places it on the X-in-the-loop ladder: replay complete, HIL
+partial, flight not reached by any distributed configuration.
 
 % ======================================================================
-\chapter{Rung 7: reproducing the written record}
-\label{tut:record}
+\chapter{Rung 7: reproducing the record}
 
-\section{Reproducing a specific result from the thesis}
+\section{The claim-to-command table}
 
-\begin{goal}
-  Take any table or figure in the thesis and regenerate it.
-\end{goal}
+Appendix~A is written so that each command either reproduces the stated
+number or fails visibly. \texttt{docs/REPRODUCE.md} in the repository is the
+same table in plain text, and lists what cannot be reproduced: the raw
+flight log, the aerial-UE characterisation, and any OpenRAN claim.
 
-\begin{prereq}
-  The thesis's Appendix~A gives the parity, replay and simulation commands;
-  \texttt{code/} and \texttt{data/} hold the inputs.
-\end{prereq}
+\section{The gates}
 
-\begin{verify}
-  Appendix~A is written so that each command either reproduces the stated
-  number or fails visibly. Where it fails, the Errata appendix (B) records why.
-  Treat a mismatch as information, not as an error in your setup, until you
-  have checked Appendix~B.
-\end{verify}
+\begin{lstlisting}
+make check
+#   gate 1: 0 errors, 0 overfull, 0 undefined refs, PDF newer than sources
+#   gate 2: 24 retraction boxes, c1-c24, no gaps
+#   gate 3: 22 parity checks, Python models run, SKIP where absent
+\end{lstlisting}
 
-\begin{refbox}
-  Appendices~A and B.
-\end{refbox}
+\section{The errata, and how to add one}
 
-\section{Reading the errata before trusting any number}
-
-\begin{goal}
-  Know which statements in the source documents were retracted and why.
-\end{goal}
-
-\begin{prereq}
-  None. Read this before quoting the thesis.
-\end{prereq}
-
-\begin{verify}
-  Appendix~B lists the retracted statements, and the thesis's own convention
-  is to keep each one \emph{in place} behind a ``Corrected earlier statement''
-  box. If you find yourself citing something that appears in a box, you are
-  citing a superseded claim.
-\end{verify}
-
-\begin{refbox}
-  Appendix~B, and every \texttt{corrected} box in the body.
-\end{refbox}
-
-\section{Documenting your own build the same way}
-
-\begin{goal}
-  Leave a record that survives the audit this thesis was subjected to.
-\end{goal}
-
-\begin{prereq}
-  None; this is the closing lesson.
-\end{prereq}
-
-The thesis's failures share one shape: a claim was made that no artefact could
-have disproved. The link that ``worked'' printed its success from a line that
-could not fail. The PWM that ``pulsed'' was never scoped. The battery was never
-measured because the monitor was off. Chapter~30 collects these as method
-changes, and the cheapest of all is to make every success message capable of
-failing.
-
-\begin{verify}
-  For each result you record, write down the one observation that would prove
-  it false. If you cannot name it, you have not measured the result.
-\end{verify}
-
-\begin{refbox}
-  Chapter~30, \S{Method changes with the highest return}; Chapter~33.
-\end{refbox}
-
-% ======================================================================
-\appendix
-
-\chapter{Checklist: from bare board to validated controller}
-
-A single ordered list, each item testable.
-
-\begin{enumerate}[itemsep=3pt]
-  \item \textbf{Propulsion.} Reproduce hover thrust, power and endurance;
-        confirm they agree with Chapter~2's recomputation rather than the
-        source document.
-  \item \textbf{Mixer.} Verify roll, pitch and yaw on a bench with props off.
-  \item \textbf{Sensors.} LiDAR reading tracked by hand; estimator stable
-        indoors.
-  \item \textbf{Parameters.} Dump audited against the ArduCopter source;
-        every value copied from Table~26.3's ``Safe'' column.
-  \item \textbf{Arming.} With \texttt{ARMING\_CHECK = 1}, a disconnected
-        sensor \emph{prevents} arming.
-  \item \textbf{Battery.} \texttt{BATT\_MONITOR = 4} and a threshold that
-        fires under a real load.
-  \item \textbf{Companion.} Both directions of the SERIAL2 link proven by a
-        tool that can print failure.
-  \item \textbf{Reference.} Golden-reference trajectory recorded.
-  \item \textbf{Parity.} C++ matches the reference sample-for-sample.
-  \item \textbf{Rate.} $\Delta t$ \emph{measured} at \SI{400}{Hz}, not assumed.
-  \item \textbf{NaN.} A zero sample does not produce NaN.
-  \item \textbf{Replay.} The ratchet reproduced on your own log.
-  \item \textbf{Two failures.} Anti-windup and the regressor change reproduced.
-  \item \textbf{$\sigma$.} Leak applied; gain bounded; cost measured.
-  \item \textbf{Shadow.} Controller runs, computes, and commands nothing.
-  \item \textbf{Record.} Each result has a stated way it could be false.
-\end{enumerate}
-
-\chapter{Parameter reference for the steering experiments}
-
-The tutorial's commands take these values from Chapter~26. The ``safe''
-column is the one to fly; the other two are recorded so that a reader can
-identify which set a given historical result was produced under.
-
-\begin{table}[htbp]
-\centering
-\caption{The three-column parameter set from Chapter~26, repeated here for
-convenience.}
-\label{tab:tut:params}
-\footnotesize
-\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.26\linewidth}ll>{\raggedright\arraybackslash}p{0.38\linewidth}@{}}
-\toprule
-\textbf{Parameter} & \textbf{As-built} & \textbf{Safe} & \textbf{Why} \\
-\midrule
-\texttt{FRAME\_TYPE}       & 1    & 1    & X frame; 10 is Y6B, six motors \\
-\texttt{FRAME\_CLASS}      & 1    & 1    & quadcopter \\
-\texttt{ARMING\_CHECK}     & 0    & 1    & with 0 it arms with a dead compass \\
-\texttt{COMPASS\_USE}      & 0    & 1    & 0 was set for indoor flight \\
-\texttt{SERIAL1\_PROTOCOL} & 9    & 9    & TF-Luna on TELEM 1 \\
-\texttt{SERIAL1\_BAUD}     & 115  & 115  & LiDAR line rate \\
-\texttt{SERIAL2\_PROTOCOL} & 2    & 2    & MAVLink to the Pi Zero \\
-\texttt{SERIAL2\_BAUD}     & 57   & 921  & 57 is the SiK seed in the dump \\
-\texttt{SERIAL4\_PROTOCOL} & 0    & 2    & MAVLink to the Pico, when attached \\
-\texttt{BATT\_CAPACITY}    & 5200 & by pack & set to the fitted pack \\
-\texttt{BATT\_MONITOR}     & 0    & 4    & 0 disables the battery sensor \\
-\texttt{BATT\_LOW\_VOLT}   & 10.8 & 10.5 & \SI{3.5}{V}/cell on 3S \\
-\texttt{BATT\_CRT\_VOLT}   & 10.2 & 10.2 & \SI{3.4}{V}/cell \\
-\texttt{BATT\_FS\_LOW\_ACT} & absent & 1 & the warning must act \\
-\texttt{SERVO1--4\_MIN}    & 1100 & 1100 & 0 only while a second board owns the ESCs \\
-\texttt{SERVO1--4\_MAX}    & 1900 & 1900 & restore before handing motors back \\
-\texttt{FS\_THR\_VALUE}    & 975  & 1050 & raised after the audit \\
-\texttt{FS\_GCS\_ENABLE}   & 1    & 1    & agree \\
-\bottomrule
-\end{tabular}
-\end{table}
+Appendix~E indexes 24 retracted statements. When you find another error, the
+convention is not to delete it: wrap the original in a \texttt{corrected}
+box with the next number, add a row to the table, and run
+\texttt{python3 scripts/errata\_index.py --check}. It fails on any gap,
+which is what keeps a hand-maintained index honest.
 
 \end{document}

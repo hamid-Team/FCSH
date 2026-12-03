@@ -13,8 +13,8 @@ SHELL := /bin/bash
 SOURCES := thesis/sources
 PDF := thesis/thesis_unified.pdf
 
-.PHONY: all thesis check check-build check-errata check-repo test test-setup \
-        coverage lint figures credits clean clean-bib doctor help
+.PHONY: all thesis tutorial guide docs check check-build check-errata check-repo \
+        test test-setup coverage lint figures credits clean clean-bib doctor help
 
 all: thesis check test
 
@@ -34,6 +34,19 @@ thesis:
 	@cd $(SOURCES) && test -f thesis_unified.pdf || { echo "== no PDF produced"; exit 1; }
 	@cp -f $(SOURCES)/thesis_unified.pdf $(PDF)
 	@echo "== ok: $(PDF) ($$(pdfinfo $(PDF) | awk '/Pages/{print $$2}') pages)"
+
+## tutorial: build the implementation guide
+tutorial:
+	@cd thesis && latexmk -lualatex thesis_unified_tutorial.tex >/dev/null
+	@echo "== ok: thesis/thesis_unified_tutorial.pdf"
+
+## guide: build the repository guide
+guide:
+	@cd thesis && latexmk -lualatex repository_guide.tex >/dev/null
+	@echo "== ok: thesis/repository_guide.pdf"
+
+## docs: build both companion documents
+docs: tutorial guide
 
 ## check: every gate; fails loudly, never passes vacuously
 check: check-build check-errata check-repo

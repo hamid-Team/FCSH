@@ -15,7 +15,9 @@ bad()  { printf '  \033[31mFAIL\033[0m  %s\n' "$1"; fail=1; }
 skip() { printf '  \033[33mSKIP\033[0m  %s\n' "$1"; }
 
 echo "== repository layout =="
-for f in thesis/thesis_unified.pdf thesis/thesis_unified_tutorial.tex README.md \
+for f in thesis/thesis_unified.pdf thesis/thesis_unified_tutorial.pdf \
+         thesis/thesis_unified_tutorial.tex thesis/repository_guide.pdf \
+         thesis/repository_guide.tex README.md \
          thesis/sources/thesis_unified.tex code/mrac_math.cpp data; do
     if [ -e "$f" ]; then pass "$f"; else bad "$f missing"; fi
 done
