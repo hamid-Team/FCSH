@@ -22,8 +22,8 @@ keywords:
   - software-defined radio
   - LTE
   - model reference adaptive control
-url: "https://github.com/USERNAME/drone-thesis"
-repository-code: "https://github.com/USERNAME/drone-thesis"
+url: "https://github.com/mohammed/drone-thesis"
+repository-code: "https://github.com/mohammed/drone-thesis"
 type: software
 notes: >
   The thesis text and figures are licensed CC-BY-4.0; the code is MIT.
