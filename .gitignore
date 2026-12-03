@@ -37,3 +37,8 @@ data/sdr/*.sigmf
 Thumbs.db
 *.swp
 *~
+
+# test coverage data
+.coverage
+coverage.xml
+htmlcov/

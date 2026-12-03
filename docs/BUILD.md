@@ -60,10 +60,24 @@ Run `make thesis` again and it converges.
 
 ```bash
 make check           # run every verification gate
-make figures         # re-render figures/diagrams/*.png from *.puml
+make test            # unit suite (pytest + hypothesis) and smoke tests
+make coverage        # unit suite with a coverage report
+make figures         # re-render thesis/figures/diagrams/*.png from *.puml
 make credits         # regenerate sources/ch_plates_credits.tex from credits.json
-make test            # compile and smoke-test every Python script
 ```
+
+### The test suite
+
+The unit tests need three packages that the LaTeX build does not:
+
+```bash
+make test-setup      # creates .venv/ with pytest, hypothesis, pytest-cov
+make test            # uses .venv/ automatically when it exists
+```
+
+Without `.venv/`, `make test` falls back to the system `python3` and the
+pytest run is reported as a failure if pytest is missing. That is deliberate:
+a suite that did not run must not look green.
 
 ## Everything
 

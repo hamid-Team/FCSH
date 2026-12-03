@@ -63,6 +63,23 @@ receiving. With one HackRF the only honest statement is that the cell was
 configured and started, and the instrument separately works, but the two were
 never observed together.
 
+## What these captures do not prove
+
+- **They do not show this project's cell transmitting.** The eNodeB was not
+  running for either capture. The absence of a plateau at 1805--1810 MHz in
+  `band3_20261202_065950.csv` is consistent with that and says nothing else.
+- **They do not characterise a link.** No modem was attached; there is no
+  throughput, no latency and no range in these files.
+- **They do not show a duplex cell.** Result 3 shows the opposite: one radio
+  could not transmit and receive at once, which is why no transmit-and-observe
+  capture exists here.
+- **They are not calibrated.** Levels are relative to an uncalibrated
+  HackRF front end at a stated gain, indoors; the dB figures compare features
+  within a capture, not across instruments.
+
+A second, receive-only SDR is what would turn these into a measurement of the
+cell rather than of the band.
+
 ## What this changes in the thesis
 
 The SDR path is now **evidence, not plan**, for three claims:

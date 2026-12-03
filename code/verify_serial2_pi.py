@@ -26,8 +26,10 @@ import time
 
 try:
     from pymavlink import mavutil
-except ImportError:
-    sys.exit("pymavlink missing:  pip3 install --user pymavlink")
+except ImportError:  # pragma: no cover - exercised only without pymavlink
+    # Not sys.exit(): importing this module must not kill the caller. The
+    # hardware path below requires pymavlink, and main() reports its absence.
+    mavutil = None
 
 
 DEFAULT_BAUD = 921600  # must equal SERIAL2_BAUD (ArduPilot '921')
@@ -47,6 +49,9 @@ def main():
     ap.add_argument("device", nargs="?", help="UART device (default: auto)")
     ap.add_argument("--baud", type=int, default=DEFAULT_BAUD)
     args = ap.parse_args()
+
+    if mavutil is None:
+        sys.exit("pymavlink missing:  pip3 install --user pymavlink")
 
     dev = args.device or find_uart()
     if not dev:

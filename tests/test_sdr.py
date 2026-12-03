@@ -1,0 +1,159 @@
+"""Tests for code/sdr/ -- spectrum sweep, aerial-UE bench, MAPE-K manager.
+
+Each of these modules is designed to print SKIP rather than a fabricated
+number when its target is absent. These tests check both halves of that
+promise: the selftest logic works, and the SKIP path really skips.
+
+Run:  pytest tests/test_sdr.py -v
+"""
+
+import csv
+import io
+import sys
+from pathlib import Path
+
+import pytest
+
+SDR = Path(__file__).resolve().parent.parent / "code" / "sdr"
+sys.path.insert(0, str(SDR))
+
+import band3_sweep  # noqa: E402
+import aerial_ue_bench  # noqa: E402
+import link_manager as lm  # noqa: E402
+
+
+# ---------------------------------------------------------------------------
+# band3_sweep -- the spectrum tool
+# ---------------------------------------------------------------------------
+
+
+def test_selftest_peak_is_the_configured_cell(tmp_path, capsys):
+    out = tmp_path / "selftest.csv"
+    band3_sweep.main(["--selftest", "--out", str(out)])
+    text = capsys.readouterr().out
+    assert "1805.000 MHz" in text
+    assert out.exists()
+
+
+def test_selftest_rows_are_marked_synthetic(tmp_path):
+    out = tmp_path / "selftest.csv"
+    band3_sweep.selftest(out)
+    with open(out) as fh:
+        rows = list(csv.DictReader(fh))
+    assert rows, "selftest wrote no rows"
+    assert all(r["source"] == "synthetic" for r in rows), (
+        "a synthetic trace must be labelled as such"
+    )
+
+
+def test_summarise_finds_the_right_bin(tmp_path):
+    out = tmp_path / "t.csv"
+    band3_sweep.selftest(out)
+    hz, db = band3_sweep.summarise(out)
+    # The synthetic peak is at EARFCN 1200, 1805 MHz, at -60 dB.
+    assert hz == pytest.approx(1805_000_000, abs=2e6)
+    assert db == pytest.approx(-60.0, abs=1.0)
+
+
+def test_skip_when_no_radio(monkeypatch, capsys):
+    monkeypatch.setattr(band3_sweep, "radio_is_present", lambda backend: False)
+    rc = band3_sweep.main(["--backend", "hackrf", "--minutes", "0.01"])
+    text = capsys.readouterr().out
+    assert rc == 0, "a missing radio is a SKIP, not a failure"
+    assert text.startswith("SKIP")
+
+
+def test_band_bounds_match_appendix_e():
+    # The thesis configures EARFCN 1200 = 1805.0 MHz; the sweep must cover it.
+    assert band3_sweep.BAND3_START_HZ <= 1805_000_000 <= band3_sweep.BAND3_STOP_HZ
+
+
+# ---------------------------------------------------------------------------
+# aerial_ue_bench -- the LTE characterisation
+# ---------------------------------------------------------------------------
+
+
+def test_skips_when_interface_absent(monkeypatch, capsys):
+    monkeypatch.setattr(aerial_ue_bench, "iface_has_address", lambda i: False)
+    rc = aerial_ue_bench.main(["--iface", "ppp0"])
+    text = capsys.readouterr().out
+    assert rc == 0
+    assert text.startswith("SKIP")
+
+
+def test_loopback_interface_is_detected():
+    # lo always exists and has 127.0.0.1, so detection must say yes.
+    assert aerial_ue_bench.iface_has_address("lo") is True
+
+
+def test_nonexistent_interface_is_rejected():
+    assert aerial_ue_bench.iface_has_address("definitely_not_an_iface") is False
+
+
+# ---------------------------------------------------------------------------
+# link_manager -- the MAPE-K manager
+# ---------------------------------------------------------------------------
+
+
+def _measure(link, role, up, rtt=None, err=None):
+    return {"link": link, "role": role, "up": up, "rtt_ms": rtt, "err": err}
+
+
+def _decide(measures, policy=None):
+    policy = policy or lm.load_policy(None)
+    scored = [dict(m, score=lm.analyse(m, policy)) for m in measures]
+    return lm.plan(scored, policy)
+
+
+def test_all_up_prefers_the_control_link():
+    plan = _decide(
+        [
+            _measure("sik", "control", True, 20),
+            _measure("lte", "transport", True, 40),
+            _measure("openhd", "video", True),
+        ]
+    )
+    assert plan["active"] == "sik"
+    assert plan["control_allowed"] is True
+
+
+def test_lte_never_takes_the_control_role():
+    """The thesis's position, enforced structurally: LTE is a transport."""
+    plan = _decide(
+        [
+            _measure("sik", "control", False, err="no device"),
+            _measure("lte", "transport", True, 34.7),
+            _measure("openhd", "video", True),
+        ]
+    )
+    assert plan["active"] == "lte"
+    assert plan["control_allowed"] is False, "LTE must not be allowed to fly the loop"
+
+
+def test_no_link_up_holds_last_good():
+    plan = _decide(
+        [
+            _measure("sik", "control", False, err=""),
+            _measure("lte", "transport", False, err=""),
+            _measure("openhd", "video", False, err=""),
+        ]
+    )
+    assert plan["active"] is None
+    assert plan["control_allowed"] is False
+
+
+def test_score_rises_as_rtt_falls():
+    policy = lm.load_policy(None)
+    slow = lm.analyse(_measure("lte", "transport", True, 90), policy)
+    fast = lm.analyse(_measure("lte", "transport", True, 10), policy)
+    assert fast > slow
+
+
+def test_down_link_scores_zero():
+    policy = lm.load_policy(None)
+    assert lm.analyse(_measure("sik", "control", False), policy) == 0.0
+
+
+def test_manager_kind_states_it_is_not_a_ric():
+    assert "NOT a 3GPP near-RT RIC" in lm.MANAGER_KIND
+    assert "E2" in lm.MANAGER_KIND

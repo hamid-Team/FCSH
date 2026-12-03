@@ -42,6 +42,14 @@ jobs:
       - name: Gate 3/3 -- repository consistency
         run: bash scripts/verify.sh
 
+      - name: Install test dependencies
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install --quiet pytest hypothesis pytest-cov pyyaml pyserial
+
+      - name: Unit tests with coverage
+        run: .venv/bin/python -m pytest tests/ --cov --cov-report=term-missing
+
       - name: Compile and smoke-test Python
         run: make test
 
