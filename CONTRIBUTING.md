@@ -24,7 +24,7 @@ The repository keeps every retracted statement in place. To correct one:
 
 1. Wrap the original in a `corrected` box in the chapter where it appears.
 2. Give it the next number in sequence (c24, c25, …).
-3. Add it to the errata table in Appendix D.
+3. Add it to the errata table in Appendix E.
 4. Run `python3 scripts/errata_index.py --check` — it fails on any gap.
 
 Do not delete the original. The record of having been wrong is part of the

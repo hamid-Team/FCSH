@@ -19,6 +19,7 @@
 │   ├── BUILD.md               how to rebuild the thesis and the artefacts
 │   ├── VERIFY.md              the gates: what each check proves
 │   ├── REPRODUCE.md           the claim-to-command table
+│   ├── GIT.md                 remotes, auth, commits, CI, recovery
 │   └── LAYOUT.md              this file
 │
 ├── thesis/

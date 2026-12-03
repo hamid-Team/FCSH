@@ -22,6 +22,7 @@ an honest index of everything that was retracted.
 | See how it was verified  | [`docs/VERIFY.md`](docs/VERIFY.md)                       |
 | Rebuild everything       | [`docs/BUILD.md`](docs/BUILD.md)                         |
 | Reproduce a number       | [`docs/REPRODUCE.md`](docs/REPRODUCE.md)                 |
+| Push a change, or fix CI | [`docs/GIT.md`](docs/GIT.md)                             |
 | Know what is still wrong | [`NOTES/OPEN_WORK.md`](NOTES/OPEN_WORK.md)               |
 
 ## What this project is
@@ -72,7 +73,7 @@ code/       every program the thesis quotes (incl. code/sdr/)
 data/       plotted series and SDR captures, with provenance
 figures/    PlantUML sources and rendered diagrams, free-licensed photos
 scripts/    build and verification gates
-docs/       build, verify, reproduce, layout
+docs/       build, verify, reproduce, layout, git
 NOTES/      literature map and open work
 ```
 
