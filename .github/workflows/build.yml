@@ -41,6 +41,9 @@ jobs:
       - name: Build the companion documents
         run: make docs
 
+      - name: Test dependencies are declared once
+        run: make deps-check
+
       - name: Gate 1/3 -- build
         run: bash scripts/check_build.sh
 
@@ -50,11 +53,14 @@ jobs:
       - name: Gate 3/3 -- repository consistency
         run: bash scripts/verify.sh
 
+      # The dependency list lives in pyproject.toml [dependency-groups] test
+      # and nowhere else; this step and `make test-setup` both read it.
+      # pip needs >= 25.1 for PEP 735 dependency groups.
       - name: Install test dependencies
         run: |
           python -m venv .venv
-          .venv/bin/pip install --quiet pytest hypothesis pytest-cov pyyaml pyserial \
-            numpy scipy matplotlib
+          .venv/bin/pip install --quiet --upgrade pip
+          .venv/bin/pip install --quiet --group test
 
       - name: Unit tests with coverage
         run: .venv/bin/python -m pytest tests/ --cov --cov-report=term-missing

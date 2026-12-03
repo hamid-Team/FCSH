@@ -14,7 +14,7 @@ SOURCES := thesis/sources
 PDF := thesis/thesis_unified.pdf
 
 .PHONY: all thesis tutorial guide docs check check-build check-errata check-repo \
-        test test-setup coverage lint figures credits clean clean-bib doctor help
+        test test-setup deps-check coverage lint figures credits clean clean-bib doctor help
 
 all: thesis check test
 
@@ -80,16 +80,34 @@ test:
 coverage:
 	@$(PYTEST) -m pytest tests/ --cov --cov-report=term-missing
 
+## deps-check: fail if the test dependencies are listed outside pyproject.toml
+# Searches for the package names themselves, so the rule text above cannot
+# match itself. pyproject.toml is the only file allowed to name them.
+deps-check:
+	@hits=$$(grep -rln "hypothesis" --include=*.yml --include=*.sh \
+	          . 2>/dev/null | grep -v "\.venv" | grep -v "deps-check" || true); \
+	if [ -n "$$hits" ]; then \
+	  echo "== FAIL: test dependencies listed outside pyproject.toml:"; \
+	  echo "$$hits"; exit 1; \
+	fi; \
+	if ! grep -q "hypothesis" pyproject.toml; then \
+	  echo "== FAIL: pyproject.toml does not declare the test group"; exit 1; \
+	fi; \
+	echo "== ok: test dependencies declared only in pyproject.toml"
+
 ## lint: ruff, if installed
 lint:
 	@command -v ruff >/dev/null || { echo "SKIP  ruff not installed"; exit 0; }
 	@ruff check code scripts tests && ruff format --check code scripts tests
 
 ## test-setup: create the virtualenv the test target uses
+# Dependencies come from pyproject.toml [dependency-groups] test only.
 test-setup:
 	@python3 -m venv .venv
 	@.venv/bin/pip install --quiet --upgrade pip
-	@.venv/bin/pip install --quiet pytest hypothesis pytest-cov pyyaml pyserial numpy scipy matplotlib
+	@# The dependency list lives in pyproject.toml [dependency-groups] test,
+	@# and nowhere else. pip >= 25.1 reads it directly (PEP 735).
+	@.venv/bin/pip install --quiet --group test
 	@echo "== .venv ready; 'make test' will use it"
 
 ## figures: re-render every .puml that has a rendered .png beside it

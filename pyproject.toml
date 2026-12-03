@@ -12,7 +12,15 @@ requires-python = ">=3.10"
 readme = "README.md"
 license = { text = "MIT" }
 
-[project.optional-dependencies]
+# PEP 735 dependency group. This is the ONE place the test dependencies are
+# declared. The Makefile and the CI workflow both install it with
+#     pip install --group test
+# so the three lists that used to drift apart can no longer exist.
+#
+# It is a dependency group rather than [project.optional-dependencies]
+# because this repository installs nothing: there is no package to build, and
+# PEP 735 needs no build backend or fake package.
+[dependency-groups]
 test = [
     "pytest>=8.0",
     "hypothesis>=6.100",

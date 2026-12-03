@@ -71,9 +71,16 @@ make credits         # regenerate sources/ch_plates_credits.tex from credits.jso
 The unit tests need three packages that the LaTeX build does not:
 
 ```bash
-make test-setup      # creates .venv/ with pytest, hypothesis, pytest-cov
+make test-setup      # creates .venv/ and installs the test group
 make test            # uses .venv/ automatically when it exists
 ```
+
+The dependency list lives in exactly one place, `pyproject.toml`
+`[dependency-groups] test` (PEP 735). Both `make test-setup` and the CI
+workflow install it with `pip install --group test`, so there is no second
+list to fall out of step. `make deps-check` fails if one reappears.
+
+`pip` must be 25.1 or newer to read dependency groups.
 
 Without `.venv/`, `make test` falls back to the system `python3` and the
 pytest run is reported as a failure if pytest is missing. That is deliberate:
