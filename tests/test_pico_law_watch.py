@@ -89,7 +89,25 @@ def test_command_and_motion_but_no_output_is_frozen():
     assert verdict == "frozen"
 
 
+def test_output_without_tracking_is_open_loop():
+    """The real bench result: the law produces output but the rate does not
+    follow the command (no motors, nothing flying). That is open-loop, not
+    live -- calling it live was the mistake this test pins."""
+    st = stats(
+        cm=[0.0, 0.3, 0.2],
+        cr=[0.0, 0.001, 0.001],
+        xm=[0.0, 0.12, 0.10],
+        tx=[1.5, 1.6, 1.5],
+        tr=[2.9, 3.0, 2.9],
+        u=[0.0, 0.004, 0.003],
+    )
+    verdict, why = w.judge(st, agreement=0.5, considered=20)
+    assert verdict == "open-loop", why
+    assert "chance" in why
+
+
 def test_a_working_law_is_live():
+    """Tracked: the rate follows the command well above chance."""
     st = stats(
         cm=[0.0, 0.3, 0.2],
         cr=[0.0, 0.25, 0.18],
@@ -98,22 +116,39 @@ def test_a_working_law_is_live():
         tr=[1.0, 1.01, 1.0],
         u=[0.0, 0.004, 0.003],
     )
-    verdict, why = w.judge(st)
-    assert verdict == "live"
-    assert "output moved" in why
+    verdict, why = w.judge(st, agreement=0.9, considered=20)
+    assert verdict == "live", why
+    assert "follows the command" in why
+
+
+def test_output_without_enough_samples_is_untested():
+    st = stats(
+        cm=[0.0, 0.3],
+        cr=[0.0, 0.1],
+        xm=[0.0, 0.1],
+        tx=[0.0, 0.1],
+        tr=[1.0, 1.0],
+        u=[0.0, 0.01],
+    )
+    verdict, _ = w.judge(st, agreement=None, considered=2)
+    assert verdict == "untested"
 
 
 def test_no_pico_data():
-    st = {k: None for k in
-          ("mrac_cm", "mrac_cr", "mrac_xm", "mrac_tx", "mrac_tr", "mrac_u")}
+    st = {k: None for k in ("mrac_cm", "mrac_cr", "mrac_xm", "mrac_tx", "mrac_tr", "mrac_u")}
     verdict, _ = w.judge(st)
     assert verdict == "nodata"
 
 
 def test_too_few_samples_is_nodata():
-    st = {"mrac_cm": (0.0, 0.0, 0.0, 1), "mrac_cr": (0.0, 0.0, 0.0, 1),
-          "mrac_xm": (0.0, 0.0, 0.0, 1), "mrac_tx": (0.0, 0.0, 0.0, 1),
-          "mrac_tr": (1.0, 1.0, 1.0, 1), "mrac_u": (0.0, 0.0, 0.0, 1)}
+    st = {
+        "mrac_cm": (0.0, 0.0, 0.0, 1),
+        "mrac_cr": (0.0, 0.0, 0.0, 1),
+        "mrac_xm": (0.0, 0.0, 0.0, 1),
+        "mrac_tx": (0.0, 0.0, 0.0, 1),
+        "mrac_tr": (1.0, 1.0, 1.0, 1),
+        "mrac_u": (0.0, 0.0, 0.0, 1),
+    }
     verdict, _ = w.judge(st)
     assert verdict == "nodata"
 

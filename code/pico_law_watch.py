@@ -63,6 +63,39 @@ def collect(device, baud, seconds):
     return series, None
 
 
+def align(series):
+    """Pair cmd and rate by sample index.
+
+    The Pico publishes the six values in one burst, so index i of each list is
+    the same control step. This is what makes a tracking test possible at all:
+    ranges alone cannot show whether the rate moved *with* the command.
+    """
+    cm, cr = series["mrac_cm"], series["mrac_cr"]
+    n = min(len(cm), len(cr))
+    return cm[:n], cr[:n]
+
+
+def tracking_agreement(series, deadband=0.1):
+    """Fraction of samples where the rate moved in the command's direction.
+
+    Chance is 0.5. A law whose command is followed by a responding plant
+    should exceed it comfortably; one whose plant cannot respond (no motors)
+    sits at chance.
+    """
+    cm, cr = align(series)
+    considered = 0
+    agree = 0
+    for c, r in zip(cm, cr):
+        if abs(c) < deadband:
+            continue
+        considered += 1
+        if c * r > 0:
+            agree += 1
+    if considered == 0:
+        return None, 0
+    return agree / considered, considered
+
+
 def summarise(series):
     print(f"{'value':10s} {'n':>5s} {'min':>10s} {'max':>10s} {'range':>10s} {'last':>10s}")
     print("-" * 60)
@@ -79,7 +112,7 @@ def summarise(series):
     return stats
 
 
-def judge(stats):
+def judge(stats, agreement=None, considered=0):
     """Return (verdict, explanation).
 
     A live law is one whose output responds to the measured rate. A frozen
@@ -128,9 +161,24 @@ def judge(stats):
             f"over {rate_range:.3f}, but the output did not move at all -- "
             f"the law is not responding"
         )
+    # Output alone proves the law computes, not that anything follows it. A
+    # large u against a plant that cannot respond (no motors, nothing flying)
+    # is exactly as consistent with "working" as with "the loop is open".
+    if agreement is None or considered < 10:
+        return "untested", (
+            f"the law produced output (|u| moved {u_range:.3f} rad/s) but there "
+            f"were too few samples with a real command to test tracking"
+        )
+    if agreement <= 0.6:
+        return "open-loop", (
+            f"the law produces output (|u| moved {u_range:.3f} rad/s) and the "
+            f"gains adapt, but the measured rate follows the command in only "
+            f"{agreement*100:.0f}% of {considered} samples -- chance. The plant "
+            f"is not being driven: check that motors are connected and powered."
+        )
     return "live", (
-        f"rate moved {rate_range:.3f} rad/s, output moved {u_range:.5f} rad/s, "
-        f"theta_x moved {tx_range:.5f}"
+        f"rate follows the command in {agreement*100:.0f}% of {considered} "
+        f"samples; output moved {u_range:.3f} rad/s, theta_x {tx_range:.4f}"
     )
 
 
@@ -160,14 +208,24 @@ def main(argv=None):
         return 1
 
     stats = summarise(series)
-    verdict, why = judge(stats)
+    agreement, considered = tracking_agreement(series)
+    if considered:
+        print()
+        print(f"tracking: rate follows the command in {agreement*100:.0f}% "
+              f"of {considered} samples (chance is 50%)")
+    verdict, why = judge(stats, agreement, considered)
     print()
     print(f"{verdict}: {why}")
 
     if verdict == "live":
         print()
-        print("  Stage 2 passed: the law computes against real motion.")
+        print("  Stage 2 passed: the law computes and the plant follows it.")
         return 0
+    if verdict == "open-loop":
+        print()
+        print("  Stage 2 partial: the law computes, but tracking is untested")
+        print("  because nothing is driving the airframe.")
+        return 2
     if verdict == "nodata":
         return 1
     return 2

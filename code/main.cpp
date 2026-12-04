@@ -138,6 +138,17 @@ void mavlink_task(void *pvParameters) {
   mavlink_send_heartbeat();
   mavlink_send_status("Pico2W MAVLink online");
 
+  /* Ask for the ATTITUDE stream. SERIAL4 on this airframe carries SR0..SR3
+   * stream-rate parameters and no SR4, so without this the port sends
+   * heartbeats and little else: measured on the aircraft, the loop found
+   * fresh input on only ~5% of iterations. ATTITUDE is needed at the rate
+   * the control loop consumes it, not the default trickle.
+   *
+   * 50 Hz is what this loop can use (the estimator runs faster than we read
+   * it) and what a 115200 link carries comfortably alongside heartbeats.
+   * MAV_DATA_STREAM_EXTRA1 = 10 carries ATTITUDE. */
+  mavlink_request_stream(10u, 50u);
+
   TickType_t last_status = xTaskGetTickCount();
   while (true) {
     (void)mavlink_uart_poll();

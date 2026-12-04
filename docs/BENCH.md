@@ -69,10 +69,44 @@ no output) and live.
 UART to the Pixhawk carries MAVLink both ways, and the published values are
 consistent with the law's algebra.
 
-**What is not proven:** that the law tracks a command. That needs either a
-bound transmitter (RC7) or `-DMRAC_BENCH_TEST_CMD=1`. The bench-mode build
-was deliberately not taken, so that the command path is exercised by the
-radio it will actually use.
+**What is not proven:** that the law tracks a command. That needs a
+transmitter that can address RC7, or `-DMRAC_BENCH_TEST_CMD=1`.
+
+### Then the transmitter turned out to have six channels
+
+Binding one produced sticks on ch1-4 and switches on ch5-6, with **ch7 and ch8
+static at 1499/1500 and no travel at all**. Toggling every switch on the radio
+moved nothing on ch7. The radio has six channels; RC7 does not exist on it, so
+no calibration could create it.
+
+That is the situation `MRAC_BENCH_TEST_CMD` was written for, and the bench
+build was taken.
+
+### Bench mode: the law runs, and the link does not
+
+With bench mode flashed the law produced everything expected: `cmd` sweeping
+±0.6 rad/s, `xm` following it, `theta_x` adapting 1.32-2.13, `theta_r`
+2.59-3.56, `u` bounded at ±1.9. But the measured rate stayed at exactly
+0.000 on most samples, and the console explained why:
+
+    MRAC: 195434 steps  stale=59466  nan=0
+
+**59,466 stale steps out of 195,434: 30 % of iterations had no fresh input.**
+A 20 s measurement put it higher -- 7,626 stale steps, 382 per second against
+a 400 Hz loop, i.e. 95 % of iterations.
+
+The cause is a configuration gap, not a firmware fault. This board carries
+stream-rate parameters `SR0` through `SR3` and **no `SR4`**, while
+`SERIAL4_PROTOCOL = 2` (MAVLink). A MAVLink port with no stream rates sends
+heartbeats and almost nothing else, so ATTITUDE arrived roughly once every
+2.5 s.
+
+The Pico now asks for what it needs: `mavlink_request_stream()` sends
+MAVLink `REQUEST_DATA_STREAM` (66) for `MAV_DATA_STREAM_EXTRA1` at 50 Hz on
+startup. The hand-built frame is checked byte for byte against pymavlink in
+`tests/test_mavlink_request_stream.py`, including its CRC_EXTRA byte --
+an intermediate version had the field order wrong and would have been dropped
+silently.
 
 ---
 

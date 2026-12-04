@@ -21,6 +21,7 @@
 
 /* Message IDs (MAVLink common.xml) */
 #define MAV_MSGID_HEARTBEAT 0u
+#define MAV_MSGID_REQUEST_DATA_STREAM 66u
 #define MAV_MSGID_ATTITUDE 30u
 #define MAV_MSGID_RC_CHANNELS 65u
 #define MAV_MSGID_SET_ATTITUDE_TARGET 82u
@@ -29,6 +30,7 @@
 
 /* CRC_EXTRA bytes for the frames we parse/send (common.xml v2.0) */
 #define CRC_EXTRA_HEARTBEAT 50u
+#define CRC_EXTRA_REQUEST_DATA_STREAM 148u
 #define CRC_EXTRA_ATTITUDE 39u
 #define CRC_EXTRA_RC_CHANNELS 118u
 #define CRC_EXTRA_SET_ATTITUDE_TARGET 49u
@@ -88,6 +90,35 @@ void mavlink_uart_init(void) {
     (void)uart_getc(MAV_UART);
   }
   s_rx_len = 0;
+}
+
+/* Defined further down; declared here so the request can be sent from init
+ * before the frame builder's own definition. */
+static void mav_send(uint32_t msgid, uint8_t crc_extra, const uint8_t *payload,
+                     uint8_t len);
+
+void mavlink_request_stream(uint8_t stream_id, uint16_t rate_hz) {
+  /* REQUEST_DATA_STREAM (66), wire order <HBBBB:
+   *   req_message_rate u16 @0, target_system u8 @2, target_component u8 @3,
+   *   req_stream_id u8 @4, start_stop u8 @5
+   *
+   * Checked against pymavlink's own encoder, which produces
+   * 32 00 00 00 0a 01 for (50 Hz, broadcast, stream 10, start). The u16 is
+   * little-endian and comes first: MAVLink orders fields by descending size,
+   * and it is the only multi-byte field in this message.
+   *
+   * target_system is 0 (broadcast): this node does not track which sysid the
+   * autopilot is using, and every MAVLink peer on the link is the one we want
+   * to talk to. */
+  uint8_t payload[6];
+  payload[0] = (uint8_t)(rate_hz & 0xFFu);
+  payload[1] = (uint8_t)(rate_hz >> 8);
+  payload[2] = 0u;          /* target_system: broadcast */
+  payload[3] = 0u;          /* target_component: broadcast */
+  payload[4] = stream_id;
+  payload[5] = 1u;          /* start_stop: 1 = start */
+  mav_send(MAV_MSGID_REQUEST_DATA_STREAM, CRC_EXTRA_REQUEST_DATA_STREAM,
+           payload, sizeof(payload));
 }
 
 /* --------------------------------------------------------------------------

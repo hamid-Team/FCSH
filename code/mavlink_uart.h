@@ -73,6 +73,18 @@ void mavlink_send_named_float(const char *name, float value);
  * register this node as a system. Call at 1 Hz. */
 void mavlink_send_heartbeat(void);
 
+/* Ask the autopilot to send a data stream at a given rate.
+ *
+ * Why this exists: SERIAL4 on this airframe has no stream-rate parameters
+ * (the board carries SR0..SR3 and no SR4), so out of the box the port sends
+ * heartbeats and very little else. Measured on the aircraft, the Pico found
+ * fresh input on only about 5% of its 400 Hz iterations -- 382 stale steps
+ * per second. A MAVLink node may request the streams it needs with
+ * REQUEST_DATA_STREAM (msgid 66); that is what this sends.
+ *
+ * stream_id is a MAV_DATA_STREAM_* value, rate_hz the requested rate. */
+void mavlink_request_stream(uint8_t stream_id, uint16_t rate_hz);
+
 /* Diagnostics. rx_bytes distinguishes "nothing arrives on the wire" from
  * "bytes arrive but frames fail to parse". */
 typedef struct {
