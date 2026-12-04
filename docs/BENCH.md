@@ -263,3 +263,70 @@ The aircraft still has no controller on it (c25): the Pixhawk runs the
 read-only panel. A Pixhawk that is not executing its own control law cannot
 accept a rate target meaningfully, so `SET_ATTITUDE_TARGET` from the Pico would
 be a message no loop acts on. The controller has to be loaded first.
+
+
+---
+
+## Stage 3 in practice: how to induce link loss
+
+The guard's FAILSAFE claim is that it drops authority to exactly zero within
+250 ms of the link going quiet. Three attempts to test that on the aircraft
+failed, and the reason is worth recording because it is not obvious:
+
+| Method tried | Why it failed |
+|---|---|
+| Pull the Pico-to-Pixhawk UART, Pico on BEC + USB | two 5 V sources on one rail; the Pico browned out |
+| Pull the UART, Pico on USB only | the USB cable also powered the Pico, so the observer died with the fault |
+| `REQUEST_DATA_STREAM` from the laptop | stops the stream on the *USB* link, not on SERIAL4 |
+
+Every one removed the evidence along with the fault. The guard was behaving
+correctly throughout; the test method was wrong.
+
+### The method that works
+
+Stop the data, not the power. With `MRAC_BENCH_GUARD=1` the Pico accepts two
+characters on its console:
+
+| Key | Effect |
+|---|---|
+| `s` | `mavlink_stop_stream(10)` — stop the ATTITUDE feed the Pico itself requested |
+| `r` | `mavlink_request_stream(10, 50)` — resume it |
+
+This is a better test than unplugging. A pulled cable is a *power* fault as
+well as a link fault; `s` induces only the link fault, which is what the guard
+claims to handle, and the Pico stays powered and readable.
+
+### Procedure
+
+```bash
+# flash the guard build
+./code/build_pico.sh --guard --flash
+
+# watch the console; press s when you want the fault
+python3 - <<'EOF'
+import serial, time
+s = serial.Serial('/dev/ttyACM1', 115200, timeout=1)
+t0 = time.time(); last = None
+while time.time() - t0 < 60:
+    line = s.readline().decode('ascii', 'replace').strip()
+    if 'GUARD' in line:
+        st = line.split('state=')[1].split()[0]
+        if st != last:
+            print(f"{time.time()-t0:5.1f}s  {line}")
+            last = st
+EOF
+```
+
+Expected, in order:
+
+```
+GUARD: state=ACTIVE   auth=+0.0500 u=+0.0500          <- normal
+   (press s)
+GUARD: state=FAILSAFE auth=+0.0000 u=+0.0000          <- within 250 ms
+   (press r)
+GUARD: state=WARMING  auth=+0.0000 u=+0.0000          <- authority starts from zero
+GUARD: state=ACTIVE   auth=+0.0004 u=...              <- ramps back, does not jump
+```
+
+The two properties to check are **the drop is immediate** (within 250 ms) and
+**the recovery ramps** rather than stepping back to full authority.

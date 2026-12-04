@@ -85,6 +85,15 @@ void mavlink_send_heartbeat(void);
  * stream_id is a MAV_DATA_STREAM_* value, rate_hz the requested rate. */
 void mavlink_request_stream(uint8_t stream_id, uint16_t rate_hz);
 
+/* Stop a stream the autopilot is sending on this link.
+ *
+ * Same message as mavlink_request_stream() with start_stop = 0. Its purpose
+ * is the Stage 3 link-loss test in docs/BENCH.md: stopping the ATTITUDE feed
+ * induces exactly the fault the actuation guard claims to handle -- a link
+ * that is electrically alive but delivers no data -- without touching a wire,
+ * so the Pico stays powered and can report what the guard did. */
+void mavlink_stop_stream(uint8_t stream_id);
+
 /* Ask the autopilot to hold a body roll rate, ignoring every other field.
  *
  * SET_ATTITUDE_TARGET (msgid 82) with type_mask 254: bit 0 (body roll rate)

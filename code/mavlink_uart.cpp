@@ -99,7 +99,19 @@ void mavlink_uart_init(void) {
 static void mav_send(uint32_t msgid, uint8_t crc_extra, const uint8_t *payload,
                      uint8_t len);
 
+static void request_stream_impl(uint8_t stream_id, uint16_t rate_hz,
+                                uint8_t start_stop);
+
 void mavlink_request_stream(uint8_t stream_id, uint16_t rate_hz) {
+  request_stream_impl(stream_id, rate_hz, 1u);
+}
+
+void mavlink_stop_stream(uint8_t stream_id) {
+  request_stream_impl(stream_id, 0u, 0u);
+}
+
+static void request_stream_impl(uint8_t stream_id, uint16_t rate_hz,
+                                uint8_t start_stop) {
   /* REQUEST_DATA_STREAM (66), wire order <HBBBB:
    *   req_message_rate u16 @0, target_system u8 @2, target_component u8 @3,
    *   req_stream_id u8 @4, start_stop u8 @5
@@ -118,7 +130,7 @@ void mavlink_request_stream(uint8_t stream_id, uint16_t rate_hz) {
   payload[2] = 0u;          /* target_system: broadcast */
   payload[3] = 0u;          /* target_component: broadcast */
   payload[4] = stream_id;
-  payload[5] = 1u;          /* start_stop: 1 = start */
+  payload[5] = start_stop;  /* 1 = start, 0 = stop */
   mav_send(MAV_MSGID_REQUEST_DATA_STREAM, CRC_EXTRA_REQUEST_DATA_STREAM,
            payload, sizeof(payload));
 }

@@ -75,6 +75,21 @@ static_assert(configTICK_RATE_HZ % MRAC_LOOP_HZ == 0,
  *     DISARMED / WARMING / ACTIVE / FAILSAFE with actuation still off */
 #define MRAC_TRANSMIT_ENABLED 0
 
+/* Stage 3 of docs/BENCH.md: exercise the guard on the aircraft without
+ * letting it actuate.
+ *
+ * With this 1 the guard is armed (it walks DISARMED -> WARMING -> ACTIVE and
+ * clamps u at the authority limit) and its state is published, but
+ * MRAC_TRANSMIT_ENABLED stays 0 so nothing is sent. This is the only way to
+ * watch the four safety questions behave on real link health: pull the UART
+ * cable and FAILSAFE must appear within LINK_TIMEOUT_MS.
+ *
+ * This flag deliberately does NOT enable transmission. There is no
+ * configuration in which MRAC_BENCH_GUARD alone moves an actuator. */
+#ifndef MRAC_BENCH_GUARD
+#define MRAC_BENCH_GUARD 0
+#endif
+
 /* --------------------------------------------------------------------------
  * Bench test-signal mode (MRAC_BENCH_TEST_CMD)
  *
@@ -134,6 +149,13 @@ static volatile uint32_t s_mrac_period_ticks;
 static volatile float s_mrac_last_xm;
 static volatile float s_mrac_last_cmd;
 static volatile float s_mrac_last_rate;
+/* Guard observability (Stage 3): the state it is in, the authority it is
+ * currently granting, and the value it would transmit. Published so the
+ * behaviour can be watched on the console rather than inferred. */
+static volatile uint8_t s_guard_state;
+static volatile float   s_guard_authority;
+static volatile float   s_guard_u;
+static volatile uint32_t s_guard_failsafe_count;
 
 /* Measured-dt bookkeeping. s_dt_us_total is a running sum of the actual dt
  * fed to compute(), so the console can report the effective rate the
@@ -288,9 +310,19 @@ void mrac_task(void *pvParameters) {
     gin.last_rx_ms  = gin.now_ms - (att_fresh ? 0u : (uint32_t)MAV_STALE_MS + 1u);
     gin.requested_u = u;
     gin.dt_s        = dt;
-    gin.armed       = !MRAC_SHADOW_MODE;   /* shadow: never armed for output */
+    /* Armed for the guard when either the real transmit path is enabled or
+     * the Stage 3 bench flag is set. The two are separate: this only decides
+     * whether the guard is allowed to grant authority, not whether the value
+     * is transmitted. */
+    gin.armed       = (!MRAC_SHADOW_MODE && (MRAC_TRANSMIT_ENABLED)) ||
+                      (MRAC_BENCH_GUARD != 0);
     const actuation::Output gated = guard.step(gin);
-    (void)gated;
+    s_guard_state      = (uint8_t)gated.state;
+    s_guard_authority  = gated.authority;
+    s_guard_u          = gated.u;
+    if (gated.failsafe_active) {
+      s_guard_failsafe_count++;
+    }
 
 #if MRAC_SHADOW_MODE
     /* compute-only: the guarded value is published, never sent */
@@ -360,7 +392,29 @@ void console_task(void *pvParameters) {
   (void)pvParameters;
   uint32_t prev_steps = 0;
   uint64_t prev_us = time_us_64();
+#if MRAC_BENCH_GUARD
+  stdio_set_translate_crlf(&stdio_usb, false);
+  printf("GUARD bench: press 's' to stop the ATTITUDE stream (link-loss test), "
+         "'r' to resume\n");
+#endif
   while (true) {
+#if MRAC_BENCH_GUARD
+    /* Stage 3 link-loss test. Stopping the ATTITUDE stream produces exactly
+     * the fault the guard claims to handle -- a link that is electrically
+     * alive but delivers nothing -- while the Pico stays powered and readable.
+     * Pulling a wire instead removes the observer along with the fault, which
+     * is why this command exists. */
+    {
+      const int ch = getchar_timeout_us(0);
+      if (ch == 's') {
+        mavlink_stop_stream(10u);          /* MAV_DATA_STREAM_EXTRA1 */
+        printf("GUARD bench: ATTITUDE stream stopped -- watch for FAILSAFE\n");
+      } else if (ch == 'r') {
+        mavlink_request_stream(10u, 50u);
+        printf("GUARD bench: ATTITUDE stream resumed\n");
+      }
+    }
+#endif
     const uint32_t steps = s_mrac_steps;
     const uint64_t us = time_us_64();
     /* Measured against the hardware timer, not the tick counter: the tick
@@ -408,6 +462,12 @@ void console_task(void *pvParameters) {
            (unsigned long)s_mrac_stale, (unsigned long)s_mrac_nan);
     printf("IO: cmd=%+.4f rate=%+.4f xm=%+.4f rad/s\n", (double)s_mrac_last_cmd,
            (double)s_mrac_last_rate, (double)s_mrac_last_xm);
+    /* Stage 3 observability: guard state, authority in force, the value that
+     * would be transmitted, and how many steps have been in FAILSAFE. */
+    printf("GUARD: state=%s auth=%+.4f u=%+.4f failsafe_steps=%lu\n",
+           actuation::state_name((actuation::State)s_guard_state),
+           (double)s_guard_authority, (double)s_guard_u,
+           (unsigned long)s_guard_failsafe_count);
     /* Effective integration rate: steps/elapsed must equal 1/mean(dt).
      * If these two lines disagree, the dt fed to compute() is not the dt
      * the loop is actually running at. */

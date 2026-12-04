@@ -23,9 +23,11 @@ BUILD_ROOT="${PICO_BUILD_DIR:-/tmp/pico-mrac-build}"
 
 MODE=flight
 FLASH=0
+GUARD=0
 for arg in "$@"; do
     case "$arg" in
         --bench)  MODE=bench ;;
+        --guard)  GUARD=1 ; MODE=bench ;;
         --flight) MODE=flight ;;
         --flash)  FLASH=1 ;;
         -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
@@ -61,6 +63,7 @@ mkdir -p "$BUILD"
 
 DEFINE=""
 [ "$MODE" = bench ] && DEFINE="-DMRAC_BENCH_TEST_CMD=1"
+[ "$GUARD" -eq 1 ] && DEFINE="$DEFINE -DMRAC_BENCH_GUARD=1"
 
 echo "== configuring ($MODE)"
 cd "$BUILD" || exit 1
@@ -70,6 +73,9 @@ cmake -G Ninja -DPICO_BOARD=pico2_w -DPICO_PLATFORM=rp2350 $DEFINE "$BUILD_ROOT"
 grep -q "bench test-signal mode: ENABLED" /tmp/pico-cmake.log \
     && echo "   bench mode: ENABLED (shadow mode unchanged)" \
     || echo "   bench mode: off (command from RC7)"
+grep -q "bench guard mode: ENABLED" /tmp/pico-cmake.log \
+    && echo "   guard: ARMED for observation (transmit unchanged)" \
+    || echo "   guard: not armed"
 
 echo "== building"
 ninja >/tmp/pico-ninja.log 2>&1 || { echo "FAIL  build failed"; tail -20 /tmp/pico-ninja.log; exit 1; }

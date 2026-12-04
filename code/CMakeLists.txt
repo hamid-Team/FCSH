@@ -54,6 +54,17 @@ if(MRAC_BENCH_TEST_CMD)
         MRAC_BENCH_TEST_CMD=1)
 endif()
 
+# Stage 3 of docs/BENCH.md: arm the guard without transmitting. Lets the four
+# safety questions be watched on the aircraft (including FAILSAFE on cable
+# pull) while MRAC_TRANSMIT_ENABLED stays 0.
+#   cmake ... -DMRAC_BENCH_GUARD=1
+option(MRAC_BENCH_GUARD "Arm the actuation guard for bench observation; never transmits" OFF)
+if(MRAC_BENCH_GUARD)
+    message(STATUS "MRAC bench guard mode: ENABLED (transmit unchanged)")
+    target_compile_definitions(pico_mrac_controller PRIVATE
+        MRAC_BENCH_GUARD=1)
+endif()
+
 # Host-side tests (test/) are deliberately NOT part of the firmware build.
 # The test/pico_stub headers exist only for the Ubuntu host test runner.
 
