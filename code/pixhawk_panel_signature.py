@@ -1,29 +1,30 @@
 #!/usr/bin/env python3
-"""Identify which panel the connected Pixhawk is running, from its console.
+"""Check that the connected Pixhawk is running this repository's UserCode.cpp.
 
-The thesis (Chapter 29) asks whether the aircraft runs the tree in the
-repository. Two files can produce the panel's messages:
+Chapter 29 asked whether the aircraft runs the tree in the repository and, if
+not, what it runs instead. The honest answer turned out to be neither of the
+two things that question imagined: there is one UserCode.cpp, its output
+rotates through three items on a slow loop, and the only question worth asking
+of the console is whether *this build* is on the board.
 
-    code/UserCodePanel.cpp        the read-only test panel
-    ArduCopter/UserCode.cpp       the controller reference
+That is what this script answers, by looking for a marker the current source
+emits and an earlier build did not.
 
-They share eight of their ten message prefixes, so a glance at the console
-cannot tell them apart. Two prefixes separate them exactly:
+    A:R=        the 1 Hz attitude line, emitted only when the userhooks are
+                compiled in (they sat behind #ifdefs whose defines were
+                commented out in APM_Config.h, so older builds linked empty
+                functions and produced none of this)
+    Mode:       case 2 of the 0.2 Hz rotation, so it appears once per 15 s
+    CMP%u:      case 1 of the same rotation; at runtime prints CMP0:, CMP1:
+    Gp:         case 0 of the same rotation
 
-    CMP0: / CMP1:   only in UserCodePanel.cpp
-    Mode:           only in ArduCopter/UserCode.cpp
+The decisive marker is A:R=: it is the one line that cannot appear unless the
+panel is actually executing.
 
-This script captures STATUSTEXT for a fixed window, counts the prefixes, and
-says which file the aircraft matches. It also records the AUTOPILOT_VERSION so
-the result carries the firmware it was taken from.
-
-    ./pixhawk_panel_signature.py                    # 40 s, writes JSON
+    ./pixhawk_panel_signature.py                 # 40 s, writes JSON
     ./pixhawk_panel_signature.py --seconds 20
-    ./pixhawk_panel_signature.py --device /dev/ttyACM0 --out sig.json
 
-Requires pymavlink and a powered Pixhawk on USB.
-
-Exit codes: 0 identified, 1 no heartbeat, 2 inconclusive.
+Exit codes: 0 panel detected and running, 1 no heartbeat, 2 not detected.
 """
 
 import argparse
@@ -34,11 +35,17 @@ import time
 
 try:
     from pymavlink import mavutil
-except ImportError:
-    sys.exit("pymavlink missing:  pip3 install pymavlink")
+except ImportError:  # pragma: no cover - only without pymavlink
+    # Not sys.exit(): importing this module must not kill the caller, or its
+    # pure functions cannot be tested. main() reports the absence.
+    mavutil = None
 
-PANEL_ONLY = ("CMP0:", "CMP1:")
-CTRL_ONLY = ("Mode:",)
+# Emitted at 1 Hz only when the userhooks are compiled in.
+DECISIVE = ("A:R=",)
+
+# Emitted at 0.2 Hz, one item per 5 s, cycling through three cases. Their
+# presence is corroborating, not decisive: a 30 s capture may see only two.
+ROTATING = ("Gp:", "CMP0:", "Mode:")
 
 
 def capture(device, baud, seconds, out_path):
@@ -47,31 +54,24 @@ def capture(device, baud, seconds, out_path):
         print(f"FAIL  no heartbeat from {device}")
         return None
 
-    master.mav.command_long_send(
-        master.target_system,
-        master.target_component,
-        mavutil.mavlink.MAV_CMD_REQUEST_AUTOPILOT_CAPABILITIES,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-    )
-
     counts, version = {}, None
-    # Ask again until the reply arrives: one request can be dropped, especially
-    # while the panel is emitting its 1 Hz burst.
     next_req = time.time() + 3
     end = time.time() + seconds
     while time.time() < end:
         if version is None and time.time() >= next_req:
             master.mav.command_long_send(
-                master.target_system, master.target_component,
+                master.target_system,
+                master.target_component,
                 mavutil.mavlink.MAV_CMD_REQUEST_AUTOPILOT_CAPABILITIES,
-                0, 1, 0, 0, 0, 0, 0, 0)
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+            )
             next_req = time.time() + 3
         msg = master.recv_match(blocking=False)
         if not msg:
@@ -82,17 +82,18 @@ def capture(device, baud, seconds, out_path):
             version = f"{(fw >> 24) & 0xFF}.{(fw >> 16) & 0xFF}.{(fw >> 8) & 0xFF}"
         elif msg.get_type() == "STATUSTEXT":
             text = msg.text.strip()
-            key = text.split(":")[0] + ":" if ":" in text else text[:8]
-            counts[key] = counts.get(key, 0) + 1
+            for key in DECISIVE + ROTATING:
+                if text.startswith(key):
+                    counts[key] = counts.get(key, 0) + 1
 
     result = {
         "captured_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "device": device,
         "seconds": seconds,
         "autopilot_version": version,
-        "prefix_counts": counts,
-        "panel_markers": {k: counts.get(k, 0) for k in PANEL_ONLY},
-        "controller_markers": {k: counts.get(k, 0) for k in CTRL_ONLY},
+        "counts": counts,
+        "decisive": {k: counts.get(k, 0) for k in DECISIVE},
+        "rotating": {k: counts.get(k, 0) for k in ROTATING},
     }
     if out_path:
         os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
@@ -102,18 +103,36 @@ def capture(device, baud, seconds, out_path):
 
 
 def classify(result):
-    panel = sum(result["panel_markers"].values())
-    ctrl = sum(result["controller_markers"].values())
-    if panel and not ctrl:
-        return "code/UserCodePanel.cpp", "read-only test panel"
-    if ctrl and not panel:
-        return "ArduCopter/UserCode.cpp", "controller reference"
-    if not panel and not ctrl:
-        return None, "neither marker seen -- run longer, or the panel is not loaded"
-    return None, "both markers seen -- inconsistent, investigate"
+    """Return (verdict, explanation).
+
+    Verdict is 'running', 'silent' or 'absent'. The rotating items are
+    reported but never decide the outcome: they cycle over 15 s, so a short
+    capture legitimately sees only some of them, and reading absence as
+    evidence is what produced a wrong answer once already.
+    """
+    decisive = sum(result["decisive"].values())
+    rotating = sum(result["rotating"].values())
+
+    if decisive:
+        return "running", (
+            f"A:R= seen {result['decisive']['A:R=']}x: the userhooks are "
+            f"compiled in and the panel is executing "
+            f"({rotating} rotating-detail line(s) also seen)"
+        )
+    if rotating:
+        return "silent", (
+            "rotating detail seen but no A:R=: userhooks compiled in, yet the "
+            "1 Hz line is absent -- investigate the fast loop"
+        )
+    return "absent", (
+        "neither the 1 Hz line nor the rotating detail: the panel is not in "
+        "this firmware (check USERHOOK_* in APM_Config.h)"
+    )
 
 
 def main(argv=None):
+    if mavutil is None:
+        sys.exit("pymavlink missing:  pip3 install pymavlink")
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
@@ -128,19 +147,14 @@ def main(argv=None):
         return 1
 
     print(f"firmware: ArduCopter {result['autopilot_version']}")
-    print("prefixes:", ", ".join(f"{k}x{v}" for k, v in sorted(result["prefix_counts"].items())))
-    print(f"panel markers     {result['panel_markers']}")
-    print(f"controller markers {result['controller_markers']}")
+    print("counts:", ", ".join(f"{k}x{v}" for k, v in sorted(result["counts"].items())))
     print()
 
-    match, what = classify(result)
-    if match:
-        print(f"running: {match}  ({what})")
-        if args.out:
-            print(f"evidence: {args.out}")
-        return 0
-    print(f"inconclusive: {what}")
-    return 2
+    verdict, why = classify(result)
+    print(f"{verdict}: {why}")
+    if args.out:
+        print(f"evidence: {args.out}")
+    return 0 if verdict == "running" else 2
 
 
 if __name__ == "__main__":

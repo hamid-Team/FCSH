@@ -182,6 +182,18 @@ items were then read as belonging to different builds. The console showed
 items 1 and not 2, and the conclusion drawn was that the aircraft ran a
 different file. It did not.
 
+The check is reproducible, and the script now asks the right question. An
+earlier version of it looked for two mutually exclusive markers and reported
+``inconsistent'' on a healthy aircraft, because the rotating items were
+mistaken for evidence of different builds. It now treats \texttt{A:R=} --- the
+\SI{1}{\hertz} line that cannot appear unless the userhooks are compiled in
+--- as decisive, and reports the rotating detail as corroboration:
+
+\begin{lstlisting}[style=cout]
+running: A:R= seen 36x: the userhooks are compiled in and the panel is
+executing (8 rotating-detail line(s) also seen)
+\end{lstlisting}
+
 The corrected statement is therefore the original one, restated with its
 evidence: \emph{the aircraft was running this tree, with the user code
 compiled out}. The action the section recommends --- rebuilding and flashing

@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 
 SDR = Path(__file__).resolve().parent.parent / "code" / "sdr"
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "code"))
 sys.path.insert(0, str(SDR))
 
 import band3_sweep  # noqa: E402
@@ -188,3 +189,44 @@ def test_full_decision_survives_a_missing_ip_command(monkeypatch, tmp_path):
     row = lm.run_once(lm.load_policy(None), str(log))
     assert row["active"] is None
     assert log.exists() and log.read_text().strip()
+
+
+# ---------------------------------------------------------------------------
+# pixhawk_panel_signature -- the tool's own logic, on captured data
+# ---------------------------------------------------------------------------
+
+
+def test_panel_classifier_accepts_rotating_items_together():
+    """CMP0: and Mode: are cases 1 and 2 of ONE rotating panel, not evidence
+    of two different builds. An earlier version of the classifier treated them
+    as mutually exclusive and reported 'inconsistent' on a healthy aircraft.
+    """
+    import pixhawk_panel_signature as ps
+
+    result = {
+        "counts": {"A:R=": 36, "CMP0:": 3, "Gp:": 2, "Mode:": 3},
+        "decisive": {"A:R=": 36},
+        "rotating": {"Gp:": 2, "CMP0:": 3, "Mode:": 3},
+    }
+    verdict, _ = ps.classify(result)
+    assert verdict == "running", "rotating items together must not be 'inconsistent'"
+
+
+def test_panel_classifier_requires_the_1hz_line():
+    """Without A:R= the userhooks are compiled out, however many rotating
+    items happen to be seen."""
+    import pixhawk_panel_signature as ps
+
+    silent = {
+        "counts": {"CMP0:": 2},
+        "decisive": {"A:R=": 0},
+        "rotating": {"Gp:": 0, "CMP0:": 2, "Mode:": 0},
+    }
+    assert ps.classify(silent)[0] == "silent"
+
+    absent = {
+        "counts": {},
+        "decisive": {"A:R=": 0},
+        "rotating": {"Gp:": 0, "CMP0:": 0, "Mode:": 0},
+    }
+    assert ps.classify(absent)[0] == "absent"

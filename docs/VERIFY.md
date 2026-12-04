@@ -10,7 +10,7 @@ loudly rather than passing on nothing.
 | Repository | `scripts/verify.sh`               | Parity test (22 checks), Python models import and run                                                      | A check fails; prints **SKIP** if its input is absent |
 | Actuation guard | `code/run_actuation_guard.sh` | 33 checks: fail-safe on link loss, policy bounds, zero output when disarmed, bounded increment, authority ramp | any check fails |
 | Dependencies | `make deps-check` | the test group is declared only in `pyproject.toml` | a package list reappears in the workflow or a script |
-| Unit tests | `tests/` via `make test`          | 158 tests over every module plus the data files; coverage gate at 55 %                                       | Any test fails, or coverage drops below the threshold |
+| Unit tests | `tests/` via `make test`          | 157 tests over every module plus the data files; coverage gate at 55 %                                       | Any test fails, or coverage drops below the threshold |
 
 ## The one warning that is not a failure
 

@@ -1,0 +1,20 @@
+{
+ "captured_utc": "2026-12-04T01:25:52Z",
+ "device": "/dev/ttyACM0",
+ "seconds": 35.0,
+ "autopilot_version": "3.6.12",
+ "counts": {
+  "A:R=": 36,
+  "Mode:": 3,
+  "CMP0:": 3,
+  "Gp:": 2
+ },
+ "decisive": {
+  "A:R=": 36
+ },
+ "rotating": {
+  "Gp:": 2,
+  "CMP0:": 3,
+  "Mode:": 3
+ }
+}
