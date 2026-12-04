@@ -17,9 +17,11 @@ when the Pico stops sending, whether the Pixhawk can fall back, how the two
 control laws avoid fighting over one actuator, and what authority limit a
 validated-but-unflown law should be given.
 
-Those four questions now have executable answers. They live in
+Those four questions now have executable answers, with the numbers
+collected in \texttt{code/flight\_policy.h} so that each one can be argued
+against the airframe's own scale: They live in
 \texttt{code/actuation\_guard.h} as a state machine between the adaptive law
-and the transmitter, and in \texttt{code/test\_actuation\_guard.cpp} as 23
+and the transmitter, and in \texttt{code/test\_actuation\_guard.cpp} as 33
 assertions that run without hardware:
 
 \begin{center}

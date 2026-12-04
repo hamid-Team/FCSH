@@ -10,6 +10,7 @@
 // Exit code 0 only if every check passes.
 
 #include "../code/actuation_guard.h"
+#include "../code/flight_policy.h"
 
 #include <cmath>
 #include <cstdio>
@@ -189,6 +190,51 @@ static void reset_behaviour() {
   check(out.u == 0.0f, "reset clears authority");
 }
 
+// ---------------------------------------------------------------------------
+// The policy itself. These are the judgements behind the four numbers, stated
+// so that an edit which quietly breaks them fails here rather than in flight.
+// ---------------------------------------------------------------------------
+
+static void policy_is_sane() {
+    namespace P = policy;
+
+    // Q4: the authority is a small fraction of the largest command the
+    // controller is ever asked to track.
+    const float fraction = P::MAX_AUTHORITY_RAD_S / P::COMMAND_SCALE_RAD_S;
+    check(fraction <= P::MAX_PERMITTED_FRACTION,
+          "authority stays a small fraction of the command scale");
+    check(fraction > 0.0f, "authority is non-zero");
+
+    // A contribution of a few percent is visible in a log; below 1% it would
+    // not be distinguishable from gyro noise, above 25% it stops being a
+    // contribution and starts being a takeover.
+    check(fraction >= 0.01f, "authority is large enough to be measurable");
+    check(fraction <= 0.25f, "authority is far below a takeover");
+
+    // Q1: the timeout is short enough that a stale law cannot integrate
+    // against dead data for long.
+    check(P::LINK_TIMEOUT_MS <= P::MAX_PERMITTED_TIMEOUT_MS,
+          "link timeout is bounded");
+    check(P::LINK_TIMEOUT_MS >= 50u,
+          "link timeout is not so short it trips on jitter");
+
+    // Q4: the ramp reaches full authority in a time of the same order as the
+    // warm-up, so the two are understood together.
+    const float ramp_s = P::MAX_AUTHORITY_RAD_S / P::RAMP_RAD_S_PER_S;
+    const float warm_s = (float)P::WARMUP_MS / 1000.0f;
+    check(ramp_s >= 0.5f * warm_s && ramp_s <= 2.0f * warm_s,
+          "ramp time and warm-up are of the same order");
+
+    // The guard's own default must agree with the policy, or the firmware
+    // would be built with a different limit than the one tested.
+    check(std::fabs(MAX_AUTHORITY_RAD_S - P::MAX_AUTHORITY_RAD_S) < 1e-6f,
+          "actuation_guard default matches the policy");
+    check(LINK_TIMEOUT_MS == P::LINK_TIMEOUT_MS,
+          "actuation_guard timeout matches the policy");
+    check(WARMUP_MS == P::WARMUP_MS,
+          "actuation_guard warm-up matches the policy");
+}
+
 int main() {
   std::printf("actuation guard: the four questions of Chapter 29\n\n");
 
@@ -206,6 +252,9 @@ int main() {
 
   std::printf("reset\n");
   reset_behaviour();
+
+  std::printf("policy\n");
+  policy_is_sane();
 
   std::printf("\n%d checks, %d failures\n", g_pass + g_fail, g_fail);
   return g_fail == 0 ? 0 : 1;

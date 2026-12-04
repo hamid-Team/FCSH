@@ -8,7 +8,7 @@ loudly rather than passing on nothing.
 | Build      | `scripts/check_build.sh`          | 0 errors, 0 overfull boxes, 0 missing characters, 0 real undefined references, PDF newer than every source | Any of those is non-zero                              |
 | Errata     | `scripts/errata_index.py --check` | 25 retraction boxes, numbered c1–c25 with no gaps                                                          | A box is missing or misnumbered                       |
 | Repository | `scripts/verify.sh`               | Parity test (22 checks), Python models import and run                                                      | A check fails; prints **SKIP** if its input is absent |
-| Actuation guard | `code/run_actuation_guard.sh` | 23 checks: fail-safe on link loss, zero output when disarmed, bounded increment, authority ramp | any check fails |
+| Actuation guard | `code/run_actuation_guard.sh` | 33 checks: fail-safe on link loss, policy bounds, zero output when disarmed, bounded increment, authority ramp | any check fails |
 | Dependencies | `make deps-check` | the test group is declared only in `pyproject.toml` | a package list reappears in the workflow or a script |
 | Unit tests | `tests/` via `make test`          | 158 tests over every module plus the data files; coverage gate at 55 %                                       | Any test fails, or coverage drops below the threshold |
 

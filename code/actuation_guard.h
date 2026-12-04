@@ -25,6 +25,8 @@
 
 #include <cstdint>
 
+#include "flight_policy.h"
+
 namespace actuation {
 
 // ---- Policy constants -----------------------------------------------------
@@ -35,23 +37,23 @@ namespace actuation {
 // How long the guard waits for a fresh input before declaring the link lost.
 // Matches MAV_STALE_MS in main.cpp, so "stale for the controller" and "lost
 // for the guard" cannot disagree.
-constexpr uint32_t LINK_TIMEOUT_MS = 250;
+constexpr uint32_t LINK_TIMEOUT_MS = policy::LINK_TIMEOUT_MS;
 
 // How long the law may run before its own output is trusted at all. A gain
 // that has just been re-initialised is not yet meaningful.
-constexpr uint32_t WARMUP_MS = 1000;
+constexpr uint32_t WARMUP_MS = policy::WARMUP_MS;
 
 // The authority limit: the largest rate increment the Pico may add to the
 // Pixhawk's own command, in rad/s. This is deliberately small. The law is
 // bounded and no longer ratchets, but it has never been validated in flight,
 // and 0.05 rad/s is about 3 deg/s -- enough to be measurable in a log, too
 // small to overpower the autopilot's own loop.
-constexpr float MAX_AUTHORITY_RAD_S = 0.05f;
+constexpr float MAX_AUTHORITY_RAD_S = policy::MAX_AUTHORITY_RAD_S;
 
 // The rate at which authority is ramped in after the link becomes healthy.
 // A step from 0 to full authority is itself a disturbance; ramping gives the
 // Pixhawk's loop time to absorb it. Units: rad/s per second.
-constexpr float RAMP_RAD_S_PER_S = 0.05f;
+constexpr float RAMP_RAD_S_PER_S = policy::RAMP_RAD_S_PER_S;
 
 // ---- Guard state ----------------------------------------------------------
 
