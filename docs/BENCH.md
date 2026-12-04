@@ -108,6 +108,26 @@ startup. The hand-built frame is checked byte for byte against pymavlink in
 an intermediate version had the field order wrong and would have been dropped
 silently.
 
+**The fix worked.** After reflashing, tolerant measurement showed ATTITUDE at
+\SI{49.2}{Hz} on the link and the stale counter stopped incrementing entirely
+(0 new stale steps across 29 console lines). The loop now runs on live input.
+
+### Stage 2 result
+
+| | |
+|---|---|
+| The law executes at \SI{400}{Hz} | **yes** |
+| Inputs are fresh | **yes** — stale stopped incrementing |
+| The reference model follows the command | **yes**, \SI{0.599}{} of \SI{0.6}{rad/s} |
+| The gains adapt | **yes**, theta_x 1.33-2.14, theta_r 2.60-3.57 |
+| The output is bounded and NaN-free | **yes**, \|u\| <= 1.99 rad/s, nan=0 |
+| **The airframe follows the command** | **not testable** — it does not move |
+
+Measured rate spans \SI{0.0022}{rad/s}. Nothing drives the airframe: no motors
+are powered, the aircraft is not armed, and the Pico is in shadow mode. That
+is the expected bench state, and the observer now reports it as
+`static-plant` rather than as a control fault.
+
 ---
 
 ### The original stage description

@@ -169,12 +169,22 @@ def judge(stats, agreement=None, considered=0):
             f"the law produced output (|u| moved {u_range:.3f} rad/s) but there "
             f"were too few samples with a real command to test tracking"
         )
+    if rate_range < 0.02:
+        return "static-plant", (
+            f"the law runs correctly (|u| moved {u_range:.3f} rad/s, gains "
+            f"adapting, stale inputs low) but the airframe does not rotate at "
+            f"all: measured rate spans only {rate_range:.4f} rad/s. Nothing is "
+            f"driving it -- no motors, no arming, and the Pico is in shadow "
+            f"mode. This is the expected result on a bench; tracking cannot be "
+            f"tested until the aircraft can move."
+        )
     if agreement <= 0.6:
         return "open-loop", (
-            f"the law produces output (|u| moved {u_range:.3f} rad/s) and the "
-            f"gains adapt, but the measured rate follows the command in only "
-            f"{agreement*100:.0f}% of {considered} samples -- chance. The plant "
-            f"is not being driven: check that motors are connected and powered."
+            f"the airframe moves ({rate_range:.3f} rad/s) and the law produces "
+            f"output, but the rate follows the command in only "
+            f"{agreement*100:.0f}% of {considered} samples -- chance. The "
+            f"control path is not closed: check the sign and scale of the "
+            f"actuation path, not the law."
         )
     return "live", (
         f"rate follows the command in {agreement*100:.0f}% of {considered} "
@@ -221,6 +231,11 @@ def main(argv=None):
         print()
         print("  Stage 2 passed: the law computes and the plant follows it.")
         return 0
+    if verdict == "static-plant":
+        print()
+        print("  Stage 2 software: PASSED. The law runs against live input.")
+        print("  Stage 2 tracking:  not testable -- the airframe cannot move.")
+        return 2
     if verdict == "open-loop":
         print()
         print("  Stage 2 partial: the law computes, but tracking is untested")

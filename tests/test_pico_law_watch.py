@@ -95,11 +95,11 @@ def test_output_without_tracking_is_open_loop():
     live -- calling it live was the mistake this test pins."""
     st = stats(
         cm=[0.0, 0.3, 0.2],
-        cr=[0.0, 0.001, 0.001],
-        xm=[0.0, 0.12, 0.10],
+        cr=[0.0, 0.25, -0.10],
+        xm=[0.0, 0.29, 0.2],
         tx=[1.5, 1.6, 1.5],
         tr=[2.9, 3.0, 2.9],
-        u=[0.0, 0.004, 0.003],
+        u=[0.0, 1.4, 0.9],
     )
     verdict, why = w.judge(st, agreement=0.5, considered=20)
     assert verdict == "open-loop", why
@@ -119,6 +119,39 @@ def test_a_working_law_is_live():
     verdict, why = w.judge(st, agreement=0.9, considered=20)
     assert verdict == "live", why
     assert "follows the command" in why
+
+
+def test_static_plant_is_not_a_fault():
+    """Measured on the bench with the stream fix in place: inputs fresh (stale
+    stops incrementing), the law adapting, but the airframe cannot rotate
+    because no motors are connected. Reporting that as 'open-loop' invites a
+    search for a control bug; it is the expected state on a bench."""
+    st = stats(
+        cm=[0.0, 0.5, -0.5, 0.3],
+        cr=[0.0, 0.0005, -0.001, 0.0002],
+        xm=[0.0, 0.49, -0.49, 0.3],
+        tx=[1.3, 2.1, 1.5, 1.8],
+        tr=[2.6, 3.5, 2.9, 3.2],
+        u=[0.0, 1.9, -1.9, 1.1],
+    )
+    verdict, why = w.judge(st, agreement=0.52, considered=219)
+    assert verdict == "static-plant", why
+    assert "does not rotate" in why or "cannot move" in why
+
+
+def test_moving_plant_that_does_not_follow_is_open_loop():
+    """Here the airframe really does move, and the rate still does not follow
+    the command. That is a control-path fault, not a bench artefact."""
+    st = stats(
+        cm=[0.0, 0.5, -0.5, 0.3],
+        cr=[0.0, 0.4, -0.3, 0.1],
+        xm=[0.0, 0.49, -0.49, 0.3],
+        tx=[1.3, 2.1, 1.5, 1.8],
+        tr=[2.6, 3.5, 2.9, 3.2],
+        u=[0.0, 1.9, -1.9, 1.1],
+    )
+    verdict, why = w.judge(st, agreement=0.5, considered=100)
+    assert verdict == "open-loop", why
 
 
 def test_output_without_enough_samples_is_untested():
