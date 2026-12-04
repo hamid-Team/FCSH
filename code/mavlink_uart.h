@@ -85,6 +85,18 @@ void mavlink_send_heartbeat(void);
  * stream_id is a MAV_DATA_STREAM_* value, rate_hz the requested rate. */
 void mavlink_request_stream(uint8_t stream_id, uint16_t rate_hz);
 
+/* Ask the autopilot to hold a body roll rate, ignoring every other field.
+ *
+ * SET_ATTITUDE_TARGET (msgid 82) with type_mask 254: bit 0 (body roll rate)
+ * is used, bits 1-7 (pitch rate, yaw rate, reserved, thrust, attitude) are
+ * ignored. The autopilot's own attitude loop therefore stays in charge; the
+ * Pico contributes a bounded roll-rate increment on top of it.
+ *
+ * THRUST IS IGNORED, not set to a value: this node never commands thrust.
+ * roll_rate_rad_s is clamped by the caller (see actuation_guard.h). */
+void mavlink_send_roll_rate(float roll_rate_rad_s, uint32_t time_boot_ms,
+                            uint8_t target_system, uint8_t target_component);
+
 /* Diagnostics. rx_bytes distinguishes "nothing arrives on the wire" from
  * "bytes arrive but frames fail to parse". */
 typedef struct {

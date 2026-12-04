@@ -31,6 +31,8 @@
 /* CRC_EXTRA bytes for the frames we parse/send (common.xml v2.0) */
 #define CRC_EXTRA_HEARTBEAT 50u
 #define CRC_EXTRA_REQUEST_DATA_STREAM 148u
+#define MAV_MSGID_SET_ATTITUDE_TARGET_OUT 82u
+#define CRC_EXTRA_SET_ATTITUDE_TARGET 49u
 #define CRC_EXTRA_ATTITUDE 39u
 #define CRC_EXTRA_RC_CHANNELS 118u
 #define CRC_EXTRA_SET_ATTITUDE_TARGET 49u
@@ -118,6 +120,47 @@ void mavlink_request_stream(uint8_t stream_id, uint16_t rate_hz) {
   payload[4] = stream_id;
   payload[5] = 1u;          /* start_stop: 1 = start */
   mav_send(MAV_MSGID_REQUEST_DATA_STREAM, CRC_EXTRA_REQUEST_DATA_STREAM,
+           payload, sizeof(payload));
+}
+
+void mavlink_send_roll_rate(float roll_rate_rad_s, uint32_t time_boot_ms,
+                            uint8_t target_system, uint8_t target_component) {
+  /* SET_ATTITUDE_TARGET (82), payload 39 bytes, wire order:
+   *   time_boot_ms u32 @0
+   *   q[4]         f32 @4,8,12,16      (identity; ignored by type_mask)
+   *   body_roll_rate  f32 @20
+   *   body_pitch_rate f32 @24          (ignored)
+   *   body_yaw_rate   f32 @28          (ignored)
+   *   thrust          f32 @32          (ignored -- never commanded)
+   *   target_system   u8  @36
+   *   target_component u8 @37
+   *   type_mask       u8  @38
+   *
+   * Checked byte for byte against pymavlink in
+   * tests/test_mavlink_attitude_target.py.
+   *
+   * type_mask = 254 (0b11111110): every field is ignored except bit 0, which
+   * is body_roll_rate. The autopilot keeps its attitude loop. */
+  uint8_t payload[39];
+  memset(payload, 0, sizeof(payload));
+
+  /* time_boot_ms, little-endian */
+  payload[0] = (uint8_t)(time_boot_ms & 0xFFu);
+  payload[1] = (uint8_t)((time_boot_ms >> 8) & 0xFFu);
+  payload[2] = (uint8_t)((time_boot_ms >> 16) & 0xFFu);
+  payload[3] = (uint8_t)((time_boot_ms >> 24) & 0xFFu);
+
+  /* identity quaternion w=1: 0x3F800000 little-endian at offset 4 */
+  payload[4] = 0x00u; payload[5] = 0x00u; payload[6] = 0x80u; payload[7] = 0x3Fu;
+
+  float roll = roll_rate_rad_s;
+  memcpy(&payload[20], &roll, 4);   /* pitch, yaw, thrust left zero */
+
+  payload[36] = target_system;
+  payload[37] = target_component;
+  payload[38] = 254u;
+
+  mav_send(MAV_MSGID_SET_ATTITUDE_TARGET_OUT, CRC_EXTRA_SET_ATTITUDE_TARGET,
            payload, sizeof(payload));
 }
 

@@ -54,6 +54,27 @@ static_assert(configTICK_RATE_HZ % MRAC_LOOP_HZ == 0,
  * Pico has been validated against Pixhawk logs (PDF roadmap step 7). */
 #define MRAC_SHADOW_MODE 1
 
+/* Transmit the guarded output to the autopilot.
+ *
+ * This is a SECOND switch, deliberately separate from MRAC_SHADOW_MODE.
+ * Chapter 29 section 1 calls the signal path into the mixer "the point at
+ * which every safety question becomes real", so enabling it is not a side
+ * effect of another setting: both flags must be changed, and both defaults
+ * are off.
+ *
+ * With it 0, mavlink_send_roll_rate() is never called and the guarded value
+ * is published only. With it 1 and MRAC_SHADOW_MODE 0, the Pico sends a
+ * bounded roll-rate increment that the autopilot's own attitude loop still
+ * has to accept.
+ *
+ * Prerequisites before either flag is changed:
+ *   - a transmitter that can address a control channel, so the autopilot has
+ *     a real failsafe path underneath the Pico's
+ *   - the four answers in code/flight_policy.h agreed
+ *   - stage 3 of docs/BENCH.md performed: the guard driven through
+ *     DISARMED / WARMING / ACTIVE / FAILSAFE with actuation still off */
+#define MRAC_TRANSMIT_ENABLED 0
+
 /* --------------------------------------------------------------------------
  * Bench test-signal mode (MRAC_BENCH_TEST_CMD)
  *
@@ -272,11 +293,16 @@ void mrac_task(void *pvParameters) {
     (void)gated;
 
 #if MRAC_SHADOW_MODE
-    /* compute-only; real actuation is a later bring-up step */
+    /* compute-only: the guarded value is published, never sent */
+#elif MRAC_TRANSMIT_ENABLED
+    /* The guard has already clamped u to the authority limit and returns
+     * exactly 0 in FAILSAFE, so this cannot exceed what flight_policy.h
+     * permits nor outlive a lost link by more than LINK_TIMEOUT_MS. */
+    if (gated.state == actuation::State::ACTIVE) {
+      mavlink_send_roll_rate(gated.u, gin.now_ms, 1u, 1u);
+    }
 #else
-    /* TODO: transmit gated.u as a bounded increment on the autopilot's rate
-     * command. The guard has already clamped it and will return 0 within
-     * LINK_TIMEOUT_MS of losing the link. */
+    /* transmit disabled: computed and published only */
 #endif
 
     /* Publish counters for console_task. Kept as plain writes of atomic

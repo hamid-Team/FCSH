@@ -211,3 +211,55 @@ three. Two remain, and neither is code:
    in the loop.
 
 A bench run with the guard live is progress, not a green light.
+
+
+---
+
+## Stage 4 — the transmit path, built but not armed
+
+`SET_ATTITUDE_TARGET` is the message that would carry the Pico's output, and
+it is now implemented and verified — but it cannot fire by accident.
+
+### What exists
+
+| Piece | Where | State |
+|---|---|---|
+| `mavlink_send_roll_rate()` | `code/mavlink_uart.cpp` | built, frame checked byte for byte against pymavlink |
+| `MRAC_TRANSMIT_ENABLED` | `code/main.cpp` line 76 | **0** |
+| `MRAC_SHADOW_MODE` | `code/main.cpp` line 55 | **1** |
+| the call site | `mrac_task`, on `gated.state == ACTIVE` | preprocessed out while either flag is off |
+
+With both defaults as they are, the sender is not even linked into the
+firmware — confirmed by `nm`: `mavlink_send_roll_rate` is absent from both the
+flight and bench images. The code is present in the source and tested; it does
+not exist in the binary until a deliberate change is made.
+
+### Why rate-only, not attitude
+
+`type_mask = 254` (0b11111110) leaves **bit 0, body_roll_rate** as the only
+honoured field. Attitude, pitch rate, yaw rate and thrust are all masked out.
+
+That is what the guard was built for: a bounded *increment* on top of the
+autopilot's own attitude loop, not a takeover. Sending a quaternion would mean
+the Pico computing attitude — a much larger step that the thesis does not
+propose and the estimator does not support.
+
+`thrust` is masked out rather than set to a value. This node never commands
+thrust.
+
+### The three things that must be true before the flags change
+
+1. **A transmitter that can address a control channel.** The one on the bench
+   has six; the Pico's intended channel is RC7, which it does not have. Without
+   a real radio failsafe underneath, the Pico's failsafe is the only one.
+2. **The four numbers in `code/flight_policy.h` agreed**, not merely defaulted.
+3. **Stage 3 performed**: the guard driven through DISARMED / WARMING / ACTIVE
+   / FAILSAFE with actuation still off, watching that authority ramps,
+   clamps, and drops to zero on link loss.
+
+### What enabling it would not fix
+
+The aircraft still has no controller on it (c25): the Pixhawk runs the
+read-only panel. A Pixhawk that is not executing its own control law cannot
+accept a rate target meaningfully, so `SET_ATTITUDE_TARGET` from the Pico would
+be a message no loop acts on. The controller has to be loaded first.
