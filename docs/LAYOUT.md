@@ -21,6 +21,7 @@
 │   ├── REPRODUCE.md           the claim-to-command table
 │   ├── GIT.md                 remotes, auth, commits, CI, recovery
 │   ├── BENCH.md               first run with the guard live (not yet done)
+│   ├── PLANT_ID.md            measuring k and tau from a flight log
 │   ├── DOCKER.md              reproducing CI in a container
 │   └── LAYOUT.md              this file
 │

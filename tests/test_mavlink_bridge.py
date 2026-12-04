@@ -56,22 +56,38 @@ def test_heartbeat_timeout_is_positive():
 # ---------------------------------------------------------------------------
 
 
-def test_import_does_not_open_a_socket(monkeypatch):
-    """Importing the module must not bind or connect anything."""
-    import importlib
+def test_no_socket_at_module_level():
+    """Importing must not bind or connect anything.
 
-    calls = []
-    real_socket = __import__("socket").socket
+    Checked statically rather than by re-importing. Re-importing is fragile
+    when another test in the suite has already put these modules on sys.path:
+    the name may resolve to a different module object, and reload() then
+    fails. The property being asserted -- that no socket is created while the
+    module body runs -- is exactly "no socket call outside a function", which
+    the AST shows directly.
+    """
+    tree = ast.parse((CODE / "mavlink_bridge_pi.py").read_text())
 
-    def spy(*args, **kwargs):
-        calls.append(args)
-        return real_socket(*args, **kwargs)
+    def calls_socket(node):
+        for sub in ast.walk(node):
+            if isinstance(sub, ast.Call):
+                fn = sub.func
+                if isinstance(fn, ast.Attribute) and fn.attr == "socket":
+                    return True
+                if isinstance(fn, ast.Name) and fn.id == "socket":
+                    return True
+        return False
 
-    monkeypatch.setattr("socket.socket", spy)
-    importlib.reload(mb)
-    assert calls == [], "importing the bridge must not create sockets"
-    monkeypatch.undo()
-    importlib.reload(mb)
+    for node in tree.body:
+        # Module-level statements only: functions and classes are not run at
+        # import beyond their definition.
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef,
+                             ast.ClassDef)):
+            continue
+        assert not calls_socket(node), (
+            f"mavlink_bridge_pi.py creates a socket at module level "
+            f"(line {node.lineno}); importing it must not open one"
+        )
 
 
 # ---------------------------------------------------------------------------

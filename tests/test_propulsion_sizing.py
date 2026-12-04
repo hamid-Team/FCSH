@@ -25,10 +25,18 @@ import propulsion_sizing as ps  # noqa: E402
 # ---------------------------------------------------------------------------
 
 
-def test_import_has_no_side_effects(capsys):
-    import importlib
+def test_import_has_no_side_effects(capsys, monkeypatch):
+    """A first import must print nothing.
 
-    importlib.reload(ps)
+    Dropped from sys.modules and re-imported rather than reload()ed: another
+    test in the suite (test_imports.py) imports every module, and reload() of
+    a module imported through a different sys.path state fails.
+    """
+    import importlib
+    import sys
+
+    monkeypatch.delitem(sys.modules, "propulsion_sizing", raising=False)
+    importlib.import_module("propulsion_sizing")
     captured = capsys.readouterr()
     assert captured.out == "", "importing the module must not print"
 

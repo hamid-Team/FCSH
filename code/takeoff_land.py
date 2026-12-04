@@ -5,8 +5,15 @@
 # must not touch hardware, so that the command sequence can be unit-tested with
 # a fake link.
 
-from pymavlink import mavutil
 import time
+
+try:
+    from pymavlink import mavutil
+except ImportError:  # pragma: no cover - only without pymavlink
+    # Importing this module must not fail on a machine without pymavlink:
+    # the command sequence is testable with a fake link, and main() is the
+    # only caller that actually needs the real one.
+    mavutil = None
 
 DEVICE = "/dev/serial0"
 BAUD = 921600
@@ -54,6 +61,8 @@ def land(master):
 
 
 def main():
+    if mavutil is None:
+        raise SystemExit("pymavlink missing:  pip3 install pymavlink")
     master = connect()
     set_guided(master)
     time.sleep(1)
