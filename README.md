@@ -24,6 +24,8 @@ an honest index of everything that was retracted.
 | Reproduce a number       | [`docs/REPRODUCE.md`](docs/REPRODUCE.md)                 |
 | Push a change, or fix CI | [`docs/GIT.md`](docs/GIT.md)                             |
 | Reproduce CI locally     | [`docs/DOCKER.md`](docs/DOCKER.md)                       |
+| Rebuild the firmware     | [`docs/FIRMWARE_BUILD.md`](docs/FIRMWARE_BUILD.md)       |
+| Get the aircraft to arm  | [`docs/ARMING.md`](docs/ARMING.md)                       |
 | Know what is still wrong | [`NOTES/OPEN_WORK.md`](NOTES/OPEN_WORK.md)               |
 
 ## What this project is

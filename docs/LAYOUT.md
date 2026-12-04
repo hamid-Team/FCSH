@@ -22,6 +22,8 @@
 │   ├── GIT.md                 remotes, auth, commits, CI, recovery
 │   ├── BENCH.md               first run with the guard live (not yet done)
 │   ├── PLANT_ID.md            measuring k and tau from a flight log
+│   ├── FIRMWARE_BUILD.md      building ArduPilot 3.6 on a modern host
+│   ├── ARMING.md              the sequence that gets the aircraft to arm
 │   ├── DOCKER.md              reproducing CI in a container
 │   └── LAYOUT.md              this file
 │

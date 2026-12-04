@@ -1,0 +1,388 @@
+# ArduPilot 3.6.12 build fixes: Python 3.12, GCC 7, and the userhook config.
+# Superproject first, then each submodule that had to be patched.
+
+diff --git a/ArduCopter/APM_Config.h b/ArduCopter/APM_Config.h
+index 8b967d6..e3ac020 100644
+--- a/ArduCopter/APM_Config.h
++++ b/ArduCopter/APM_Config.h
+@@ -60,9 +60,9 @@
+ //#define USERHOOK_VARIABLES "UserVariables.h"
+ // Put your custom code into the UserCode.cpp with function names matching those listed below and ensure the appropriate #define below is uncommented below
+ //#define USERHOOK_INIT userhook_init();                      // for code to be run once at startup
+-//#define USERHOOK_FASTLOOP userhook_FastLoop();            // for code to be run at 100hz
+-//#define USERHOOK_50HZLOOP userhook_50Hz();                  // for code to be run at 50hz
++#define USERHOOK_FASTLOOP userhook_FastLoop();            // for code to be run at 100hz
++#define USERHOOK_50HZLOOP userhook_50Hz();                  // for code to be run at 50hz
+ //#define USERHOOK_MEDIUMLOOP userhook_MediumLoop();        // for code to be run at 10hz
+-//#define USERHOOK_SLOWLOOP userhook_SlowLoop();            // for code to be run at 3.3hz
+-//#define USERHOOK_SUPERSLOWLOOP userhook_SuperSlowLoop();  // for code to be run at 1hz
++#define USERHOOK_SLOWLOOP userhook_SlowLoop();            // for code to be run at 3.3hz
++#define USERHOOK_SUPERSLOWLOOP userhook_SuperSlowLoop();  // for code to be run at 1hz
+ //#define USERHOOK_AUXSWITCH ENABLED                        // for code to handle user aux switches
+diff --git a/ArduCopter/UserCode.cpp b/ArduCopter/UserCode.cpp
+index 46070d4..9c24928 100644
+--- a/ArduCopter/UserCode.cpp
++++ b/ArduCopter/UserCode.cpp
+@@ -1,61 +1,193 @@
++// ============================================================
++// UserCode.cpp -- Complete Module Test Panel
++// Target: ArduCopter V3.6.12 on Pixhawk 2.4.8 (FMUv2)
++// Tests: AHRS, EKF, GPS, Motors, Battery, Rangefinder, Gimbal,
++//        Compass (multi-instance), Flight Mode
++// ============================================================
++// READ-ONLY. Does not command any actuator.
++// ============================================================
+ #include "Copter.h"
++#include <AP_RangeFinder/AP_RangeFinder.h>
++#include <AP_RangeFinder/RangeFinder_Backend.h>
+ 
+-#ifdef USERHOOK_INIT
+-void Copter::userhook_init()
+-{
+-    // put your initialisation code here
+-    // this will be called once at start-up
++// ---- Tunables ----
++#define BATT_LOW_FAST_VOLT      10.5f
++#define REPORT_INTERVAL_MS      1000     // 1 Hz fast panel
++#define SLOW_REPORT_INTERVAL_MS 5000     // 0.2 Hz rotating detail
++
++// ---- String helpers ----
++static const char* gps_status_str(AP_GPS::GPS_Status s) {
++    switch (s) {
++        case AP_GPS::NO_GPS:             return "NO_GPS";
++        case AP_GPS::NO_FIX:             return "NO_FIX";
++        case AP_GPS::GPS_OK_FIX_2D:      return "2D";
++        case AP_GPS::GPS_OK_FIX_3D:      return "3D";
++        case AP_GPS::GPS_OK_FIX_3D_DGPS: return "3D_DGPS";
++        case AP_GPS::GPS_OK_FIX_3D_RTK_FLOAT: return "3D_RTK_F";
++        case AP_GPS::GPS_OK_FIX_3D_RTK_FIXED: return "3D_RTK_X";
++        default:                         return "?";
++    }
++}
++
++static const char* rng_status_str(RangeFinder::RangeFinder_Status s) {
++    switch (s) {
++        case RangeFinder::RangeFinder_NotConnected:   return "NC";
++        case RangeFinder::RangeFinder_NoData:         return "NODATA";
++        case RangeFinder::RangeFinder_OutOfRangeLow:  return "LOW";
++        case RangeFinder::RangeFinder_OutOfRangeHigh: return "HIGH";
++        case RangeFinder::RangeFinder_Good:           return "OK";
++        default:                                         return "?";
++    }
+ }
+-#endif
+ 
++// Per-compass status character:
++//   D = dead (not healthy)
++//   L = healthy but field < 150 mG (weak / shielded / sensor problem)
++//   H = healthy but field > 1500 mG (interference)
++//   K = healthy and field in normal range 150..1500 mG
++static char compass_status_char(const Compass &cmp, uint8_t i) {
++    if (!cmp.healthy(i)) return 'D';
++    float mag = cmp.get_field(i).length();   // milligauss
++    if (mag < 150.0f)  return 'L';
++    if (mag > 1500.0f) return 'H';
++    return 'K';
++}
++
++// ============================================================
++// FAST LOOP (400 Hz): battery watchdog only
++// ============================================================
+ #ifdef USERHOOK_FASTLOOP
+-void Copter::userhook_FastLoop()
+-{
+-    // put your 100Hz code here
++void Copter::userhook_FastLoop() {
++    static uint32_t last_warn = 0;
++    if (AP_HAL::millis() - last_warn > 2000) {
++        float v = battery.voltage();
++        if (v > 0.1f && v < BATT_LOW_FAST_VOLT) {
++            last_warn = AP_HAL::millis();
++            gcs().send_text(MAV_SEVERITY_WARNING, "BATT LOW: %.2fV", (double)v);
++        }
++    }
+ }
+ #endif
+ 
++// ============================================================
++// 50 Hz HOOK: 1 Hz panel + 0.2 Hz rotating detail
++// ============================================================
+ #ifdef USERHOOK_50HZLOOP
+-void Copter::userhook_50Hz()
+-{
+-    // put your 50Hz code here
++void Copter::userhook_50Hz() {
++    static uint32_t last_report = 0;
++    static uint32_t last_slow   = 0;
++    static uint8_t  slow_idx    = 0;
++
++    uint32_t now = AP_HAL::millis();
++    if (now - last_report < REPORT_INTERVAL_MS) return;
++    last_report = now;
++
++    // ---------- 1 Hz fast panel ----------
++
++    // 1) Attitude + EKF health
++    gcs().send_text(MAV_SEVERITY_INFO, "A:R=%.2f P=%.2f Y=%.2f EKF=%d",
++        (double)ahrs.roll, (double)ahrs.pitch, (double)ahrs.yaw,
++        (int)ahrs.healthy());
++
++    // 2) Rangefinder (TF-Luna)
++    if (rangefinder.num_sensors() > 0) {
++        AP_RangeFinder_Backend *rng = rangefinder.get_backend(0);
++        if (rng != nullptr) {
++            gcs().send_text(MAV_SEVERITY_INFO, "RNG:%.2fm %s",
++                (double)rng->distance_cm() / 100.0,
++                rng_status_str(rng->status()));
++        } else {
++            gcs().send_text(MAV_SEVERITY_INFO, "RNG: no backend");
++        }
++    } else {
++        gcs().send_text(MAV_SEVERITY_INFO, "RNG: not configured");
++    }
++
++    // 3) RC channels 6/7 and the actual AUX1/AUX2 outputs
++    //    rc_index: ch6 = 5, ch7 = 6 (0-based)
++    //    k_rcin6/k_rcin7 = function IDs for the pass-through mapping
++    uint16_t rc6  = hal.rcin->read(5);
++    uint16_t rc7  = hal.rcin->read(6);
++    // 3.6 API: get_output_pwm(function, &value) returns a bool.
++    uint16_t aux1 = 0, aux2 = 0;
++    (void)SRV_Channels::get_output_pwm(SRV_Channel::k_rcin7, aux1);
++    (void)SRV_Channels::get_output_pwm(SRV_Channel::k_rcin6, aux2);
++    gcs().send_text(MAV_SEVERITY_INFO, "GMB:RC6=%u RC7=%u A1=%u A2=%u",
++        (unsigned)rc6, (unsigned)rc7, (unsigned)aux1, (unsigned)aux2);
++
++    // 4) Motors
++    // get_throttle_out() does not exist in 3.6.12 (errata c14), so the
++    // throttle is omitted rather than faked from a different quantity.
++    gcs().send_text(MAV_SEVERITY_INFO, "M:arm=%d spool=%d",
++        (int)motors->armed(),
++        (int)motors->get_desired_spool_state());
++
++    // 5) Battery
++    gcs().send_text(MAV_SEVERITY_INFO, "B:%.2fV %.2fA %d%%",
++        (double)battery.voltage(),
++        (double)battery.current_amps(),
++        (int)battery.capacity_remaining_pct());
++
++    // 6) Compass summary: per-instance health + field of first healthy
++    uint8_t nc = compass.get_count();
++    char hs[8] = {0};
++    for (uint8_t i = 0; i < nc && i < 7; i++) hs[i] = compass_status_char(compass, i);
++    float best_mag = 0.0f;
++    uint32_t best_age_ms = 0;
++    for (uint8_t i = 0; i < nc; i++) {
++        if (compass.healthy(i)) {
++            best_mag = compass.get_field(i).length();
++            best_age_ms = (AP_HAL::micros() - compass.last_update_usec(i)) / 1000;
++            break;
++        }
++    }
++    gcs().send_text(MAV_SEVERITY_INFO, "CMP:n=%u [%s] mG=%.0f age=%u",
++        (unsigned)nc, hs, (double)best_mag, (unsigned)best_age_ms);
++
++    // ---------- 0.2 Hz rotating detail ----------
++    if (now - last_slow < SLOW_REPORT_INTERVAL_MS) return;
++    last_slow = now;
++
++    switch (slow_idx++ % 3) {
++        case 0: {   // GPS detail
++            const Location &loc = gps.location();
++            gcs().send_text(MAV_SEVERITY_INFO, "G:%s sats=%d",
++                gps_status_str(gps.status()), (int)gps.num_sats());
++            gcs().send_text(MAV_SEVERITY_INFO, "Gp:%.7f,%.7f",
++                (double)(loc.lat * 1e-7), (double)(loc.lng * 1e-7));
++            break;
++        }
++        case 1: {   // Per-compass detail
++            for (uint8_t i = 0; i < nc && i < 3; i++) {
++                float mag = compass.healthy(i)
++                            ? compass.get_field(i).length() : 0.0f;
++                uint32_t age = compass.healthy(i)
++                            ? (AP_HAL::micros() - compass.last_update_usec(i)) / 1000
++                            : 0;
++                gcs().send_text(MAV_SEVERITY_INFO, "CMP%u: h=%d mG=%.0f age=%u",
++                    (unsigned)i, (int)compass.healthy(i),
++                    (double)mag, (unsigned)age);
++            }
++            break;
++        }
++        case 2: {   // Mode + loop rate
++            gcs().send_text(MAV_SEVERITY_INFO, "Mode:%d %s loop=%uHz",
++                (int)control_mode,
++                flightmode->name4(),
++                (unsigned)scheduler.get_loop_rate_hz());
++            break;
++        }
++    }
+ }
+ #endif
+ 
++// ---------- Other hooks kept empty ----------
+ #ifdef USERHOOK_MEDIUMLOOP
+-void Copter::userhook_MediumLoop()
+-{
+-    // put your 10Hz code here
+-}
++void Copter::userhook_MediumLoop() {}
+ #endif
+-
+ #ifdef USERHOOK_SLOWLOOP
+-void Copter::userhook_SlowLoop()
+-{
+-    // put your 3.3Hz code here
+-}
++void Copter::userhook_SlowLoop() {}
+ #endif
+-
+ #ifdef USERHOOK_SUPERSLOWLOOP
+-void Copter::userhook_SuperSlowLoop()
+-{
+-    // put your 1Hz code here
+-}
+-#endif
+-
+-#ifdef USERHOOK_AUXSWITCH
+-void Copter::userhook_auxSwitch1(uint8_t ch_flag)
+-{
+-    // put your aux switch #1 handler here (CHx_OPT = 47)
+-}
+-
+-void Copter::userhook_auxSwitch2(uint8_t ch_flag)
+-{
+-    // put your aux switch #2 handler here (CHx_OPT = 48)
+-}
+-
+-void Copter::userhook_auxSwitch3(uint8_t ch_flag)
+-{
+-    // put your aux switch #3 handler here (CHx_OPT = 49)
+-}
++void Copter::userhook_SuperSlowLoop() {}
+ #endif
+
+# ---- submodule modules/waf ----
+diff --git a/waflib/Context.py b/waflib/Context.py
+index fc82ffaf..a7fc05be 100644
+--- a/waflib/Context.py
++++ b/waflib/Context.py
+@@ -6,7 +6,18 @@
+ Classes and functions enabling the command system
+ """
+ 
+-import os, re, imp, sys
++import os, re, sys
++# Python 3.12 removed `imp`. waf (ArduPilot 3.6 era) uses exactly one of its
++# functions; provide it from types so the 2018 waf runs on a modern Python.
++try:
++	import imp
++except ImportError:  # pragma: no cover
++	import types
++	class _ImpShim:
++		@staticmethod
++		def new_module(name):
++			return types.ModuleType(name)
++	imp = _ImpShim()
+ from waflib import Utils, Errors, Logs
+ import waflib.Node
+ 
+@@ -267,7 +278,7 @@ class Context(ctx):
+ 				cache[node] = True
+ 				self.pre_recurse(node)
+ 				try:
+-					function_code = node.read('rU', encoding)
++					function_code = node.read('r', encoding)
+ 					exec(compile(function_code, node.abspath(), 'exec'), self.exec_dict)
+ 				finally:
+ 					self.post_recurse(node)
+@@ -649,7 +660,7 @@ def load_module(path, encoding=None):
+ 
+ 	module = imp.new_module(WSCRIPT_FILE)
+ 	try:
+-		code = Utils.readf(path, m='rU', encoding=encoding)
++		code = Utils.readf(path, m='r', encoding=encoding)
+ 	except EnvironmentError:
+ 		raise Errors.WafError('Could not read the file %r' % path)
+ 
+diff --git a/waflib/Node.py b/waflib/Node.py
+index 380470c9..7248706b 100644
+--- a/waflib/Node.py
++++ b/waflib/Node.py
+@@ -587,7 +587,10 @@ class Node(object):
+ 					if maxdepth:
+ 						for k in node.ant_iter(accept=accept, maxdepth=maxdepth - 1, pats=npats, dir=dir, src=src, remove=remove):
+ 							yield k
+-		raise StopIteration
++		# Python 3.7 (PEP 479) turns StopIteration raised inside a generator
++		# into RuntimeError. Falling off the end of the generator is the
++		# portable way to terminate it.
++		return
+ 
+ 	def ant_glob(self, *k, **kw):
+ 		"""
+diff --git a/waflib/Task.py b/waflib/Task.py
+index c38db31b..8d1e214f 100644
+--- a/waflib/Task.py
++++ b/waflib/Task.py
+@@ -412,7 +412,10 @@ class TaskBase(evil):
+ 			return 'task in %r was not executed for some reason: %r' % (name, self)
+ 		elif self.hasrun == CRASHED:
+ 			if isinstance(msg, str):
+-				txt = cmd
++				# Upstream waf used a bare `cmd` here, which is undefined on
++				# this path -- so a failing task crashed the error reporter
++				# and hid the real error. `msg` is the command string.
++				txt = msg
+ 			else:
+ 				txt = ' '.join(repr(x) if ' ' in x else x for x in msg)
+ 
+diff --git a/waflib/Utils.py b/waflib/Utils.py
+index 04ce8d05..ee9eaff0 100644
+--- a/waflib/Utils.py
++++ b/waflib/Utils.py
+@@ -191,6 +191,11 @@ def readf(fname, m='r', encoding='ISO8859-1'):
+ 	:return: Content of the file
+ 	"""
+ 
++	# Python 3.11 removed the 'U' (universal newlines) mode flag, which this
++	# 2018-era waf still passes. Dropping it gives the same behaviour: text
++	# mode already translates newlines on every platform that matters here.
++	if 'U' in m:
++		m = m.replace('U', '')
+ 	if sys.hexversion > 0x3000000 and not 'b' in m:
+ 		m += 'b'
+ 		f = open(fname, m)
+
+# ---- submodule modules/uavcan ----
+diff --git a/libuavcan/dsdl_compiler/libuavcan_dsdl_compiler/__init__.py b/libuavcan/dsdl_compiler/libuavcan_dsdl_compiler/__init__.py
+index 04c2f3bf..01f51ba2 100644
+--- a/libuavcan/dsdl_compiler/libuavcan_dsdl_compiler/__init__.py
++++ b/libuavcan/dsdl_compiler/libuavcan_dsdl_compiler/__init__.py
+@@ -297,7 +297,12 @@ def make_template_expander(filename):
+         def enum_last_value(iterable, start=0):
+             it = iter(iterable)
+             count = start
+-            last = next(it)
++            # Python 3.7 (PEP 479): StopIteration escaping a generator becomes
++            # RuntimeError. An empty iterable must simply produce nothing.
++            try:
++                last = next(it)
++            except StopIteration:
++                return
+             for val in it:
+                 yield count, False, last
+                 last = val
+diff --git a/libuavcan/dsdl_compiler/pyuavcan b/libuavcan/dsdl_compiler/pyuavcan
+--- a/libuavcan/dsdl_compiler/pyuavcan
++++ b/libuavcan/dsdl_compiler/pyuavcan
+@@ -1 +1 @@
+-Subproject commit c58477a644d20ccf95a20c151f3a0402f271c3b8
++Subproject commit c58477a644d20ccf95a20c151f3a0402f271c3b8-dirty
+
+# ---- submodule modules/mavlink ----
+diff --git a/pymavlink b/pymavlink
+--- a/pymavlink
++++ b/pymavlink
+@@ -1 +1 @@
+-Subproject commit f55377066e5f5dba2c63b7a5d116454b1b0ce303
++Subproject commit f55377066e5f5dba2c63b7a5d116454b1b0ce303-dirty
