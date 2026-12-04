@@ -1,0 +1,177 @@
+#!/usr/bin/env python3
+"""Watch the Pico's adaptive law while the aircraft is moved by hand.
+
+Stage 2 of docs/BENCH.md. The Pico is in shadow mode, so nothing it computes
+reaches an actuator; the question is whether the law is *live* -- whether its
+internal state responds to real motion or sits at its initial values.
+
+The Pico publishes six NAMED_VALUE_FLOAT messages at 10 Hz (main.cpp):
+
+    mrac_cm   commanded roll rate, rad/s
+    mrac_cr   measured roll rate from ATTITUDE, rad/s
+    mrac_xm   reference-model state
+    mrac_tx   adaptive gain on the tracking error (theta_x)
+    mrac_tr   adaptive gain on the command (theta_r)
+    mrac_u    the law's output, rad/s -- computed and discarded
+
+Usage:
+
+    ./pico_law_watch.py                     # 30 s summary
+    ./pico_law_watch.py --seconds 60
+    ./pico_law_watch.py --move              # prompts you to rotate the aircraft
+
+Exit codes: 0 law is live, 1 no Pico data, 2 law appears frozen.
+"""
+
+import argparse
+import statistics
+import sys
+import time
+
+try:
+    from pymavlink import mavutil
+except ImportError:  # pragma: no cover
+    mavutil = None
+
+TRACKED = ("mrac_cm", "mrac_cr", "mrac_xm", "mrac_tx", "mrac_tr", "mrac_u")
+
+
+def collect(device, baud, seconds):
+    master = mavutil.mavlink_connection(device, baud=baud)
+    if master.wait_heartbeat(timeout=15) is None:
+        return None, "no heartbeat from the Pixhawk"
+
+    # The Pico's values reach us through the Pixhawk's SERIAL4 forwarding,
+    # so the stream has to be requested on this link.
+    master.mav.request_data_stream_send(
+        master.target_system, master.target_component, mavutil.mavlink.MAV_DATA_STREAM_ALL, 10, 1
+    )
+
+    series = {k: [] for k in TRACKED}
+    stamps = {k: [] for k in TRACKED}
+    t0 = time.time()
+    while time.time() - t0 < seconds:
+        msg = master.recv_match(blocking=False)
+        if not msg:
+            time.sleep(0.005)
+            continue
+        if msg.get_type() == "NAMED_VALUE_FLOAT":
+            name = msg.name.strip("\x00")
+            if name in series:
+                series[name].append(msg.value)
+                stamps[name].append(time.time() - t0)
+    return series, None
+
+
+def summarise(series):
+    print(f"{'value':10s} {'n':>5s} {'min':>10s} {'max':>10s} {'range':>10s} {'last':>10s}")
+    print("-" * 60)
+    stats = {}
+    for k in TRACKED:
+        v = series[k]
+        if not v:
+            print(f"{k:10s} {'0':>5s}   (no data)")
+            stats[k] = None
+            continue
+        lo, hi = min(v), max(v)
+        stats[k] = (lo, hi, v[-1], len(v))
+        print(f"{k:10s} {len(v):5d} {lo:+10.5f} {hi:+10.5f} {hi - lo:10.5f} {v[-1]:+10.5f}")
+    return stats
+
+
+def judge(stats):
+    """Return (verdict, explanation).
+
+    A live law is one whose output responds to the measured rate. A frozen
+    law reports plausible values that never change -- which is exactly what
+    a controller whose fast loop has stopped would look like.
+    """
+    cr = stats["mrac_cr"]
+    u = stats["mrac_u"]
+    tx = stats["mrac_tx"]
+
+    if not cr or not u:
+        return "nodata", "the Pico is publishing no values"
+    if cr[3] < 20:
+        return "nodata", f"only {cr[3]} samples of mrac_cr in the window"
+
+    cm = stats["mrac_cm"]
+    xm = stats["mrac_xm"]
+    rate_range = cr[1] - cr[0]
+    u_range = u[1] - u[0]
+    tx_range = (tx[1] - tx[0]) if tx else 0.0
+    cmd_range = (cm[1] - cm[0]) if cm else 0.0
+    xm_range = (xm[1] - xm[0]) if xm else 0.0
+
+    # A zero command is not a fault: xm is driven by the command alone, and
+    # theta_x adapts on xm as its regressor (that is what removed the ratchet).
+    # With cmd = 0 the reference model never moves, so the gain cannot adapt
+    # and u stays exactly zero by construction. Reporting that as "frozen"
+    # would send someone looking for a bug that is not there.
+    if cmd_range < 1e-6 and xm_range < 1e-6:
+        return "inert", (
+            "no command is being issued (mrac_cm is identically zero), so the "
+            "reference model stays at xm=0, theta_x cannot adapt, and u is zero "
+            "by design. This is the state the firmware documents: RC7 absent "
+            "means no stimulus. Bind the transmitter, or build with "
+            "-DMRAC_BENCH_TEST_CMD=1, to exercise the law."
+        )
+
+    if rate_range < 1e-4:
+        return "still", (
+            "a command is present but the measured rate never changed -- the "
+            "aircraft was not moved, so there was nothing to track."
+        )
+    if u_range < 1e-6:
+        return "frozen", (
+            f"a command moved over {cmd_range:.3f} rad/s and the measured rate "
+            f"over {rate_range:.3f}, but the output did not move at all -- "
+            f"the law is not responding"
+        )
+    return "live", (
+        f"rate moved {rate_range:.3f} rad/s, output moved {u_range:.5f} rad/s, "
+        f"theta_x moved {tx_range:.5f}"
+    )
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    ap.add_argument("--device", default="/dev/ttyACM0")
+    ap.add_argument("--baud", type=int, default=115200)
+    ap.add_argument("--seconds", type=float, default=30.0)
+    ap.add_argument(
+        "--move", action="store_true", help="wait for you to rotate the aircraft, then measure"
+    )
+    args = ap.parse_args(argv)
+
+    if mavutil is None:
+        sys.exit("pymavlink missing:  pip3 install pymavlink")
+
+    if args.move:
+        print("Rotate the aircraft about its roll axis by hand when prompted.")
+        print("Nothing is actuated: the Pico is in shadow mode.")
+        input("Press Enter, then roll the aircraft left and right for the window...")
+
+    series, err = collect(args.device, args.baud, args.seconds)
+    if err:
+        print(f"FAIL  {err}")
+        return 1
+
+    stats = summarise(series)
+    verdict, why = judge(stats)
+    print()
+    print(f"{verdict}: {why}")
+
+    if verdict == "live":
+        print()
+        print("  Stage 2 passed: the law computes against real motion.")
+        return 0
+    if verdict == "nodata":
+        return 1
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

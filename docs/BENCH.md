@@ -36,6 +36,48 @@ measuring your code.
 
 ## Stage 2 — the law computes, and is still silent
 
+**Status: performed 2026-12-04. The law runs; the command path is untested.**
+
+The Pico was wired to the Pixhawk on UART1 (GP4 TX → SERIAL4 pin 3, GP5 RX →
+SERIAL4 pin 2, GND → pin 6, 5 V **not** connected) and `SERIAL4` was already
+configured `PROTOCOL = 2`, `BAUD = 115`. All six `NAMED_VALUE_FLOAT` values
+arrived at 10 Hz, 206 samples in 20 s.
+
+What the measurement showed, and why it is not a fault:
+
+| Value | Reading | Why |
+|---|---|---|
+| `mrac_cm` | 0.00000 | RC7 absent, bench mode off — no command |
+| `mrac_xm` | 0.00000 | the reference model is driven by the command alone |
+| `mrac_tx` | 0.00000 | the regressor is `xm`; at zero it cannot adapt |
+| `mrac_tr` | 1.00001 | the adaptation is alive, acting on a zero regressor |
+| `mrac_u` | 0.00000 | `u = theta_x·rate + theta_r·cmd` = 0 |
+
+With `cmd = 0` the reference model stays pinned and the gain cannot move. That
+is the designed behaviour introduced to remove the ratchet (the regressor is
+`xm`, not `current_rate`), and the firmware's own comment predicts it: *"with
+RC7 sitting centred at 1500 the command is identically 0.0, so xm stays pinned
+at 0"*.
+
+The first version of `code/pico_law_watch.py` called this **frozen**, which
+was wrong and would have sent someone looking for a bug that is not there. It
+now reports **inert** and says why. Seven tests pin the distinction between
+inert (no command), still (command, no motion), frozen (command and motion,
+no output) and live.
+
+**What is proven:** the Pico runs, its law executes every loop iteration, the
+UART to the Pixhawk carries MAVLink both ways, and the published values are
+consistent with the law's algebra.
+
+**What is not proven:** that the law tracks a command. That needs either a
+bound transmitter (RC7) or `-DMRAC_BENCH_TEST_CMD=1`. The bench-mode build
+was deliberately not taken, so that the command path is exercised by the
+radio it will actually use.
+
+---
+
+### The original stage description
+
 With the Pico on the link:
 
 ```

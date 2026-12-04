@@ -18,6 +18,7 @@ none of them can be mistaken for an oversight.
 | Item                                                  | Why it is open                                                                      |
 | ----------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | The Pico's controller never actuated an ESC           | Shadow mode by design. The parity test proves the arithmetic; nothing proves flight |
+| The Pico's law is live on the aircraft but untested against a command | Measured 2026-12-04: all six NAMED_VALUE_FLOAT arrive at 10 Hz, but with no RC7 the command is zero so theta_x cannot adapt. Needs a bound transmitter or a bench-mode build |
 | The Pixhawk panel had never run until 2026-12-03      | Every `userhook` was behind an `#ifdef` whose define was commented out in `APM_Config.h`; the build linked empty functions. Fixed, reflashed, panel verified running |
 | Pi Zero never completed an end-to-end `SERIAL2` proof | Needs wiring and a Pixhawk power cycle for `SERIAL2_BAUD=921`                       |
 | No aerial-UE characterisation                         | Tool exists (`code/sdr/aerial_ue_bench.py`); needs a live `ppp0`                    |

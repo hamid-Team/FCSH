@@ -11,7 +11,7 @@ loudly rather than passing on nothing.
 | Actuation guard | `code/run_actuation_guard.sh` | 33 checks: fail-safe on link loss, policy bounds, zero output when disarmed, bounded increment, authority ramp | any check fails |
 | Dependencies | `make deps-check` | the test group is declared only in `pyproject.toml` | a package list reappears in the workflow or a script |
 | Import safety | `tests/test_imports.py` | every module imports without hardware, without `sys.exit()`, without blocking | any module fails |
-| Unit tests | `tests/` via `make test`          | 207 tests over every module plus the data files; coverage gate at 55 %                                       | Any test fails, or coverage drops below the threshold |
+| Unit tests | `tests/` via `make test`          | 216 tests over every module plus the data files; coverage gate at 55 %                                       | Any test fails, or coverage drops below the threshold |
 
 ## The one warning that is not a failure
 
