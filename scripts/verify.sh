@@ -69,6 +69,23 @@ else
 fi
 
 echo
+echo "== actuation guard (the four safety questions) =="
+if command -v g++ >/dev/null; then
+    if out=$(cd code && ./run_actuation_guard.sh 2>&1); then
+        if echo "$out" | grep -q "0 failures"; then
+            pass "actuation guard: $(echo "$out" | grep -o '[0-9]* checks, 0 failures')"
+        else
+            bad "actuation guard did not report 0 failures"
+        fi
+    else
+        bad "actuation guard test failed"
+        echo "$out" | tail -5 | sed 's/^/        /'
+    fi
+else
+    skip "g++ not installed"
+fi
+
+echo
 echo "== python models =="
 if command -v python3 >/dev/null; then
     for s in propulsion_sizing.py hover_analysis.py; do

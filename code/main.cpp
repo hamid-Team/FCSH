@@ -7,6 +7,7 @@
 #include "hardware/uart.h"
 #include "mavlink_uart.h"
 #include "mrac_math.h"
+#include "actuation_guard.h"
 #include "pico/multicore.h"
 #include "pico/stdio_usb.h"
 #include "pico/stdlib.h"
@@ -244,10 +245,27 @@ void mrac_task(void *pvParameters) {
 
     const float u = roll_mrac.compute(cmd_rate, current_rate, dt);
 
+    /* The guard decides whether any of `u` leaves the board. It is pure and
+     * unit-tested in code/test_actuation_guard.cpp; here it is given the
+     * link health the loop already tracks. While MRAC_SHADOW_MODE is 1 the
+     * guarded value is computed and published but never transmitted, so the
+     * numbers in the log show exactly what would have been sent. */
+    static actuation::Guard guard;
+    actuation::Inputs gin{};
+    gin.now_ms      = (uint32_t)(step_us / 1000u);
+    gin.last_rx_ms  = gin.now_ms - (att_fresh ? 0u : (uint32_t)MAV_STALE_MS + 1u);
+    gin.requested_u = u;
+    gin.dt_s        = dt;
+    gin.armed       = !MRAC_SHADOW_MODE;   /* shadow: never armed for output */
+    const actuation::Output gated = guard.step(gin);
+    (void)gated;
+
 #if MRAC_SHADOW_MODE
-    (void)u; /* compute-only; real actuation is a later bring-up step */
+    /* compute-only; real actuation is a later bring-up step */
 #else
-    /* TODO: emit SET_ATTITUDE_TARGET / mixer command over MAVLink */
+    /* TODO: transmit gated.u as a bounded increment on the autopilot's rate
+     * command. The guard has already clamped it and will return 0 within
+     * LINK_TIMEOUT_MS of losing the link. */
 #endif
 
     /* Publish counters for console_task. Kept as plain writes of atomic

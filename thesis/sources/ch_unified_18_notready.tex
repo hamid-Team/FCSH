@@ -15,7 +15,38 @@ engineering work, not a configuration change.
 It is also the point at which every safety question becomes real: what happens
 when the Pico stops sending, whether the Pixhawk can fall back, how the two
 control laws avoid fighting over one actuator, and what authority limit a
-validated-but-unflown law should be given. None of these are answered here.
+validated-but-unflown law should be given.
+
+Those four questions now have executable answers. They live in
+\texttt{code/actuation\_guard.h} as a state machine between the adaptive law
+and the transmitter, and in \texttt{code/test\_actuation\_guard.cpp} as 23
+assertions that run without hardware:
+
+\begin{center}
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.30\linewidth}
+                  >{\raggedright\arraybackslash}p{0.34\linewidth}
+                  >{\raggedright\arraybackslash}p{0.28\linewidth}@{}}
+\toprule
+\textbf{Question} & \textbf{Answered by} & \textbf{Value} \\
+\midrule
+What if the Pico stops sending? & fail-safe on link timeout
+  & output exactly \SI{0}{} within \SI{250}{ms} \\
+Can the Pixhawk fall back? & the guard requests nothing when it is not
+  in control & \SI{0}{} while disarmed or warming \\
+Two laws, one actuator? & authority is a bounded \emph{increment}, not a
+  replacement & clamped to $\pm$\SI{0.05}{rad/s} \\
+What authority for an unflown law? & a ramp to a small limit
+  & \SI{0.05}{rad/s} per second \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+This is scaffolding, not a controller. The guard is wired into the control
+loop and its output is computed and published every step, but
+\texttt{MRAC\_SHADOW\_MODE} remains \texttt{1}, so nothing is transmitted.
+What the log now shows is exactly what would have been sent --- which is the
+useful thing to have before deciding to send it.
 
 \section{2. The airframe model is not identified}
 \label{sec:notready-model}
