@@ -30,7 +30,13 @@ make doctor
 
 ```bash
 make thesis          # -> thesis/thesis_unified.pdf
+# or, when the companions need rebuilding too:
+make all-docs        # companions first, thesis last
 ```
+
+Order matters. `make docs` regenerates `ch_plates_credits.tex`, which leaves
+the thesis PDF stale; building the thesis last avoids a spurious "needs a
+rebuild" from `check_build.sh`. `make all-docs` does it in the right order.
 
 That runs, in `thesis/sources/`:
 

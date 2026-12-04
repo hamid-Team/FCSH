@@ -56,9 +56,17 @@ guide:
 ## docs: build both companion documents
 docs: tutorial guide
 
+## all-docs: companions first, thesis last (the safe order)
+all-docs: docs thesis
+
 ## check: every gate; fails loudly, never passes vacuously
 check: check-build check-errata check-repo
 	@echo "== all gates passed"
+
+## docs-then-thesis: build the companions, then the thesis last
+# Order matters: make docs regenerates ch_plates_credits.tex, which leaves the
+# thesis PDF stale. Building in this order avoids a spurious "needs a rebuild"
+# from check_build.sh.
 
 check-build:
 	@bash scripts/check_build.sh
