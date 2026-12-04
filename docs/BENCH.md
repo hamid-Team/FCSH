@@ -330,3 +330,36 @@ GUARD: state=ACTIVE   auth=+0.0004 u=...              <- ramps back, does not ju
 
 The two properties to check are **the drop is immediate** (within 250 ms) and
 **the recovery ramps** rather than stepping back to full authority.
+
+
+### Stage 3 result — performed 2026-12-04
+
+The bench command worked on the first attempt. Observed on the aircraft, with
+transmit still disabled:
+
+| Transition | Observed |
+|---|---|
+| `ACTIVE auth=+0.0500` | baseline, authority at the policy limit |
+| press `s` → `FAILSAFE` | within one console line |
+| authority in failsafe | **exactly `+0.0000`** |
+| output in failsafe | **exactly `+0.0000`** |
+| `failsafe_steps` | climbing steadily while the stream was stopped |
+| press `r` → `WARMING` | authority starts from zero |
+| ramp | `auth=+0.0019` after \SI{1}{s}, `+0.0500` after \SI{2}{s} |
+| back to `ACTIVE` | at the limit, `failsafe_steps` frozen |
+
+The recovery is the part worth keeping: authority did not step back to full.
+It returned at \SI{0.0019}{} and took two seconds to reach the limit, which is
+the \SI{1}{s} ramp in \texttt{flight\_policy.h} plus the \SI{1}{s} warm-up.
+
+**All four questions of Chapter 29 are now demonstrated on the aircraft:**
+
+1. link loss drops authority to exactly zero
+2. the guard requests nothing while not in control (disarmed / warming)
+3. the output is a bounded increment -- clamped from \SI{1.9}{rad/s} to
+   \SI{0.05}{rad/s} throughout
+4. authority ramps to a small limit and stops there
+
+What remains untested is unchanged and physical: whether an aircraft that can
+move follows the command. That needs Step 2 (arming) and Step 4 (the plant),
+in that order.

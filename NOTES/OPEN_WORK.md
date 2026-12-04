@@ -12,6 +12,7 @@ none of them can be mistaken for an oversight.
 | Failed internal compass (`COMPASS_USE`)                   | Ch 9, 11        | **Open** — diagnosed, not resolved                                 |
 | Untracked `*.puml` sketches still show GP4/GP5 as ESC 3/4 | repository root | **Open** — not included in the build; the built diagram is correct |
 | No controller is loaded on the aircraft                | Ch 29           | **Open** — the panel runs; the Pixhawk does not fly the Pico-originated law |
+| Stage 3 verified on the aircraft (2026-12-04)           | Ch 29 §1        | **Done** — guard driven ACTIVE→FAILSAFE→ACTIVE: authority exactly 0 in failsafe, recovers by ramping from 0.0019 to 0.05 |
 | Pico transmit path built, not enabled                  | Ch 29 §1        | **Open by design** — `SET_ATTITUDE_TARGET` sender verified against pymavlink; `MRAC_TRANSMIT_ENABLED 0` and `MRAC_SHADOW_MODE 1`, and the symbol is not linked into either image |
 
 ## Evidence
