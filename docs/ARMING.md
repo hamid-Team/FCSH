@@ -28,6 +28,42 @@ output is below the threshold. The third needs a finger.
 
 ---
 
+## The FS_THR_VALUE deadlock, measured
+
+This check has no valid value on this radio, and the arithmetic is worth
+seeing because the obvious fixes all fail.
+
+`ArduCopter/AP_Arming.cpp:172` rejects the parameter unless
+
+```
+RC3_MIN > FS_THR_VALUE + 10
+```
+
+With `RC3_MIN = 999` that requires `FS_THR_VALUE < 989`. But a threshold that
+can detect a lost link must also sit **above** the failsafe output, and that
+was measured by switching the transmitter off:
+
+| Condition | Throttle reads |
+|---|---|
+| stick at minimum | 999 |
+| transmitter off (failsafe) | **1000** |
+
+The failsafe output is *above* the stick minimum, so:
+
+- a threshold the firmware accepts is below 989, and
+- a threshold that detects a lost link is above 1000.
+
+Nothing satisfies both. Setting 995 was tried and verified: it cleared
+`Throttle below Failsafe` and left `Check FS_THR_VALUE` in place, failing the
+same test from the other side. It was reverted to 1050.
+
+**The fault is in the transmitter.** Its failsafe throttle must be set
+distinctly below its stick minimum — 975 against 1000 is conventional. Then a
+threshold near 985 satisfies both constraints. No Pixhawk parameter can
+substitute for that.
+
+Recorded as errata **c26**.
+
 ## §1 Bind the transmitter
 
 ```bash

@@ -178,7 +178,7 @@ latexmk -lualatex thesis_unified.tex
 
 Every statement below appeared in an earlier document of this project and is
 wrong. Each is retained in the body of this thesis, marked, and corrected, in a
-box whose heading carries its number here: c1 to c25, in the order in which the
+box whose heading carries its number here: c1 to c26, in the order in which the
 boxes appear in the book.
 
 \begin{longtable}{@{}p{0.42\linewidth}p{0.52\linewidth}@{}}
@@ -320,6 +320,15 @@ commented out, so the build linked empty functions. A second defect guarded
 the \SI{50}{\hertz} hook on \texttt{USERHOOK\_50HZ} rather than
 \texttt{USERHOOK\_50HZLOOP}. Both fixed, reflashed, and the panel now runs.
 Ch.~\ref{ch:notready}. \\
+\addlinespace
+``\texttt{FS\_THR\_VALUE = 1050} so the failsafe is now reachable.'' &
+\texttt{AP\_Arming.cpp} requires \texttt{RC3\_MIN} $>$ \texttt{FS\_THR\_VALUE}
+$+ 10$. With \texttt{RC3\_MIN = 999} the largest valid threshold is 988, and
+1050 is rejected every boot. Lowering it does not help either: the
+transmitter's failsafe output measures 1000, above its own stick minimum of
+999, so no threshold can be both accepted and able to detect a lost link. The
+fault is in the transmitter's failsafe setting, not the autopilot.
+Ch.~\ref{ch:params}. \\
 \end{longtable}
 
 \section*{Pending corrections}

@@ -228,6 +228,66 @@ failsafe output is \SI{1050}{\micro\second} or lower, so the threshold is now
 ``was, at the time of the audit''.
 \end{corrected}
 
+\begin{corrected}[title={Corrected earlier statement; number c26: 1050 is not a valid threshold on this radio}]
+c5 above says the threshold ``is now \emph{reachable}'' at
+\SI{1050}{\micro\second}. Measured on the aircraft, that is not so, and the
+firmware says why in one line.
+
+\texttt{ArduCopter/AP\_Arming.cpp} rejects the parameter unless
+
+\begin{equation}
+\texttt{RC3\_MIN} > \texttt{FS\_THR\_VALUE} + 10 .
+\label{eq:notready:fsthr}
+\end{equation}
+
+This radio's throttle minimum is \texttt{RC3\_MIN = 999}, so
+Equation~\eqref{eq:notready:fsthr} requires the threshold to be below
+\SI{989}{\micro\second}. \SI{1050}{} violates it, which is the
+\texttt{PreArm} message \texttt{Check FS\_THR\_VALUE} that the aircraft
+produces every boot.
+
+Trying the obvious repair --- lowering the threshold --- makes it worse. The
+transmitter's failsafe output was measured by switching it off:
+
+\begin{center}
+\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Condition} & \textbf{Throttle reads} \\
+\midrule
+stick held at minimum & \SI{999}{\micro\second} \\
+transmitter switched off & \SI{1000}{\micro\second} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The failsafe output is \emph{above} the stick minimum, so the two requirements
+contradict:
+
+\begin{itemize}[itemsep=2pt]
+  \item a threshold the firmware accepts must be below \SI{989}{}, and
+  \item a threshold that can detect a lost link must be above \SI{1000}{}.
+\end{itemize}
+
+No value satisfies both. Setting \SI{995}{} was tried and verified: it cleared
+\texttt{Throttle below Failsafe} and left \texttt{Check FS\_THR\_VALUE} in
+place, because \SI{995}{} is below \texttt{RC3\_MIN} and so fails the same
+test by the other side. The parameter was reverted to \SI{1050}{}.
+
+\textbf{The fault is in the transmitter, not the autopilot.} A radio whose
+failsafe output is indistinguishable from stick-low cannot express the
+distinction a failsafe threshold exists to detect. The correction is to set
+the transmitter's failsafe throttle distinctly \emph{below} its stick minimum
+--- \SI{975}{} against \SI{1000}{} is conventional --- after which a threshold
+near \SI{985}{} satisfies both requirements.
+
+What c5 established remains true: the threshold must be raised above the
+transmitter's failsafe output. What it missed is the second constraint, that
+the throttle minimum must stay above the threshold. A parameter is only
+correct when both hold, and on a radio whose failsafe and idle outputs are
+\SI{1}{\micro\second} apart, neither can.
+\end{corrected}
+
 \begin{finding}[title={\texttt{FS\_THR\_VALUE = 975} cannot be reached}]
 The transmitter's own failsafe output is \SI{1000}{\micro\second}. A threshold
 of 975 is below it, so the flight controller never sees a value low enough to
