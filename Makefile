@@ -14,7 +14,7 @@ SOURCES := thesis/sources
 PDF := thesis/thesis_unified.pdf
 
 .PHONY: all thesis tutorial guide docs check check-build check-errata check-repo \
-        test test-setup deps-check coverage lint figures credits clean clean-bib doctor help
+        test test-setup hw-tests deps-check coverage lint figures credits clean clean-bib doctor help
 
 all: thesis check test
 
@@ -95,6 +95,19 @@ test:
 ## coverage: unit tests with a coverage report and a minimum threshold
 coverage:
 	@$(PYTEST) -m pytest tests/ --cov --cov-report=term-missing
+
+## hw-tests: the per-component suite in hardware/
+# By default only checks that need no part attached. HW=1 includes the tests
+# marked `hardware`, which need the component present.
+.PHONY: hw-tests
+hw-tests:
+	@if [ "$(HW)" = "1" ]; then \
+	  echo "== hardware tests (parts must be attached)"; \
+	  $(PYTEST) -m pytest hardware/ -v -m "hardware or not hardware"; \
+	else \
+	  echo "== hardware tests (no part required)"; \
+	  $(PYTEST) -m pytest hardware/ -v; \
+	fi
 
 ## deps-check: fail if test packages are installed outside pyproject.toml
 # Looks for pip installing a package BY NAME, which is the duplication that

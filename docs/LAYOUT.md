@@ -39,6 +39,8 @@
 │
 ├── data/                      plotted series and captures, with provenance
 │
+├── hardware/                  per-component suite: one file per part
+│
 ├── tests/                     unit suite (pytest + hypothesis)
 │   ├── conftest.py            machine/serial fakes, shared paths
 │   └── test_*.py              one file per module or concern

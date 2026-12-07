@@ -26,6 +26,7 @@ an honest index of everything that was retracted.
 | Reproduce CI locally     | [`docs/DOCKER.md`](docs/DOCKER.md)                       |
 | Rebuild the firmware     | [`docs/FIRMWARE_BUILD.md`](docs/FIRMWARE_BUILD.md)       |
 | Get the aircraft to arm  | [`docs/ARMING.md`](docs/ARMING.md)                       |
+| Test a hardware part     | [`hardware/README.md`](hardware/README.md)               |
 | Know what is still wrong | [`NOTES/OPEN_WORK.md`](NOTES/OPEN_WORK.md)               |
 
 ## What this project is

@@ -35,9 +35,9 @@ test = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra --strict-markers --strict-config"
+addopts = "-ra --strict-markers --strict-config -m 'not hardware'"
 markers = [
-    "hardware: needs a radio, autopilot or serial port (skipped in CI)",
+    "hardware: needs the part attached; deselected unless HW=1",
     "slow: imports numpy/scipy/matplotlib; deselected with -m 'not slow'",
 ]
 filterwarnings = [

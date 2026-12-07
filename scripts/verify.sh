@@ -86,6 +86,25 @@ else
 fi
 
 echo
+echo "== hardware suite (no part required) =="
+if command -v python3 >/dev/null && [ -d hardware ]; then
+    runner="python3 -m pytest"
+    [ -x .venv/bin/python ] && runner=".venv/bin/python -m pytest"
+    if out=$($runner hardware/ -q 2>&1); then
+        pass "hardware suite: $(echo "$out" | grep -oE '[0-9]+ passed' | head -1)"
+    else
+        if echo "$out" | grep -q "No module named pytest"; then
+            skip "pytest not installed (make test-setup)"
+        else
+            bad "hardware suite failed"
+            echo "$out" | tail -5 | sed 's/^/        /'
+        fi
+    fi
+else
+    skip "no hardware/ directory or no python3"
+fi
+
+echo
 echo "== python models =="
 if command -v python3 >/dev/null; then
     for s in propulsion_sizing.py hover_analysis.py; do
