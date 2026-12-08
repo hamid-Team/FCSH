@@ -43,12 +43,12 @@ With `RC3_MIN = 999` that requires `FS_THR_VALUE < 989`. But a threshold that
 can detect a lost link must also sit **above** the failsafe output, and that
 was measured by switching the transmitter off:
 
-| Condition | Throttle reads |
-|---|---|
-| stick at minimum | 999 |
-| transmitter off (failsafe) | **1000** |
+| Condition                  | Throttle reads |
+| -------------------------- | -------------- |
+| stick at minimum           | 999            |
+| transmitter off (failsafe) | **1000**       |
 
-The failsafe output is *above* the stick minimum, so:
+The failsafe output is _above_ the stick minimum, so:
 
 - a threshold the firmware accepts is below 989, and
 - a threshold that detects a lost link is above 1000.
@@ -180,6 +180,41 @@ estimated and no failsafe can fire. On this aircraft it flew that way.
    `BATT_FS_LOW_ACT` to something other than 0, or nothing happens when it is
    reached.
 
+**A configured monitor is not a working one.** Measured 2026-12-08 with a power
+module fitted and a 3S pack connected:
+
+| Reading           | Value            | Meaning                               |
+| ----------------- | ---------------- | ------------------------------------- |
+| `BATT_MONITOR`    | 4                | configured                            |
+| `BATT_VOLT_PIN`   | 2                | matches the FMUv3 hardware definition |
+| `BATT_VOLT_MULT`  | 11.16            | stock                                 |
+| `voltage_battery` | **0 mV**         | the divider is not reaching the ADC   |
+| `current_battery` | **-1** (unknown) | same                                  |
+| board `Vcc`       | 4819 mV          | the board is alive                    |
+
+The Pixhawk ran for a minute with USB unplugged and the Pico kept receiving
+~8 kB/s from it, so the pack _is_ powering the board — through the module's BEC.
+What fails is the module's _sensing_ path, a separate circuit. A module that
+powers the board but reads 0 mV has a fault in its divider or in the sense wire
+of the 6-pin cable.
+
+Localise it with a meter at the Pixhawk `POWER` connector, pack connected:
+pin 1 ~5 V (BEC), **pin 2 ~1.2 V for a 12 V pack** (divider), pin 6 ground.
+Pin 2 at 0 V means the module or its cable; pin 2 at ~1.2 V means the Pixhawk's
+ADC. The check below is the one the test suite runs, and it fails until this is
+repaired:
+
+```bash
+python3 -c "
+from pymavlink import mavutil
+m = mavutil.mavlink_connection('/dev/ttyACM0', baud=115200)
+m.wait_heartbeat(timeout=10)
+m.mav.request_data_stream_send(m.target_system, m.target_component, 2, 5, 1)
+s = m.recv_match(type='SYS_STATUS', blocking=True, timeout=6)
+print(f'{s.voltage_battery} mV', 'SENSED' if s.voltage_battery > 9000 else 'NOT SENSED')
+"
+```
+
 Verify:
 
 ```
@@ -238,6 +273,62 @@ Wait for `Armed` in the status text, then disarm:
 ```bash
 # same command with the first parameter 0 instead of 1
 ```
+
+### A pre-arm that passes does not prove the arm will
+
+Measured 2026-12-08. The pre-arm check reported silence — nothing to block on —
+and the arm command one second later failed:
+
+```
+PreArm: Radio failsafe on
+ARMED: False
+```
+
+Both messages come from the same place in `ArduCopter/AP_Arming.cpp:511`, so
+that is not the difference. What differs is _when_ the flag is read.
+
+`failsafe_radio` is set in `ArduCopter/radio.cpp` on either of two paths:
+
+| Trigger       | Condition                                        | Measured here                             |
+| ------------- | ------------------------------------------------ | ----------------------------------------- |
+| frame timeout | no RC update for `FS_RADIO_TIMEOUT_MS` (500 ms)  | never — max gap 51 ms over 498 frames     |
+| low throttle  | three consecutive throttles below `FS_THR_VALUE` | only if the link drops to failsafe values |
+
+With `FS_THR_ENABLE = 0`, `set_throttle_and_failsafe()` returns before the
+low-throttle counter (line 128), so the count path cannot fire. The only
+remaining source is the timeout path, which is gated on
+`g.failsafe_throttle` — also zero. Neither path explains the flag at arm time.
+
+The honest reading is that this aircraft's link drops to failsafe values **while
+the transmitter is on**: throttle frozen at 999–1000 across 374 samples with
+the stick being moved, all other channels pinned at 1500. The link is
+intermittent, and when it falls into failsafe the arm is refused — correctly.
+Chasing the flag in software is the wrong layer; the fault is the RF link.
+
+**Check the link first, before believing a pre-arm pass:**
+
+```bash
+# move ONLY the throttle stick for 15 s; the range must open up
+python3 - <<'EOF'
+from pymavlink import mavutil
+import time
+m = mavutil.mavlink_connection('/dev/ttyACM0', baud=115200)
+m.wait_heartbeat(timeout=10)
+m.mav.request_data_stream_send(m.target_system, m.target_component, 6, 20, 1)
+lo, hi = 9999, 0
+end = time.time() + 15
+while time.time() < end:
+    rc = m.recv_match(type='RC_CHANNELS', blocking=False)
+    if not rc:
+        time.sleep(0.01); continue
+    lo, hi = min(lo, rc.chan3_raw), max(hi, rc.chan3_raw)
+print(f"ch3 {lo}..{hi}", "LIVE" if hi-lo > 50 else "FAILSAFE/FROZEN")
+EOF
+```
+
+`FAILSAFE/FROZEN` with transmitter power on is an RF or receiver fault. No
+parameter fixes it, and arming cannot be made to work around it without
+disabling the check that exists to catch exactly this.
 
 ---
 
