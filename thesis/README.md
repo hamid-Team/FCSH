@@ -1,6 +1,6 @@
 # The document
 
-`thesis_unified.pdf` — 329 pages, 41 chapters in 8 parts, 6 appendices.
+`thesis_unified.pdf` — 330 pages, 41 chapters in 8 parts, 6 appendices.
 
 ## What it contains
 
@@ -18,7 +18,7 @@
 Appendices: **A** reproduction · **B** the ArduPilot gyro-to-parameter
 pipeline, traced in 3.6.12 · **C** background — the theory the chapters assume
 (19 sections) · **D** the repository: how it is made, built from a clone,
-tested and committed · **E** errata (c1–c26) · **F** the LTE stack as
+tested and committed · **E** errata (c1–c27) · **F** the LTE stack as
 configured.
 
 ## Why it is structured this way

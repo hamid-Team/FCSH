@@ -11,6 +11,7 @@ none of them can be mistaken for an oversight.
 | No battery low-voltage failsafe action                    | Ch 9            | **Open**                                                           |
 | Failed internal compass (`COMPASS_USE`)                   | Ch 9, 11        | **Open** — diagnosed, not resolved                                 |
 | Untracked `*.puml` sketches still show GP4/GP5 as ESC 3/4 | repository root | **Open** — not included in the build; the built diagram is correct |
+| `FS_THR_ENABLE = 0` to allow arming (2026-12-08)        | Ch 9, c27       | **Open — removes the throttle failsafe.** The aircraft arms and must not fly until a receiver with a distinct failsafe value, or SBUS, is fitted |
 | `FS_THR_VALUE` has no valid value on this radio        | Ch 9            | **Open — transmitter fault.** Stick min 999, failsafe output 1000: a threshold must be <989 to be accepted and >1000 to work. Errata c26. Needs the transmitter's failsafe set below its stick minimum |
 | No controller is loaded on the aircraft                | Ch 29           | **Open** — the panel runs; the Pixhawk does not fly the Pico-originated law |
 | Stage 3 verified on the aircraft (2026-12-04)           | Ch 29 §1        | **Done** — guard driven ACTIVE→FAILSAFE→ACTIVE: authority exactly 0 in failsafe, recovers by ramping from 0.0019 to 0.05 |

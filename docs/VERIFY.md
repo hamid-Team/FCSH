@@ -6,7 +6,7 @@ loudly rather than passing on nothing.
 | Gate       | Script                            | Proves                                                                                                     | Cannot pass when                                      |
 | ---------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
 | Build      | `scripts/check_build.sh`          | 0 errors, 0 overfull boxes, 0 missing characters, 0 real undefined references, PDF newer than every source | Any of those is non-zero                              |
-| Errata     | `scripts/errata_index.py --check` | 26 retraction boxes, numbered c1–c26 with no gaps                                                          | A box is missing or misnumbered                       |
+| Errata     | `scripts/errata_index.py --check` | 27 retraction boxes, numbered c1–c27 with no gaps                                                          | A box is missing or misnumbered                       |
 | Repository | `scripts/verify.sh`               | Parity test (22 checks), Python models import and run                                                      | A check fails; prints **SKIP** if its input is absent |
 | Actuation guard | `code/run_actuation_guard.sh` | 33 checks: fail-safe on link loss, policy bounds, zero output when disarmed, bounded increment, authority ramp | any check fails |
 | Dependencies | `make deps-check` | the test group is declared only in `pyproject.toml` | a package list reappears in the workflow or a script |

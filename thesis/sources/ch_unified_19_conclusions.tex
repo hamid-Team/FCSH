@@ -178,7 +178,7 @@ latexmk -lualatex thesis_unified.tex
 
 Every statement below appeared in an earlier document of this project and is
 wrong. Each is retained in the body of this thesis, marked, and corrected, in a
-box whose heading carries its number here: c1 to c26, in the order in which the
+box whose heading carries its number here: c1 to c27, in the order in which the
 boxes appear in the book.
 
 \begin{longtable}{@{}p{0.42\linewidth}p{0.52\linewidth}@{}}
@@ -329,6 +329,15 @@ transmitter's failsafe output measures 1000, above its own stick minimum of
 999, so no threshold can be both accepted and able to detect a lost link. The
 fault is in the transmitter's failsafe setting, not the autopilot.
 Ch.~\ref{ch:params}. \\
+\addlinespace
+``The aircraft arms, so the failsafe is configured.'' &
+\texttt{FS\_THR\_ENABLE} was set to 0 to clear the c26 deadlock. It arms, but
+that parameter \emph{is} the throttle failsafe action: disabled, a lost
+transmitter produces no reaction at all. The remaining \texttt{PreArm: Radio
+failsafe on} is ArduPilot noting the throttle sits at the failsafe value
+because failsafe and stick minimum are both 999. Bench configuration only; the
+repair is a receiver whose failsafe value differs from its stick minimum, or
+SBUS. Ch.~\ref{ch:params}. \\
 \end{longtable}
 
 \section*{Pending corrections}
