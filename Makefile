@@ -60,7 +60,10 @@ docs: tutorial guide
 all-docs: docs thesis
 
 ## check: every gate; fails loudly, never passes vacuously
-check: check-build check-errata check-repo
+# `coverage` is in here because CI enforces fail_under and `make test` does
+# not: six pushes failed on the coverage gate while `make test` was green,
+# which is a local blind spot rather than a CI quirk.
+check: check-build check-errata check-repo coverage
 	@echo "== all gates passed"
 
 ## docs-then-thesis: build the companions, then the thesis last
