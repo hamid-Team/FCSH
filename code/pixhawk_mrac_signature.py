@@ -102,11 +102,24 @@ def main(argv=None):
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    ap.add_argument("--device", default="/dev/ttyACM0")
+    ap.add_argument("--device", default=None,
+                    help="serial port (default: resolved by USB identity)")
     ap.add_argument("--baud", type=int, default=115200)
     ap.add_argument("--seconds", type=float, default=40.0)
     ap.add_argument("--json", dest="json_path", default=None)
     args = ap.parse_args(argv)
+    # Resolve the autopilot by USB identity: /dev/ttyACM0 is not stable on
+    # this bench, where the Pico and the Pixhawk both enumerate as ACM devices
+    # (code/pixhawk_port.py explains the observed failure).
+    if args.device is None:
+        try:
+            from pixhawk_port import autopilot_port
+            args.device = autopilot_port()
+        except ImportError:
+            args.device = "/dev/ttyACM0"
+        if args.device is None:
+            sys.exit("no autopilot port: /dev/serial/by-id has no ArduPilot "
+                     "entry and /dev/ttyACM* is ambiguous -- pass --device")
 
     if mavutil is None:
         sys.exit("pymavlink missing: pip3 install pymavlink")
