@@ -340,7 +340,7 @@ def test_wait_vehicle_returns_none_when_absent():
 def test_main_exits_1_without_a_vehicle(monkeypatch):
     ms = _sig()
     monkeypatch.setattr(ms, "_open", lambda *a, **k: _FakeMaster([]))
-    assert ms.main(["--seconds", "0.1"]) == 1
+    assert ms.main(["--seconds", "0.1", "--device", "/dev/null"]) == 1
 
 
 def test_main_exits_2_when_the_law_is_absent(monkeypatch):
@@ -349,7 +349,7 @@ def test_main_exits_2_when_the_law_is_absent(monkeypatch):
     vehicle.type = 2
     monkeypatch.setattr(ms, "_open", lambda *a, **k: _FakeMaster([vehicle]))
     monkeypatch.setattr(ms, "capture", lambda m, s: ["A:R=0.0", "M:arm=0 spool=1"])
-    assert ms.main(["--seconds", "0.1"]) == 2
+    assert ms.main(["--seconds", "0.1", "--device", "/dev/null"]) == 2
 
 
 def test_main_exits_0_when_steps_advance(monkeypatch):
@@ -362,7 +362,7 @@ def test_main_exits_0_when_steps_advance(monkeypatch):
     ]
     monkeypatch.setattr(ms, "_open", lambda *a, **k: _FakeMaster([vehicle]))
     monkeypatch.setattr(ms, "capture", lambda m, s: lines)
-    assert ms.main(["--seconds", "0.1"]) == 0
+    assert ms.main(["--seconds", "0.1", "--device", "/dev/null"]) == 0
 
 
 # ---------------------------------------------------------------------------
