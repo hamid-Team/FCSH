@@ -98,6 +98,9 @@ def test_safety_switch_gate_cannot_be_masked():
     BRD_SAFETYENABLE) both look like they should work and neither does.
     """
     src = (ROOT / "docs" / "ARMING.md").read_text()
-    assert "ARMING_CHECK_NONE" in src
     assert "BRD_SAFETYENABLE" in src
     assert "latch trap" in src.lower()
+    # The two readings that were wrong first must stay recorded, or the next
+    # reader repeats them.
+    assert "is inverted" in src
+    assert "bit 128 is not the switch" in src

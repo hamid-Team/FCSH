@@ -234,41 +234,68 @@ A voltage that is not zero is the proof the monitor is configured. Zero means
 Press it. The Pixhawk's LED changes from flashing to solid and the
 `PreArm: Hardware safety switch` message stops.
 
-### The switch gate cannot be configured away
+### The switch gate enforces, but this board's switch never reports
 
-Measured 2026-12-08 on this Pixhawk 2.4.8. The switch LED responds correctly
-(flashing → solid on press), but `safety_armed` stayed `false` through every
-press. The cause is in `ArduCopter/AP_Arming.cpp`:
+Measured 2026-12-08, and corrected twice — the first two readings were wrong.
+What follows is what the source and the aircraft actually say.
+
+**`BRD_SAFETYENABLE` is inverted from what it sounds like.** From
+`AP_BoardConfig.cpp:140`:
+
+| Value | Meaning |
+| --- | --- |
+| **0 (Disabled)** | at boot, `force_safety_off()` is called: the safety state is *commanded* to armed and the physical switch is ignored |
+| **1 (Enabled)** | the switch boots in the safe state (LED flashing) and is read thereafter |
+
+`board_drivers.cpp:33` is the whole story:
 
 ```c
-// line 614 -- runs whatever ARMING_CHECK says
-if (hal.util->safety_switch_state() == AP_HAL::Util::SAFETY_DISARMED) {
-    check_failed(ARMING_CHECK_NONE, display_failure, "Safety Switch");
-    return false;
+bool force_safety_off = (state.safety_enable.get() == 0);
+if (force_safety_off) {
+    hal.rcout->force_safety_off();       // ignores the switch, permanently
+```
+
+The parameter is `@RebootRequired`, so a write without a reboot changes
+nothing. **This parameter is not a way to skip the switch check** — it is the
+switch's on/off control, and setting it to 0 removes the protection silently.
+
+**`base_mode` bit 128 is not the switch.** `ArduCopter/GCS_Mavlink.cpp:70`:
+
+```c
+if (copter.motors != nullptr && copter.motors->armed()) {
+    _base_mode |= MAV_MODE_FLAG_SAFETY_ARMED;
 }
 ```
 
-`ARMING_CHECK_NONE` means the check **always runs**: clearing bit 2048 from
-`ARMING_CHECK` does not skip it, so `ARMING_CHECK = 6142` does not help. And
-`BRD_SAFETYENABLE` is not consulted here either — that parameter decides
-whether the switch _exists_, not whether this gate is enforced.
+It tracks `motors->armed()`. Every "`safety_armed` stays False" measurement
+taken earlier in this session was reading *motors disarmed*, which is true of
+any disarmed aircraft. It said nothing about the switch. The only honest test
+of the switch is the `Safety Switch` pre-arm message on an **arm** attempt.
 
-Two things confirmed the switch itself is not reaching the Pixhawk:
+**With `BRD_SAFETYENABLE = 1` and a reboot, the gate works as intended:**
 
-- `MAV_CMD_DO_SET_SAFETY_SWITCH_STATE` returned `MAV_RESULT_UNSUPPORTED` —
-  the command is serviced by the IOMCU, and nothing answered.
-- no IOMCU heartbeat is present; the only component-1 heartbeat is the Pico's
-  `ONBOARD_CONTROLLER`.
+| Switch LED | Arm attempt |
+| --- | --- |
+| flashing (safe) | refused, `PreArm: Hardware safety switch` |
+| solid (pressed) | **also refused**, `PreArm: Hardware safety switch` |
 
-On a 2.4.8 the switch is read by the **IOMCU**, not the main FMU
-(`RCOutput.cpp:1334`). A clone board whose IOMCU does not implement that report
-produces exactly this: the switch's own LED works (it is driven locally) while
-ArduPilot never sees the press.
+So the check now enforces correctly, and the fault is the **switch input**:
+the IOMCU's `reg_status.flag_safety_off` (`AP_IOMCU.cpp:614`) does not follow
+the physical switch. The switch's own LED does, because it is driven locally.
 
-**There is no parameter workaround.** The aircraft cannot arm until the switch
-is electrically fixed, or a board whose IOMCU reports it is fitted. Do not
-reach for `ARMING_CHECK = 0`; it is forbidden on this project (errata c1) and
-does not bypass this gate anyway.
+The IOMCU is otherwise healthy: `POWER_STATUS.Vservo` reads 4817 mV, and that
+value comes from `iomcu.get_vservo()`, so the IOMCU register link to the FMU
+works. What fails is the switch's signal line into the IOMCU.
+
+`MAV_CMD_DO_SET_SAFETY_SWITCH_STATE` does not help: it returned
+`MAV_RESULT_UNSUPPORTED` when first tried and no ACK at all when retried.
+
+**Conclusion:** arming on this aircraft needs a working switch input — check
+the `SWITCH` port (not `BUZZER`; a switch in `BUZZER` still lights its LED),
+then replace the switch board. Do **not** set `BRD_SAFETYENABLE = 0` to get
+past this: that is not a workaround, it is the removal of the safety device,
+and it leaves the aircraft silently arming with the switch in its safe
+position.
 
 ### The FS_THR_ENABLE latch trap
 
