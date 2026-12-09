@@ -178,7 +178,7 @@ latexmk -lualatex thesis_unified.tex
 
 Every statement below appeared in an earlier document of this project and is
 wrong. Each is retained in the body of this thesis, marked, and corrected, in a
-box whose heading carries its number here: c1 to c27, in the order in which the
+box whose heading carries its number here: c1 to c28, in the order in which the
 boxes appear in the book.
 
 \begin{longtable}{@{}p{0.42\linewidth}p{0.52\linewidth}@{}}
@@ -338,6 +338,12 @@ failsafe on} is ArduPilot noting the throttle sits at the failsafe value
 because failsafe and stick minimum are both 999. Bench configuration only; the
 repair is a receiver whose failsafe value differs from its stick minimum, or
 SBUS. Ch.~\ref{ch:params}. \\
+\addlinespace
+``Plant identification needed only an aircraft.'' &
+It was flown with the safety switch inert and \texttt{FS\_THR\_ENABLE} $=0$: no reaction
+to a lost link and no switch to stop the motors. The measurement was worth
+taking; the configuration was not flight-safe and is not made so by having
+produced a number. Ch.~\ref{ch:params}, c28. \\
 \end{longtable}
 
 \section*{Pending corrections}
