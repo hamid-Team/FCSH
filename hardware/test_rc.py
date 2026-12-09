@@ -147,3 +147,17 @@ def test_real_data_replay_result_is_recorded():
     assert "+1.918" in src                        # theta_x actually adapted
     assert "0 of 3998" in src                     # nothing railed
     assert "drifts" in src                        # the ratchet, measured
+
+
+def test_motor_test_order_is_documented_before_it_is_run():
+    """ARMING-adjacent trap recorded 2026-12-09.
+
+    MAV_CMD_DO_MOTOR_TEST takes a test order, not a servo number: on QUAD/X the
+    order is 1,3,4,2 mapping to servos 1,2,3,4. Comparing the two looks like a
+    wiring fault, and three ESC wires were moved on that misreading.
+    """
+    src = (ROOT / "docs" / "BENCH.md").read_text()
+    assert "test order is not the servo number" in src
+    assert "NOT 2" in src or "NOT 3" in src   # the add_motor table is quoted
+    assert "MOT_SPIN_MIN" in src              # the 8% trap
+    assert "same step as the arm" in src      # never leave it armed

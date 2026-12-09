@@ -207,6 +207,61 @@ plumbing.
 
 ---
 
+## Motor test: the test order is not the servo number
+
+Measured 2026-12-09 on the aircraft. Record this before running the test,
+because the result looks wrong when it is right.
+
+`MAV_CMD_DO_MOTOR_TEST` takes a **test order**, and `AP_MotorsMatrix::output_test()`
+(`AP_MotorsMatrix.cpp:291`) matches it against `_test_order[i]`, which is **not**
+the servo output index. For `QUAD` / `X` (`AP_MotorsMatrix.cpp:381-385`):
+
+```c
+add_motor(MOT_1,   45°, CCW, test_order 1);
+add_motor(MOT_2, -135°, CCW, test_order 3);   // NOT 2
+add_motor(MOT_3,  -45°, CW,  test_order 4);   // NOT 3
+add_motor(MOT_4,  135°, CW,  test_order 2);   // NOT 4
+```
+
+So a correctly wired aircraft returns:
+
+| Command test-order | Servo that rises |
+| --- | --- |
+| 1 | **1** |
+| 2 | **4** |
+| 3 | **2** |
+| 4 | **3** |
+
+Measured, twice, before and after a mistaken rewire:
+
+```
+test-order 1 -> [1]     test-order 3 -> [2]
+test-order 2 -> [4]     test-order 4 -> [3]
+```
+
+**This was misdiagnosed once.** Comparing the test order against the servo
+number, it looked like outputs 2/3/4 were permuted, and three ESC signal wires
+were moved. They had been correct. The rewire was undone and the same four
+results returned — which is what proved the restore. The order of operations
+that would have avoided it: **read the mixer table first, run the test second,
+interpret third.**
+
+Two further traps in the same test:
+
+- **Below `MOT_SPIN_MIN` nothing spins.** At \SI{8}{\percent} the output is
+  \SI{1080}{\micro\second}, under both `MOT_SPIN_MIN` (\SI{1120}{}) and
+  `MOT_SPIN_ARM` (\SI{1100}{}). A run at 8 % reports "starting/finished motor
+  test" for all four and demonstrates nothing. Use \SI{20}{\percent}
+  (\SI{1200}{\micro\second}) to see motion.
+- **The disarm must be in the same step as the arm.** A helper that arms and
+  disarms at the end leaves the aircraft spinning at `MOT_SPIN_ARM` if it
+  throws in between. That happened twice on this bench.
+
+What the test does **not** show is rotation direction. That is visual: motor 1
+and 3 one way, 2 and 4 the other (X frame, see `tab:` in the hardware chapter).
+
+---
+
 ## Stage 3 — the guard observes without acting
 
 The guard is already in the loop with `MRAC_SHADOW_MODE 1`, so `gin.armed` is
