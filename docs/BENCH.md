@@ -31,6 +31,48 @@ before the next one means anything.
 
 ---
 
+## Stage 0 — the law on real data (done 2026-12-09)
+
+Before any of the hardware stages, the law can be checked against a real log
+off the aircraft. This is the cheapest evidence in the whole procedure: no
+arming, no transmitter, no Pico.
+
+```bash
+# the 10 s window is committed; the full source log is not
+bash scripts/replay_fixture.sh                       # -> /tmp/replay309.txt
+./code/run_mrac_replay.sh /tmp/replay309.txt
+```
+
+**Result, 2026-12-09.** Window 725.8--735.8 s of log 00000309, real `GYR2`,
+peak 5.8 deg/s at 400 Hz:
+
+| | |
+| --- | --- |
+| Pico vs reference | u, theta_x, theta_r, xm all **bit-identical** |
+| adaptation | theta_x 0 -> +1.918, theta_r 1.0 -> 3.302, u within ±2.02 |
+| railed samples | 0 of 3998 |
+| zero command | theta_x stays **exactly 0** |
+
+That last row is the ratchet measured rather than argued: the reference law,
+given the same 10 s with a zero command, drifts −0.0858 and can only go down.
+
+Two bugs had to be fixed in `code/replay_prepare.py` to get this far, and both
+made the tool report "no GYR2 samples" on a log with 3.8 million of them:
+
+1. **The GyrX column index was assumed, not read.** This firmware logs
+   `QQfff` = `TimeUS, SampleUS, GyrX, GyrY, GyrZ`; the script used index 1
+   (`SampleUS`, microseconds in the millions) as both the value and the
+   full-scale guard, so every sample was rejected.
+2. **One corrupt record poisoned the timestamp filter.** A record decoding
+   `TimeUS` as `1.3e19` made every later sample look non-monotonic and dropped
+   2.7 of 3.8 million.
+
+The replay is only as good as the window it is given. A 10 s bench-handling
+window proves the arithmetic tracks real motion; it does not exercise the
+amplitudes a flight would.
+
+---
+
 ## Stage 1 — the panel runs
 
 ```bash

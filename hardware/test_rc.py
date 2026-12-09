@@ -133,3 +133,17 @@ def test_probing_the_switch_by_arming_is_recorded_as_unsafe():
     assert "Do not probe the switch by arming" in src
     assert "MOT_SPIN_ARM" in src
     assert "1100" in src
+
+
+def test_real_data_replay_result_is_recorded():
+    """BENCH.md Stage 0: the parity result that was never produced before.
+
+    Recorded with its numbers so a later reader can tell it was measured on
+    real motion rather than asserted over synthetic input.
+    """
+    src = (ROOT / "docs" / "BENCH.md").read_text()
+    assert "Stage 0" in src
+    assert "725.8" in src and "735.8" in src     # the window, from a real log
+    assert "+1.918" in src                        # theta_x actually adapted
+    assert "0 of 3998" in src                     # nothing railed
+    assert "drifts" in src                        # the ratchet, measured

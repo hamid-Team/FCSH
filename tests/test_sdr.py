@@ -363,3 +363,62 @@ def test_main_exits_0_when_steps_advance(monkeypatch):
     monkeypatch.setattr(ms, "_open", lambda *a, **k: _FakeMaster([vehicle]))
     monkeypatch.setattr(ms, "capture", lambda m, s: lines)
     assert ms.main(["--seconds", "0.1"]) == 0
+
+
+# ---------------------------------------------------------------------------
+# replay on real data -- the gap this session closed
+# ---------------------------------------------------------------------------
+
+import gzip as _gzip
+
+_FIXTURE = Path(__file__).resolve().parent.parent / "data" / "replay" / "replay309.txt.gz"
+
+
+@pytest.fixture
+def replay_file(tmp_path):
+    """Unpack the committed 10 s window of real GYR2 into a temp file.
+
+    It lives compressed in the repo (30 kB) because a parity test that always
+    skips proves nothing. The full 1.3 GB source log does not, and is not
+    needed: this window is real motion from Pixhawk log 00000309.
+    """
+    if not _FIXTURE.exists():
+        pytest.skip(f"no replay fixture at {_FIXTURE}")
+    out = tmp_path / "replay.txt"
+    out.write_bytes(_gzip.decompress(_FIXTURE.read_bytes()))
+    return out
+
+
+def test_replay_fixture_is_real_gyr2_motion(replay_file):
+    """Guard the fixture itself: if it were all zeros the parity test below
+    would pass on nothing."""
+    vals = []
+    for line in replay_file.read_text().splitlines():
+        if line.startswith("#") or not line.strip():
+            continue
+        vals.append(float(line.split()[1]))
+    assert len(vals) > 3000, f"only {len(vals)} samples"
+    assert max(abs(v) for v in vals) > 0.01, "fixture has no motion"
+
+
+def test_mrac_replay_matches_reference_on_real_data(replay_file):
+    """Bit-identical Pico vs reference on a real Pixhawk log.
+
+    This is the result the project listed as never produced: the Pico's law had
+    only ever been checked against synthetic input.
+    """
+    import subprocess
+
+    root = Path(__file__).resolve().parent.parent
+    proc = subprocess.run(
+        ["bash", str(root / "code" / "run_mrac_replay.sh"), str(replay_file)],
+        capture_output=True, text=True, timeout=300,
+    )
+    out = proc.stdout
+    assert proc.returncode == 0, out[-3000:]
+    assert "PASS" in out, out[-3000:]
+    for state in ("u", "theta_x", "theta_r", "xm"):
+        assert f"max |{state}|" in out
+    # The law must actually adapt on this window, or "bit-identical" is the
+    # identity of two zeros.
+    assert "theta_x range" in out

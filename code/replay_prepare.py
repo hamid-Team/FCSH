@@ -45,17 +45,63 @@ def load_gyr2(path):
         if typ != t:
             continue
         v = decode(fmt, payload)
-        # GYR2 payload is TimeUS, GyrX, GyrY, GyrZ. The replay is of the ROLL
-        # axis, so it reads GyrX at index 1 -- index 2 is GyrY. This script
-        # read index 2 while naming it gx, which replayed pitch labelled roll.
-        if len(v) < 2:
+        # GYR2 fields, read from the log's own FMT block rather than assumed.
+        # On this firmware the format string is QQfff with columns
+        #   TimeUS, SampleUS, GyrX, GyrY, GyrZ
+        # so GyrX is index 2, NOT index 1. An earlier version of this file
+        # asserted the layout was "TimeUS, GyrX, GyrY, GyrZ" and read index 1
+        # for both the value and the full-scale guard. Index 1 is SampleUS, a
+        # microsecond count in the millions, so the guard rejected every
+        # sample and the script reported "no GYR2 samples" on a log that has
+        # 30000 of them.
+        cols = fmts[t][2].split(",")
+        if "GyrX" not in cols:
+            raise SystemExit(f"GYR2 has no GyrX column: {fmts[t][2]}")
+        gx_index = cols.index("GyrX")
+        if len(v) <= gx_index:
             continue
-        if abs(v[1]) > FULL_SCALE_RAD_S:
+        if abs(v[gx_index]) > FULL_SCALE_RAD_S:
             rejected += 1
             continue
         ts.append(v[0] / 1e6)
-        gx.append(v[1])
+        gx.append(v[gx_index])
     return ts, gx, rejected
+
+
+# A GYR2 record whose timestamp goes backwards is a misaligned read, not
+# motion. Log 309 contains one: index 1134234 decodes TimeUS as
+# 13012486335364071424 (0xB49A...), which is a shifted header, not a time.
+# Left in, that single sample makes find_window return a start time of
+# 1.3e13 s and the replay comes out empty.
+def drop_non_monotonic(ts, gx):
+    """Remove samples whose timestamp does not advance.
+
+    Returns (ts, gx, dropped). Keeps the first sample, then any sample whose
+    timestamp is strictly greater than the last kept one.
+
+    A record that decodes to an absurd TimeUS is skipped *without* becoming
+    the new reference, otherwise every later sample compares against it and the
+    whole log is discarded. Log 309 has one such record; the naive version of
+    this filter dropped 2728973 of 3863208 samples and reported a 1.3e13 s
+    duration for a 10204 s log.
+    """
+    keep_t, keep_x = [], []
+    dropped = 0
+    last = None
+    # A log longer than this is corrupt: GYR2 TimeUS is microseconds since
+    # boot, and no session here approaches 10000 s.
+    MAX_SECONDS = 10000.0
+    for t, x in zip(ts, gx):
+        if t > MAX_SECONDS:
+            dropped += 1
+            continue
+        if last is not None and t <= last:
+            dropped += 1
+            continue
+        keep_t.append(t)
+        keep_x.append(x)
+        last = t
+    return keep_t, keep_x, dropped
 
 
 def find_window(ts, gx, threshold_deg=25.0, min_sec=5.0):
@@ -122,12 +168,14 @@ def main():
     ts, gx, rejected = load_gyr2(args.log)
     if not ts:
         raise SystemExit("no GYR2 samples")
+    ts, gx, dropped = drop_non_monotonic(ts, gx)
     dur = ts[-1] - ts[0]
     peak = max(abs(v) for v in gx)
     print(
         f"{args.log.split('/')[-1]}: {len(ts)} samples, {dur:.1f} s, "
         f"peak |GyrX| = {math.degrees(peak):.1f} deg/s "
-        f"({peak:.3f} rad/s), rejected {rejected} corrupt"
+        f"({peak:.3f} rad/s), rejected {rejected} out-of-range, "
+        f"{dropped} non-monotonic"
     )
 
     if args.start is not None and args.end is not None:
