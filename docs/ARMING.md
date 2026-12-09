@@ -231,9 +231,66 @@ A voltage that is not zero is the proof the monitor is configured. Zero means
 Press it. The Pixhawk's LED changes from flashing to solid and the
 `PreArm: Hardware safety switch` message stops.
 
-If you would rather not have a switch (bench only): `BRD_SAFETYENABLE = 1`
-disables it. **Do not do that on an aircraft that will fly** — the switch is
-the only thing preventing a motor from spinning while you are handling it.
+### The switch gate cannot be configured away
+
+Measured 2026-12-08 on this Pixhawk 2.4.8. The switch LED responds correctly
+(flashing → solid on press), but `safety_armed` stayed `false` through every
+press. The cause is in `ArduCopter/AP_Arming.cpp`:
+
+```c
+// line 614 -- runs whatever ARMING_CHECK says
+if (hal.util->safety_switch_state() == AP_HAL::Util::SAFETY_DISARMED) {
+    check_failed(ARMING_CHECK_NONE, display_failure, "Safety Switch");
+    return false;
+}
+```
+
+`ARMING_CHECK_NONE` means the check **always runs**: clearing bit 2048 from
+`ARMING_CHECK` does not skip it, so `ARMING_CHECK = 6142` does not help. And
+`BRD_SAFETYENABLE` is not consulted here either — that parameter decides
+whether the switch _exists_, not whether this gate is enforced.
+
+Two things confirmed the switch itself is not reaching the Pixhawk:
+
+- `MAV_CMD_DO_SET_SAFETY_SWITCH_STATE` returned `MAV_RESULT_UNSUPPORTED` —
+  the command is serviced by the IOMCU, and nothing answered.
+- no IOMCU heartbeat is present; the only component-1 heartbeat is the Pico's
+  `ONBOARD_CONTROLLER`.
+
+On a 2.4.8 the switch is read by the **IOMCU**, not the main FMU
+(`RCOutput.cpp:1334`). A clone board whose IOMCU does not implement that report
+produces exactly this: the switch's own LED works (it is driven locally) while
+ArduPilot never sees the press.
+
+**There is no parameter workaround.** The aircraft cannot arm until the switch
+is electrically fixed, or a board whose IOMCU reports it is fitted. Do not
+reach for `ARMING_CHECK = 0`; it is forbidden on this project (errata c1) and
+does not bypass this gate anyway.
+
+### The FS_THR_ENABLE latch trap
+
+`radio.cpp:127` returns before the code that _clears_ `failsafe_radio`:
+
+```c
+if (g.failsafe_throttle == FS_THR_DISABLED) {   // FS_THR_ENABLE = 0
+    channel_throttle->set_pwm(throttle_pwm);
+    return;                                      // losing-failsafe branch unreachable
+}
+```
+
+So disabling the throttle failsafe also disables its recovery. A flag latched
+by the 500 ms timeout can then never be cleared, and raising the throttle does
+not help. Measured:
+
+| State                                  | Pre-arm                     |
+| -------------------------------------- | --------------------------- |
+| `FS_THR_ENABLE = 0`, latched           | `PreArm: Radio failsafe on` |
+| `FS_THR_ENABLE = 1`, throttle high 6 s | no messages — cleared       |
+| `FS_THR_ENABLE = 0` again, latch clear | no messages — stays clear   |
+
+Recovery, if this is ever needed again: set `FS_THR_ENABLE = 1`, hold the
+throttle above `FS_THR_VALUE` for a few seconds until the message clears, then
+restore `FS_THR_ENABLE = 0`.
 
 ---
 

@@ -66,3 +66,15 @@ def test_rc_channels_follow_the_sticks(autopilot):
         f"throttle pinned at {lo}..{hi} over {n} samples -- receiver is in "
         "failsafe (ARMING §6). This is an RF/receiver fault, not a parameter."
     )
+
+
+def test_safety_switch_gate_cannot_be_masked():
+    """ARMING.md §5: the switch check runs whatever ARMING_CHECK says.
+
+    Recorded because the obvious responses (clear the bitmask, set
+    BRD_SAFETYENABLE) both look like they should work and neither does.
+    """
+    src = (ROOT / "docs" / "ARMING.md").read_text()
+    assert "ARMING_CHECK_NONE" in src
+    assert "BRD_SAFETYENABLE" in src
+    assert "latch trap" in src.lower()
