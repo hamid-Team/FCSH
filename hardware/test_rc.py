@@ -161,3 +161,13 @@ def test_motor_test_order_is_documented_before_it_is_run():
     assert "NOT 2" in src or "NOT 3" in src   # the add_motor table is quoted
     assert "MOT_SPIN_MIN" in src              # the 8% trap
     assert "same step as the arm" in src      # never leave it armed
+
+
+def test_switch_fault_is_recorded_as_needing_a_part():
+    """Five sessions of testing are summarised here so the next reader does not
+    repeat them: the switch LED and the Pixhawk LED both respond, and the arming
+    gate still never does. That is a faulty board, not a setting."""
+    src = (ROOT / "NOTES" / "OPEN_WORK.md").read_text()
+    assert "Safety switch board faulty" in src
+    assert "refuses blinking / arms solid" in src      # the acceptance test
+    assert "must not fly" in src
