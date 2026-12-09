@@ -1,7 +1,19 @@
 # Bench procedure: first run with the actuation guard live
 
-**Status: not yet performed.** The Pixhawk was disconnected before this could
-be run. This is the procedure to follow when it is back on USB.
+**Status: Stages 1–3 performed 2026-12-04.** The Pixhawk panel, the law
+and the guard have all run on the aircraft; Stage 3's four safety questions
+are answered (§"Stage 3 result"). What has not run is anything that moves
+an actuator — that needs the plant identified first.
+
+Two things a later reader should not have to rediscover:
+
+- **The header above was wrong for five days.** It said "not yet performed"
+  while this same file recorded Stage 3 as performed below. A stale status is
+  worse than no status: it makes the whole file untrustworthy.
+- **Re-running Stage 3 is not progress.** `actuation_guard.h` and
+  `flight_policy.h` have not changed since 2026-12-04 (`git log 2cb54be`), so
+  repeating the configuration reproduces a known pass. Stage 4 is a _decision_
+  about authority, not another bench run.
 
 Do not skip to the last step. Each stage has an observation that must hold
 before the next one means anything.
@@ -45,19 +57,19 @@ arrived at 10 Hz, 206 samples in 20 s.
 
 What the measurement showed, and why it is not a fault:
 
-| Value | Reading | Why |
-|---|---|---|
-| `mrac_cm` | 0.00000 | RC7 absent, bench mode off — no command |
-| `mrac_xm` | 0.00000 | the reference model is driven by the command alone |
-| `mrac_tx` | 0.00000 | the regressor is `xm`; at zero it cannot adapt |
+| Value     | Reading | Why                                                 |
+| --------- | ------- | --------------------------------------------------- |
+| `mrac_cm` | 0.00000 | RC7 absent, bench mode off — no command             |
+| `mrac_xm` | 0.00000 | the reference model is driven by the command alone  |
+| `mrac_tx` | 0.00000 | the regressor is `xm`; at zero it cannot adapt      |
 | `mrac_tr` | 1.00001 | the adaptation is alive, acting on a zero regressor |
-| `mrac_u` | 0.00000 | `u = theta_x·rate + theta_r·cmd` = 0 |
+| `mrac_u`  | 0.00000 | `u = theta_x·rate + theta_r·cmd` = 0                |
 
 With `cmd = 0` the reference model stays pinned and the gain cannot move. That
 is the designed behaviour introduced to remove the ratchet (the regressor is
-`xm`, not `current_rate`), and the firmware's own comment predicts it: *"with
+`xm`, not `current_rate`), and the firmware's own comment predicts it: _"with
 RC7 sitting centred at 1500 the command is identically 0.0, so xm stays pinned
-at 0"*.
+at 0"_.
 
 The first version of `code/pico_law_watch.py` called this **frozen**, which
 was wrong and would have sent someone looking for a bug that is not there. It
@@ -114,14 +126,14 @@ silently.
 
 ### Stage 2 result
 
-| | |
-|---|---|
-| The law executes at \SI{400}{Hz} | **yes** |
-| Inputs are fresh | **yes** — stale stopped incrementing |
-| The reference model follows the command | **yes**, \SI{0.599}{} of \SI{0.6}{rad/s} |
-| The gains adapt | **yes**, theta_x 1.33-2.14, theta_r 2.60-3.57 |
-| The output is bounded and NaN-free | **yes**, \|u\| <= 1.99 rad/s, nan=0 |
-| **The airframe follows the command** | **not testable** — it does not move |
+|                                         |                                               |
+| --------------------------------------- | --------------------------------------------- |
+| The law executes at \SI{400}{Hz}        | **yes**                                       |
+| Inputs are fresh                        | **yes** — stale stopped incrementing          |
+| The reference model follows the command | **yes**, \SI{0.599}{} of \SI{0.6}{rad/s}      |
+| The gains adapt                         | **yes**, theta_x 1.33-2.14, theta_r 2.60-3.57 |
+| The output is bounded and NaN-free      | **yes**, \|u\| <= 1.99 rad/s, nan=0           |
+| **The airframe follows the command**    | **not testable** — it does not move           |
 
 Measured rate spans \SI{0.0022}{rad/s}. Nothing drives the airframe: no motors
 are powered, the aircraft is not armed, and the Pico is in shadow mode. That
@@ -212,7 +224,6 @@ three. Two remain, and neither is code:
 
 A bench run with the guard live is progress, not a green light.
 
-
 ---
 
 ## Stage 4 — the transmit path, built but not armed
@@ -222,12 +233,12 @@ it is now implemented and verified — but it cannot fire by accident.
 
 ### What exists
 
-| Piece | Where | State |
-|---|---|---|
-| `mavlink_send_roll_rate()` | `code/mavlink_uart.cpp` | built, frame checked byte for byte against pymavlink |
-| `MRAC_TRANSMIT_ENABLED` | `code/main.cpp` line 76 | **0** |
-| `MRAC_SHADOW_MODE` | `code/main.cpp` line 55 | **1** |
-| the call site | `mrac_task`, on `gated.state == ACTIVE` | preprocessed out while either flag is off |
+| Piece                      | Where                                   | State                                                |
+| -------------------------- | --------------------------------------- | ---------------------------------------------------- |
+| `mavlink_send_roll_rate()` | `code/mavlink_uart.cpp`                 | built, frame checked byte for byte against pymavlink |
+| `MRAC_TRANSMIT_ENABLED`    | `code/main.cpp` line 76                 | **0**                                                |
+| `MRAC_SHADOW_MODE`         | `code/main.cpp` line 55                 | **1**                                                |
+| the call site              | `mrac_task`, on `gated.state == ACTIVE` | preprocessed out while either flag is off            |
 
 With both defaults as they are, the sender is not even linked into the
 firmware — confirmed by `nm`: `mavlink_send_roll_rate` is absent from both the
@@ -239,7 +250,7 @@ not exist in the binary until a deliberate change is made.
 `type_mask = 254` (0b11111110) leaves **bit 0, body_roll_rate** as the only
 honoured field. Attitude, pitch rate, yaw rate and thrust are all masked out.
 
-That is what the guard was built for: a bounded *increment* on top of the
+That is what the guard was built for: a bounded _increment_ on top of the
 autopilot's own attitude loop, not a takeover. Sending a quaternion would mean
 the Pico computing attitude — a much larger step that the thesis does not
 propose and the estimator does not support.
@@ -264,7 +275,6 @@ read-only panel. A Pixhawk that is not executing its own control law cannot
 accept a rate target meaningfully, so `SET_ATTITUDE_TARGET` from the Pico would
 be a message no loop acts on. The controller has to be loaded first.
 
-
 ---
 
 ## Stage 3 in practice: how to induce link loss
@@ -273,11 +283,11 @@ The guard's FAILSAFE claim is that it drops authority to exactly zero within
 250 ms of the link going quiet. Three attempts to test that on the aircraft
 failed, and the reason is worth recording because it is not obvious:
 
-| Method tried | Why it failed |
-|---|---|
-| Pull the Pico-to-Pixhawk UART, Pico on BEC + USB | two 5 V sources on one rail; the Pico browned out |
-| Pull the UART, Pico on USB only | the USB cable also powered the Pico, so the observer died with the fault |
-| `REQUEST_DATA_STREAM` from the laptop | stops the stream on the *USB* link, not on SERIAL4 |
+| Method tried                                     | Why it failed                                                            |
+| ------------------------------------------------ | ------------------------------------------------------------------------ |
+| Pull the Pico-to-Pixhawk UART, Pico on BEC + USB | two 5 V sources on one rail; the Pico browned out                        |
+| Pull the UART, Pico on USB only                  | the USB cable also powered the Pico, so the observer died with the fault |
+| `REQUEST_DATA_STREAM` from the laptop            | stops the stream on the _USB_ link, not on SERIAL4                       |
 
 Every one removed the evidence along with the fault. The guard was behaving
 correctly throughout; the test method was wrong.
@@ -287,12 +297,12 @@ correctly throughout; the test method was wrong.
 Stop the data, not the power. With `MRAC_BENCH_GUARD=1` the Pico accepts two
 characters on its console:
 
-| Key | Effect |
-|---|---|
+| Key | Effect                                                                       |
+| --- | ---------------------------------------------------------------------------- |
 | `s` | `mavlink_stop_stream(10)` — stop the ATTITUDE feed the Pico itself requested |
-| `r` | `mavlink_request_stream(10, 50)` — resume it |
+| `r` | `mavlink_request_stream(10, 50)` — resume it                                 |
 
-This is a better test than unplugging. A pulled cable is a *power* fault as
+This is a better test than unplugging. A pulled cable is a _power_ fault as
 well as a link fault; `s` induces only the link fault, which is what the guard
 claims to handle, and the Pico stays powered and readable.
 
@@ -331,22 +341,21 @@ GUARD: state=ACTIVE   auth=+0.0004 u=...              <- ramps back, does not ju
 The two properties to check are **the drop is immediate** (within 250 ms) and
 **the recovery ramps** rather than stepping back to full authority.
 
-
 ### Stage 3 result — performed 2026-12-04
 
 The bench command worked on the first attempt. Observed on the aircraft, with
 transmit still disabled:
 
-| Transition | Observed |
-|---|---|
-| `ACTIVE auth=+0.0500` | baseline, authority at the policy limit |
-| press `s` → `FAILSAFE` | within one console line |
-| authority in failsafe | **exactly `+0.0000`** |
-| output in failsafe | **exactly `+0.0000`** |
-| `failsafe_steps` | climbing steadily while the stream was stopped |
-| press `r` → `WARMING` | authority starts from zero |
-| ramp | `auth=+0.0019` after \SI{1}{s}, `+0.0500` after \SI{2}{s} |
-| back to `ACTIVE` | at the limit, `failsafe_steps` frozen |
+| Transition             | Observed                                                  |
+| ---------------------- | --------------------------------------------------------- |
+| `ACTIVE auth=+0.0500`  | baseline, authority at the policy limit                   |
+| press `s` → `FAILSAFE` | within one console line                                   |
+| authority in failsafe  | **exactly `+0.0000`**                                     |
+| output in failsafe     | **exactly `+0.0000`**                                     |
+| `failsafe_steps`       | climbing steadily while the stream was stopped            |
+| press `r` → `WARMING`  | authority starts from zero                                |
+| ramp                   | `auth=+0.0019` after \SI{1}{s}, `+0.0500` after \SI{2}{s} |
+| back to `ACTIVE`       | at the limit, `failsafe_steps` frozen                     |
 
 The recovery is the part worth keeping: authority did not step back to full.
 It returned at \SI{0.0019}{} and took two seconds to reach the limit, which is

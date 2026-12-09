@@ -106,3 +106,30 @@ def test_safety_switch_gate_cannot_be_masked():
     assert "bit 128 is not the switch" in src
     # And the trap that looks like a fix: arming with the LED flashing.
     assert "is not a fixed switch" in src
+
+
+def test_bench_status_matches_its_own_results():
+    """A stale status line is worse than none: it discredits the file.
+
+    BENCH.md said "not yet performed" at the top while recording Stage 3 as
+    performed below, for five days. This ties the header to the result rather
+    than trusting whoever edits next.
+    """
+    src = (ROOT / "docs" / "BENCH.md").read_text()
+    performed = "performed 2026-12-04" in src
+    header_claims_not_done = "Status: not yet performed" in src
+    assert performed, "Stage 3 result section is missing"
+    assert not header_claims_not_done, (
+        "header says 'not yet performed' while the file records Stage 3 as "
+        "performed -- fix the header, not the assertion"
+    )
+
+
+def test_probing_the_switch_by_arming_is_recorded_as_unsafe():
+    """ARMING.md §5: on this aircraft every arm attempt succeeds, so a probe
+    that arms once per LED position leaves it armed and spinning at
+    MOT_SPIN_ARM. That was observed on 2026-12-08 (all four motors at 1100 us)."""
+    src = (ROOT / "docs" / "ARMING.md").read_text()
+    assert "Do not probe the switch by arming" in src
+    assert "MOT_SPIN_ARM" in src
+    assert "1100" in src

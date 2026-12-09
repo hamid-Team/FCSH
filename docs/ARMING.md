@@ -311,6 +311,30 @@ the aircraft would arm with the safety device in its safe position, which is
 the same hazard as `BRD_SAFETYENABLE = 0` while looking more reassuring. Treat
 arming as unverified until the switch gates in both directions.
 
+### Do not probe the switch by arming
+
+Measured 2026-12-08. Testing the switch by sending `ARM` repeatedly, once per
+LED position, **is not a safe test on this aircraft** — because the switch does
+not gate, every attempt succeeds, and the last one leaves it armed.
+
+That happened. With `MOT_SPIN_ARM = 0.10` and `MOT_PWM_MIN/MAX = 1000/2000`,
+an armed aircraft at zero throttle commands
+
+```
+1000 + 0.10 * (2000 - 1000) = 1100 us
+```
+
+on **all four** motors, which spun until the aircraft was disarmed. Props were
+off. `DISARM_DELAY = 0`, so there is no auto-disarm timer to fall back on.
+
+**Instead:** read the switch state from the `Safety Switch` message produced by
+a *pre-arm* attempt where possible, and always send `DISARM` immediately after
+every arm attempt — not once at the end of a sequence. A helper that arms must
+disarm in the same step, or an exception leaves the aircraft running.
+
+The larger point: on an aircraft whose safety device is inert, **the software
+disarm is the only thing stopping the motors**, and it has no timer behind it.
+
 **Conclusion:** arming on this aircraft needs a working switch input — check
 the `SWITCH` port (not `BUZZER`; a switch in `BUZZER` still lights its LED),
 then replace the switch board, then confirm that arming is refused with the LED
