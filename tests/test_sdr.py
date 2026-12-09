@@ -230,3 +230,40 @@ def test_panel_classifier_requires_the_1hz_line():
         "rotating": {"Gp:": 0, "CMP0:": 0, "Mode:": 0},
     }
     assert ps.classify(absent)[0] == "absent"
+
+
+# ---------------------------------------------------------------------------
+# pixhawk_mrac_signature -- the MRAC shadow controller's verifier
+# ---------------------------------------------------------------------------
+
+
+def test_mrac_signature_absent_when_no_law_lines():
+    """The panel's A:R= line proves the hooks are compiled in. It says nothing
+    about the shadow step, which must be reported as absent."""
+    import pixhawk_mrac_signature as ms
+
+    res = ms.analyse(["A:R=0.01 P=0.00 Y=0.00 EKF=1", "M:arm=0 spool=1"])
+    assert res["law_lines"] == 0
+    assert not res["advancing"]
+
+
+def test_mrac_signature_requires_the_step_counter_to_advance():
+    """A law line that appears but never advances means the fast loop is not
+    calling it: linked but not running, the c25 failure in a new form."""
+    import pixhawk_mrac_signature as ms
+
+    stalled = ms.analyse([
+        "MRAC:u=0.1 e=0.01 tx=0.0 tr=1.0",
+        "MRAC:cmd=0 rate=0.0 n=400 bad=0",
+    ])
+    assert stalled["law_lines"] == 1
+    assert not stalled["advancing"], "one sample cannot show advancement"
+
+    running = ms.analyse([
+        "MRAC:u=0.1 e=0.01 tx=0.0 tr=1.0",
+        "MRAC:cmd=0 rate=0.0 n=400 bad=0",
+        "MRAC:u=0.2 e=0.02 tx=0.0 tr=1.0",
+        "MRAC:cmd=0 rate=0.0 n=800 bad=0",
+    ])
+    assert running["advancing"]
+    assert (running["step_first"], running["step_last"]) == (400, 800)

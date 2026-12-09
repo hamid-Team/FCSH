@@ -51,6 +51,8 @@ def test_battery_voltage_is_sensed(autopilot):
             break
     assert s is not None, "no SYS_STATUS"
     assert s.voltage_battery > 9000, (
-        f"pack reads {s.voltage_battery} mV with BATT_MONITOR configured -- "
-        "the power module's divider is not reaching the ADC (ARMING §4)"
+        f"pack reads {s.voltage_battery} mV with BATT_MONITOR configured. "
+        "Before calling this a hardware fault, reboot and read again: a "
+        "parameter write is not an actuator change, and a monitor set in the "
+        "running firmware reported 0 mV until a reboot (ARMING §4)"
     )

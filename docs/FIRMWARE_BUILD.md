@@ -201,6 +201,49 @@ running: A:R= seen 26x: the userhooks are compiled in and the panel is executing
 `A:R=` is the 1 Hz line from `userhook_50Hz()`. If the script reports
 `absent`, the hooks are compiled out — go back to §3, ninth row.
 
+### §7.1 The MRAC shadow controller
+
+`ArduCopter/UserCodeShadow.cpp` runs the MRAC rate law at \SI{400}{\hertz} on
+the Pixhawk and **reports it without writing to any actuator**, mirroring
+`MRAC_SHADOW_MODE 1` in `code/main.cpp` on the Pico. It is called from the
+single `userhook_FastLoop()` in `ArduCopter/UserCode.cpp`, so the panel keeps
+ownership of the fast loop and there is one definition of the hook.
+
+It is **not** `code/UserCode.cpp`. That file is the thesis's _reference_
+implementation and is deliberately the uncorrected law: it uses the measured
+rate as the adaptation regressor, which makes `theta_x` a one-way ratchet, and
+it has no leak. Chapter 13 keeps it as the comparison baseline for the Pico's
+port. What runs on the board is the corrected law from `code/mrac_math.cpp` —
+reference state `xm` as the regressor, plus sigma-modification.
+
+The console emits two lines per second:
+
+```
+MRAC:u=0.000 e=0.010 tx=0.001 tr=1.000
+MRAC:cmd=0.000 rate=0.010 n=400 bad=0
+```
+
+Verify it, and note what the check refuses to accept as proof:
+
+```bash
+python3 code/pixhawk_mrac_signature.py --seconds 40
+```
+
+```
+running: MRAC:u= seen 40x, steps 8740 -> 12340 -- the MRAC shadow controller
+is executing on the Pixhawk
+```
+
+The **step counter must advance**. `MRAC:u=` appearing at all proves the code
+is linked; only a rising `n=` proves the fast loop is calling it. The script
+also counts non-finite gains (`bad=`): `theta` feeds back into itself, so one
+NaN would persist forever and the controller in Chapter 13 would be silently
+dead.
+
+Shadow mode is the whole claim. It does not arm, does not fly, and does not
+show that the law is stable on this airframe — `A_m = 166.6 rad/s` is still a
+guess until `docs/PLANT_ID.md` has been run.
+
 ---
 
 ## What this procedure cost the first time

@@ -180,29 +180,32 @@ estimated and no failsafe can fire. On this aircraft it flew that way.
    `BATT_FS_LOW_ACT` to something other than 0, or nothing happens when it is
    reached.
 
-**A configured monitor is not a working one.** Measured 2026-12-08 with a power
-module fitted and a 3S pack connected:
+**A configured monitor is not a working one -- and a 0 mV reading is not
+automatically a fault.** Measured 2026-12-08, in two states:
 
-| Reading           | Value            | Meaning                               |
-| ----------------- | ---------------- | ------------------------------------- |
-| `BATT_MONITOR`    | 4                | configured                            |
-| `BATT_VOLT_PIN`   | 2                | matches the FMUv3 hardware definition |
-| `BATT_VOLT_MULT`  | 11.16            | stock                                 |
-| `voltage_battery` | **0 mV**         | the divider is not reaching the ADC   |
-| `current_battery` | **-1** (unknown) | same                                  |
-| board `Vcc`       | 4819 mV          | the board is alive                    |
+| Reading | On USB only, `BATT_MONITOR` just set | After a reboot, pack connected |
+| --- | --- | --- |
+| `BATT_MONITOR` | 4 | 4 |
+| `BATT_VOLT_PIN` | 2 (matches FMUv3) | 2 |
+| `BATT_VOLT_MULT` | 11.16 | 11.16 |
+| `voltage_battery` | 0 mV | **11588 mV (11.59 V)** |
+| `current_battery` | -1 (unknown) | **7 cA (0.07 A)** |
 
-The Pixhawk ran for a minute with USB unplugged and the Pico kept receiving
-~8 kB/s from it, so the pack _is_ powering the board — through the module's BEC.
-What fails is the module's _sensing_ path, a separate circuit. A module that
-powers the board but reads 0 mV has a fault in its divider or in the sense wire
-of the 6-pin cable.
+The first reading was recorded as a hardware fault -- "the module powers the
+board but its divider is not reaching the ADC". That was wrong. The power
+module was working the whole time; the parameter had not taken effect in the
+running firmware, and a reboot made it read. Nothing on the aircraft had to be
+touched.
 
-Localise it with a meter at the Pixhawk `POWER` connector, pack connected:
-pin 1 ~5 V (BEC), **pin 2 ~1.2 V for a 12 V pack** (divider), pin 6 ground.
-Pin 2 at 0 V means the module or its cable; pin 2 at ~1.2 V means the Pixhawk's
-ADC. The check below is the one the test suite runs, and it fails until this is
-repaired:
+The lesson is worth keeping: **a parameter write is not an actuator change.**
+Set the monitor, then reboot, then read. Reporting 0 mV before that reboot
+would have sent someone to disassemble a working module with a multimeter.
+
+If it genuinely reads 0 mV *after* a reboot with the pack connected, then it is
+the module or the cable: pin 1 of the `POWER` connector ~5 V (BEC), pin 2
+~1.2 V for a 12 V pack (divider), pin 6 ground.
+
+The check below is the one the test suite runs:
 
 ```bash
 python3 -c "

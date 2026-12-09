@@ -62,10 +62,33 @@ def test_rc_channels_follow_the_sticks(autopilot):
             lo, hi = min(lo, rc.chan3_raw), max(hi, rc.chan3_raw)
     if n == 0:
         pytest.skip("no RC_CHANNELS -- receiver not connected")
-    assert hi - lo > 50, (
-        f"throttle pinned at {lo}..{hi} over {n} samples -- receiver is in "
-        "failsafe (ARMING §6). This is an RF/receiver fault, not a parameter."
-    )
+
+    # An idle stick and a dead link both show one value. They are different
+    # faults and this test must not conflate them, so it asks the receiver to
+    # tell us which: a live link keeps its values moving by a microsecond or
+    # two with the transmitter on, while a held failsafe frame is bit-identical.
+    snapshots = set()
+    end = time.time() + 3
+    while time.time() < end:
+        rc = autopilot.recv_match(type="RC_CHANNELS", blocking=False)
+        if rc:
+            snapshots.add((rc.chan1_raw, rc.chan2_raw, rc.chan3_raw, rc.chan4_raw))
+        else:
+            time.sleep(0.01)
+
+    if hi - lo <= 50:
+        if len(snapshots) <= 1:
+            # bit-identical frames: the receiver is holding, which is the
+            # signal this test exists to catch
+            assert False, (
+                f"throttle pinned at {lo}..{hi} over {n} samples, and all "
+                "frames were bit-identical -- the receiver is holding a stale "
+                "frame, not reporting an idle stick (ARMING §6)"
+            )
+        pytest.skip(
+            "all four sticks idle during the window -- cannot verify movement "
+            "without a hand on the transmitter, and a still stick is not a fault"
+        )
 
 
 def test_safety_switch_gate_cannot_be_masked():
