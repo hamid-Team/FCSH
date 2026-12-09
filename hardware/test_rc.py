@@ -206,3 +206,13 @@ def test_x_frame_corners_are_calibrated_not_guessed():
     assert "M2 | -135 | **rear left**" in src
     assert "M4 | 135 | **rear right**" in src
     assert "33, 34, 35, 36" in src
+
+
+def test_motor_chain_verified_result_is_recorded():
+    """The four confirmed corners and directions, and the disarm rule."""
+    src = (ROOT / "docs" / "BENCH.md").read_text()
+    assert "Motor chain: verified 2026-12-09" in src
+    assert "| M1 | 1 | B front right | CCW |" in src
+    assert "| M4 | 4 | D rear right | CW |" in src
+    assert "left the aircraft armed twice" in src
+    assert "confirmed disarm" in src

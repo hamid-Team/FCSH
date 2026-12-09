@@ -262,6 +262,31 @@ and 3 one way, 2 and 4 the other (X frame, see `tab:` in the hardware chapter).
 
 ---
 
+## Motor chain: verified 2026-12-09
+
+Final state, each motor run alone at \SI{14}{\percent} and confirmed twice --
+once by which servo output rose, once by looking at the aircraft:
+
+| command | servo | corner | direction |
+| --- | --- | --- | --- |
+| M1 | 1 | B front right | CCW |
+| M2 | 2 | C rear left | CCW |
+| M3 | 3 | A front left | CW |
+| M4 | 4 | D rear right | CW |
+
+`SERVO1..4_FUNCTION = 33, 34, 35, 36` -- stock values; no remap was needed.
+Diagonal pairs counter-rotate (M3/M1 opposite, M2/M4 opposite), which is the
+X-frame signature.
+
+**The bench helper left the aircraft armed twice.** It armed at the start of
+each run and disarmed once at the end, so an exception or a slow read in
+between left it running at `MOT_SPIN_ARM`. Fixed by looping the disarm until a
+readback confirms `armed == False` before reporting. Same rule as elsewhere in
+this file, learned the hard way: **never arm without a confirmed disarm in the
+same step.**
+
+---
+
 ## The angle convention: calibrate it, do not reason about it
 
 The X-frame table gives angles, not corners, and reading the corners out of
