@@ -100,7 +100,9 @@ def test_safety_switch_gate_cannot_be_masked():
     src = (ROOT / "docs" / "ARMING.md").read_text()
     assert "BRD_SAFETYENABLE" in src
     assert "latch trap" in src.lower()
-    # The two readings that were wrong first must stay recorded, or the next
+    # The readings that were wrong first must stay recorded, or the next
     # reader repeats them.
     assert "is inverted" in src
     assert "bit 128 is not the switch" in src
+    # And the trap that looks like a fix: arming with the LED flashing.
+    assert "is not a fixed switch" in src

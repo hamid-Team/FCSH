@@ -272,30 +272,49 @@ taken earlier in this session was reading *motors disarmed*, which is true of
 any disarmed aircraft. It said nothing about the switch. The only honest test
 of the switch is the `Safety Switch` pre-arm message on an **arm** attempt.
 
-**With `BRD_SAFETYENABLE = 1` and a reboot, the gate works as intended:**
+**With `BRD_SAFETYENABLE = 1` and a reboot, this is what the aircraft does:**
 
 | Switch LED | Arm attempt |
 | --- | --- |
 | flashing (safe) | refused, `PreArm: Hardware safety switch` |
-| solid (pressed) | **also refused**, `PreArm: Hardware safety switch` |
+| solid (pressed) | **also refused** |
+| — after reseating the switch — | |
+| flashing (safe) | **arms** |
+| solid (pressed) | **arms** |
 
-So the check now enforces correctly, and the fault is the **switch input**:
-the IOMCU's `reg_status.flag_safety_off` (`AP_IOMCU.cpp:614`) does not follow
-the physical switch. The switch's own LED does, because it is driven locally.
+Both rows of the first pair are a dead switch input; both rows of the second
+are the same dead input, now reading "armed" permanently. In neither case does
+the switch gate anything.
 
-The IOMCU is otherwise healthy: `POWER_STATUS.Vservo` reads 4817 mV, and that
-value comes from `iomcu.get_vservo()`, so the IOMCU register link to the FMU
-works. What fails is the switch's signal line into the IOMCU.
+`AP_HAL_ChibiOS/RCOutput.cpp:1445` shows why this cannot be a firmware latch:
 
-`MAV_CMD_DO_SET_SAFETY_SWITCH_STATE` does not help: it returned
-`MAV_RESULT_UNSUPPORTED` when first tried and no ACK at all when retried.
+```c
+#elif HAL_WITH_IO_MCU
+    safety_state = _safety_switch_state();   // straight from the IOMCU, every cycle
+```
+
+The `BOARD_SAFETY_OPTION_*` presses below that line apply only to boards
+without an IOMCU. On a 2.4.8 the state is the IOMCU register, read
+continuously; if it were tracking the switch we would see it change.
+
+`MAV_CMD_DO_SET_SAFETY_SWITCH_STATE` returns `MAV_RESULT_UNSUPPORTED` for both
+values. That is expected here — in 3.6 it is implemented for
+`AP_FEATURE_SAFETY_BUTTON`, which is the boards *without* an IOMCU — so it is
+not evidence either way and was an error to cite earlier.
+
+**The IOMCU link itself is healthy.** `POWER_STATUS.Vservo` reads 4817 mV and
+that value comes from `iomcu.get_vservo()`, so registers are arriving. What
+does not arrive is the switch's signal pin.
+
+**An arm that succeeds with the LED flashing is not a fixed switch.** It means
+the aircraft would arm with the safety device in its safe position, which is
+the same hazard as `BRD_SAFETYENABLE = 0` while looking more reassuring. Treat
+arming as unverified until the switch gates in both directions.
 
 **Conclusion:** arming on this aircraft needs a working switch input — check
 the `SWITCH` port (not `BUZZER`; a switch in `BUZZER` still lights its LED),
-then replace the switch board. Do **not** set `BRD_SAFETYENABLE = 0` to get
-past this: that is not a workaround, it is the removal of the safety device,
-and it leaves the aircraft silently arming with the switch in its safe
-position.
+then replace the switch board, then confirm that arming is refused with the LED
+flashing and allowed with it solid before trusting either.
 
 ### The FS_THR_ENABLE latch trap
 
