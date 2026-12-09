@@ -191,3 +191,18 @@ def test_motor_rotation_table_matches_the_source():
     assert "M4 | front left | **CW**" in block
     # and the mistake must stay recorded
     assert "published backwards once" in src
+
+
+def test_x_frame_corners_are_calibrated_not_guessed():
+    """BENCH.md records the angle convention and the resulting corners.
+
+    Two session errors came from reading corners out of the X-frame angles
+    without calibrating on the PLUS frame. M2 was called rear-right and M4
+    front-left; the truth is the opposite in both.
+    """
+    src = (ROOT / "docs" / "BENCH.md").read_text()
+    assert "cosf(radians(angle + 90))" in src
+    assert "negative | **right**" in src
+    assert "M2 | -135 | **rear left**" in src
+    assert "M4 | 135 | **rear right**" in src
+    assert "33, 34, 35, 36" in src

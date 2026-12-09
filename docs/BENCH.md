@@ -262,6 +262,41 @@ and 3 one way, 2 and 4 the other (X frame, see `tab:` in the hardware chapter).
 
 ---
 
+## The angle convention: calibrate it, do not reason about it
+
+The X-frame table gives angles, not corners, and reading the corners out of
+those angles went wrong twice in one session. Calibrate the formula on the
+**PLUS** frame first, where the source is unambiguous
+(`AP_MotorsMatrix.cpp:375-378`: MOT_1 at 90, MOT_2 at -90, MOT_3 at 0,
+MOT_4 at 180):
+
+```c
+_roll_factor  = cosf(radians(angle + 90));
+_pitch_factor = cosf(radians(angle));
+```
+
+| factor | sign | means |
+| --- | --- | --- |
+| roll | negative | **right** side |
+| roll | positive | left side |
+| pitch | positive | **front** |
+| pitch | negative | rear |
+
+Applied to X (`45, -135, -45, 135`):
+
+| motor | angle | corner | yaw | test-order |
+| --- | --- | --- | --- | --- |
+| M1 | 45 | **front right** | CCW | 1 |
+| M2 | -135 | **rear left** | CCW | 3 |
+| M3 | -45 | **front left** | CW | 4 |
+| M4 | 135 | **rear right** | CW | 2 |
+
+So the stock `SERVO1..4_FUNCTION = 33, 34, 35, 36` is correct. A session that
+"fixed" this to 33, 35, 36, 34 had M2 and M4 swapped in its head and would have
+put rear-left drive on the rear-right arm.
+
+---
+
 ## Motor rotation: direction comes from the yaw factor
 
 Measured 2026-12-09, props off, each motor spun alone at \SI{14}{\percent}
