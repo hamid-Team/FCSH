@@ -262,6 +262,55 @@ and 3 one way, 2 and 4 the other (X frame, see `tab:` in the hardware chapter).
 
 ---
 
+## Motor rotation: direction comes from the yaw factor
+
+Measured 2026-12-09, props off, each motor spun alone at \SI{14}{\percent}
+(\SI{1140}{\micro\second}, above `MOT_SPIN_MIN` = \SI{1120}{}) for 10 s.
+
+The expected direction is **not** a convention you can assume or recall; it is
+the `YAW_FACTOR` argument in the frame table (`AP_MotorsMatrix.cpp:381-385`):
+
+| motor | position | spins | test-order | servo |
+| --- | --- | --- | --- | --- |
+| M1 | front right | **CCW** | 1 | 1 |
+| M2 | rear right | **CCW** | 3 | 2 |
+| M3 | rear left | **CW** | 4 | 3 |
+| M4 | front left | **CW** | 2 | 4 |
+
+**This table was published backwards once.** A first version had 1/2 clockwise
+and 3/4 counter-clockwise, and M1's wires were nearly swapped on the strength
+of it. The source reads `add_motor(AP_MOTORS_MOT_1, 45, YAW_FACTOR_CCW, 1)` --
+motor 1 yaws counter-clockwise, so it spins counter-clockwise. Read the table
+out of the source rather than from a frame diagram.
+
+### What the run established, and what it did not
+
+All four measured directions agreed with the table above, so the wiring is
+correct and nothing was changed. The **corner** reports did not all agree:
+servos 2 and 4 were both described as "rear right", which two different outputs
+cannot be. Rotation direction is unambiguous -- a motor turns one way or the
+other -- while left/right naming is not, so the directions resolved it: CCW is
+M2 (rear right), CW is M3 (rear left).
+
+The honest limit: **the four corners were confirmed by hand, not measured.**
+A wiring swap between two motors of the same direction would not show up in
+this test at all. The check that would catch it is the mixer-consistency check
+below.
+
+---
+
+## A test that would catch a swapped pair (not yet done)
+
+Direction alone cannot detect two motors of the same direction being
+interchanged. The input that does is a **yaw command**: spin all four together
+and command yaw; the two CW motors must speed up while the two CCW motors slow
+down. A swapped pair produces yaw in the wrong sense.
+
+Not run here because it needs all four ESCs live at once and is the closest
+this bench procedure comes to a flight configuration.
+
+---
+
 ## Stage 3 — the guard observes without acting
 
 The guard is already in the loop with `MRAC_SHADOW_MODE 1`, so `gin.armed` is

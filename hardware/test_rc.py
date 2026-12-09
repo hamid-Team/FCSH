@@ -171,3 +171,23 @@ def test_switch_fault_is_recorded_as_needing_a_part():
     assert "Safety switch board faulty" in src
     assert "refuses blinking / arms solid" in src      # the acceptance test
     assert "must not fly" in src
+
+
+def test_motor_rotation_table_matches_the_source():
+    """The X-frame directions, as read from AP_MotorsMatrix.cpp:381-385.
+
+    A first version of this table had 1/2 clockwise and 3/4 counter-clockwise
+    and nearly caused M1's wires to be swapped on a correct aircraft. The
+    direction is the YAW_FACTOR argument, not a frame diagram.
+    """
+    src = (ROOT / "docs" / "BENCH.md").read_text()
+    assert "YAW_FACTOR" in src
+    # M1 and M2 are CCW, M3 and M4 are CW, in that order in the table
+    start = src.index("| M1 | front right |")
+    block = src[start:start + 500]
+    assert "M1 | front right | **CCW**" in block
+    assert "M2 | rear right | **CCW**" in block
+    assert "M3 | rear left | **CW**" in block
+    assert "M4 | front left | **CW**" in block
+    # and the mistake must stay recorded
+    assert "published backwards once" in src
