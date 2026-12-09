@@ -267,3 +267,99 @@ def test_mrac_signature_requires_the_step_counter_to_advance():
     ])
     assert running["advancing"]
     assert (running["step_first"], running["step_last"]) == (400, 800)
+
+
+# ---------------------------------------------------------------------------
+# pixhawk_mrac_signature -- capture, vehicle identification, exit codes
+# ---------------------------------------------------------------------------
+
+
+def _sig():
+    import pixhawk_mrac_signature as ms
+    return ms
+
+
+class _Msg:
+    def __init__(self, kind, text=None):
+        self._kind = kind
+        self.text = text
+
+    def get_type(self):
+        return self._kind
+
+
+class _FakeMaster:
+    """Feeds a scripted sequence, then reports empty."""
+
+    def __init__(self, messages):
+        self.messages = list(messages)
+        self.target_system = 1
+        self.target_component = 1
+
+    def recv_match(self, type=None, blocking=True, timeout=None):
+        for i, m in enumerate(self.messages):
+            if type is None or m.get_type() == type:
+                return self.messages.pop(i)
+        return None
+
+    def close(self):
+        pass
+
+
+def test_capture_collects_statustext_only():
+    """The board packed text in with other messages, so capture must drain
+    everything and filter -- asking only for STATUSTEXT returned nothing."""
+    ms = _sig()
+    master = _FakeMaster([
+        _Msg("HEARTBEAT"),
+        _Msg("STATUSTEXT", "MRAC:u=1.0"),
+        _Msg("RC_CHANNELS"),
+        _Msg("STATUSTEXT", "A:R=0.0"),
+    ])
+    # a zero-length window still yields whatever is queued in one pass
+    out = ms.capture(master, 0.05)
+    assert "A:R=0.0" in out
+
+
+def test_wait_vehicle_ignores_the_picos_heartbeat():
+    """The Pico forwards ONBOARD_CONTROLLER as sysid 1; only type 2 is the
+    vehicle."""
+    ms = _sig()
+    pico = _Msg("HEARTBEAT")
+    pico.type = 18
+    vehicle = _Msg("HEARTBEAT")
+    vehicle.type = 2
+    assert ms._wait_vehicle(_FakeMaster([pico, vehicle]), timeout=1) is vehicle
+
+
+def test_wait_vehicle_returns_none_when_absent():
+    ms = _sig()
+    assert ms._wait_vehicle(_FakeMaster([]), timeout=0.1) is None
+
+
+def test_main_exits_1_without_a_vehicle(monkeypatch):
+    ms = _sig()
+    monkeypatch.setattr(ms, "_open", lambda *a, **k: _FakeMaster([]))
+    assert ms.main(["--seconds", "0.1"]) == 1
+
+
+def test_main_exits_2_when_the_law_is_absent(monkeypatch):
+    ms = _sig()
+    vehicle = _Msg("HEARTBEAT")
+    vehicle.type = 2
+    monkeypatch.setattr(ms, "_open", lambda *a, **k: _FakeMaster([vehicle]))
+    monkeypatch.setattr(ms, "capture", lambda m, s: ["A:R=0.0", "M:arm=0 spool=1"])
+    assert ms.main(["--seconds", "0.1"]) == 2
+
+
+def test_main_exits_0_when_steps_advance(monkeypatch):
+    ms = _sig()
+    vehicle = _Msg("HEARTBEAT")
+    vehicle.type = 2
+    lines = [
+        "MRAC:u=0.1 e=0.0 tx=0.0 tr=1.0", "MRAC:cmd=0 rate=0.0 n=400 bad=0",
+        "MRAC:u=0.2 e=0.0 tx=0.0 tr=1.0", "MRAC:cmd=0 rate=0.0 n=800 bad=0",
+    ]
+    monkeypatch.setattr(ms, "_open", lambda *a, **k: _FakeMaster([vehicle]))
+    monkeypatch.setattr(ms, "capture", lambda m, s: lines)
+    assert ms.main(["--seconds", "0.1"]) == 0
