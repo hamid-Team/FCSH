@@ -208,12 +208,20 @@ correction), and the ratio held. Do not calibrate from one reading: that is the
 mistake this section exists to prevent.
 
 **And check it again later.** The calibration above gave **0 % error** when it
-was made. Twenty minutes later, on the same pack, the same multiplier reported
-**18.39 V against 11.82 V measured: +56 %**, which is 6.1 V per cell and
-impossible for a 3S pack. A multiplier cannot produce a changing ratio, so the
-\emph{ADC input} was drifting. Two simultaneous pairs are necessary but not
-sufficient: **a reading that later becomes impossible is the tell that the
-sensor, not the number, is at fault.**
+was made. A later controlled pair, same multiplier, same pack:
+
+| When | Multimeter | Aircraft | Ratio |
+| --- | --- | --- | --- |
+| at calibration | 11.85 V | 11.85 V | 1.000 |
+| later | 11.78 V | **16.47 V** | 1.398 |
+
+The pack moved 0.6 %, the reading moved 39 %. **This aircraft's power module is
+faulty**; the divider or its ADC reference has changed. Two simultaneous pairs
+are necessary but not sufficient: **a reading that later becomes physically
+impossible is the tell that the sensor, not the number, is at fault.** At
+\SI{16.47}{} V a \SI{10.80}{} V low-battery failsafe never fires, and a swing
+the other way makes it fire uncommanded -- so the aircraft does not fly on this
+reading.
 
 **A configured monitor is not a working one -- and a 0 mV reading is not
 automatically a fault.** Measured 2026-12-08, in two states:

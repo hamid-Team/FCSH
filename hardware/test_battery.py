@@ -75,5 +75,6 @@ def test_unstable_voltage_sense_is_recorded_as_hardware():
     assert "16.76" in flat
     # a calibration that was right when made and wrong later
     assert "check it again later" in flat
-    assert "18.39 V against 11.82 V measured" in flat
-    assert "ADC input" in flat
+    assert "16.47" in flat
+    assert "ratio" in flat
+    assert "power module is faulty" in flat
