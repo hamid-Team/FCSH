@@ -241,3 +241,16 @@ def test_pico_and_lidar_interference_is_recorded():
     assert "TF-Luna failure blamed on the Pico" in src
     assert "Both work together" in src
     assert "The interference entry is withdrawn" in src
+
+
+def test_held_frame_with_sagging_pack_is_recorded():
+    """Three freezes in one day, one of which survived a reboot (2026-12-10).
+
+    The recurrence is the point: a held frame was treated twice as a glitch to
+    power-cycle away. It is now recorded as a condition that blocks flight until
+    the sticks hold on a full pack.
+    """
+    src = (ROOT / "NOTES" / "OPEN_WORK.md").read_text()
+    assert "Receiver holds a stale frame when the transmitter pack sags" in src
+    assert "three times in one day" in src
+    assert "must not be flown until the sticks hold" in src
