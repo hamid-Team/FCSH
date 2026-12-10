@@ -128,10 +128,18 @@ static_assert(configTICK_RATE_HZ % MRAC_LOOP_HZ == 0,
 #define BENCH_SWEEP_S 20.0f /* s, one full sweep   */
 
 /* How often MRAC internals are published as NAMED_VALUE_FLOAT.
- * 10 Hz gives 4 ms resolution per sample over the sweep - enough to
- * reconstruct the adaptation transients without flooding a 115200 link
- * (6 messages * 10 Hz = 60 msg/s, ~1.2 kB/s). */
-#define MRAC_PUBLISH_MS 100u
+ *
+ * Was 100 ms (10 Hz), which is 4 ms resolution per sample over the bench
+ * sweep. That reasoning holds on a 115200 *cable*; it does not hold on the
+ * 57600 air link. Measured 2026-12-10 over the SiK radio: seven
+ * NAMED_VALUE_FLOAT at 10 Hz were 74 % of the whole telemetry stream, and the
+ * RC channel stream fell to 0.5 Hz because of it -- the sticks were being
+ * starved by diagnostics.
+ *
+ * 1000 ms (1 Hz) still records every transient the replay test needs, and
+ * leaves the air link to the messages a flight depends on. Raise it back only
+ * if the link can carry it. */
+#define MRAC_PUBLISH_MS 1000u
 
 MRAC roll_mrac;
 

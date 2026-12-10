@@ -45,9 +45,14 @@ def autopilot_port():
     # merely when a sysid-1 heartbeat does: the Pico forwards its own
     # ONBOARD_CONTROLLER (18) heartbeat through the autopilot's links, so the
     # first heartbeat on the wire is not reliably the vehicle.
-    for port in PIXHAWK_PORTS:
+    # USB candidates at 115200; SiK radios carry the same MAVLink at 57600.
+    # Without the SiK fallback every hardware test silently skipped while the
+    # aircraft was alive on the radio -- 2026-12-10.
+    candidates = [(p, 115200) for p in PIXHAWK_PORTS] + \
+                 [(p, 57600) for p in sorted(glob.glob("/dev/ttyUSB*"))]
+    for port, baud in candidates:
         try:
-            m = mavutil.mavlink_connection(port, baud=115200)
+            m = mavutil.mavlink_connection(port, baud=baud)
             found = None
             end = time.time() + 6
             while time.time() < end:
@@ -74,8 +79,9 @@ def autopilot():
 
     port = autopilot_port()
     if port is None:
-        pytest.skip("no autopilot answering a heartbeat on /dev/ttyACM*")
-    m = mavutil.mavlink_connection(port, baud=115200)
+        pytest.skip("no autopilot answering a heartbeat on /dev/ttyACM* or a SiK radio")
+    baud = 57600 if port.startswith("/dev/ttyUSB") else 115200
+    m = mavutil.mavlink_connection(port, baud=baud)
     m.wait_heartbeat(timeout=10)
     yield m
     m.close()
