@@ -185,6 +185,11 @@ def test_full_decision_survives_a_missing_ip_command(monkeypatch, tmp_path):
         raise FileNotFoundError(2, "No such file or directory", "ip")
 
     monkeypatch.setattr(lm.subprocess, "run", no_such_binary)
+    # The point is the missing `ip` binary, not the absence of radios. On a
+    # bench with a SiK plugged in, lm correctly selects it, and an earlier
+    # version of this test failed for that reason alone. Pin the device probe
+    # so the test measures what it claims to.
+    monkeypatch.setattr(lm.os.path, "exists", lambda p: False)
     log = tmp_path / "m.csv"
     row = lm.run_once(lm.load_policy(None), str(log))
     assert row["active"] is None

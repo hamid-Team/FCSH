@@ -50,7 +50,7 @@ def test_rc_channels_follow_the_sticks(autopilot):
 
     autopilot.mav.request_data_stream_send(
         autopilot.target_system, autopilot.target_component, 6, 20, 1)
-    lo, hi, n = 9999, 0, 0
+    lo, hi, n, chancount = 9999, 0, 0, None
     end = time.time() + 15
     while time.time() < end:
         rc = autopilot.recv_match(type="RC_CHANNELS", blocking=False)
@@ -60,8 +60,19 @@ def test_rc_channels_follow_the_sticks(autopilot):
         n += 1
         if rc.chan3_raw:
             lo, hi = min(lo, rc.chan3_raw), max(hi, rc.chan3_raw)
+        if rc.chancount:
+            chancount = rc.chancount
     if n == 0:
         pytest.skip("no RC_CHANNELS -- receiver not connected")
+    if chancount == 0 or hi == 0:
+        # Frames arrive but carry nothing: the receiver is unpowered, or the
+        # transmitter is off. That is not a stale hold and not an idle stick,
+        # and reporting it as either was wrong -- it printed 9999..0, which are
+        # this test's own sentinels.
+        pytest.skip(
+            "RC_CHANNELS carry no values (chancount=0) -- receiver unpowered or "
+            "transmitter off; nothing to measure"
+        )
 
     # An idle stick and a dead link both show one value. They are different
     # faults and this test must not conflate them, so it asks the receiver to
@@ -216,3 +227,16 @@ def test_motor_chain_verified_result_is_recorded():
     assert "| M4 | 4 | D rear right | CW |" in src
     assert "left the aircraft armed twice" in src
     assert "confirmed disarm" in src
+
+
+def test_pico_and_lidar_interference_is_recorded():
+    """ARMING.md-adjacent hardware finding, 2026-12-10.
+
+    The TF-Luna read 0 cm / a fixed 16 cm with the Pico on SERIAL4, and read
+    0.08-0.89 m OK with the Pico unplugged. Recorded because the next person
+    will plug the Pico back in and lose the lidar without knowing why.
+    """
+    src = (ROOT / "NOTES" / "OPEN_WORK.md").read_text()
+    assert "Pico on SERIAL4 stops the TF-Luna" in src
+    assert "must not be connected at the same time" in src
+    assert "0.08" in src
