@@ -254,3 +254,18 @@ def test_held_frame_with_sagging_pack_is_recorded():
     assert "Receiver holds a stale frame when the transmitter pack sags" in src
     assert "three times in one day" in src
     assert "must not be flown until the sticks hold" in src
+
+
+def test_usb_and_battery_faults_are_recorded():
+    """Two faults from 2026-12-10 that will otherwise be re-diagnosed from scratch.
+
+    The Pixhawk's USB died after interrupted uploads while the FMU kept running
+    over SiK; the pack was flattened by hours of idle debugging. Both are
+    recorded with the evidence that distinguishes them from a bricked board and
+    a monitor fault respectively.
+    """
+    src = (ROOT / "NOTES" / "OPEN_WORK.md").read_text()
+    assert "Pixhawk USB stopped enumerating" in src
+    assert "FMU is **not** bricked" in src
+    assert "Battery deeply discharged" in src
+    assert "2.47 V per cell" in src
