@@ -78,3 +78,19 @@ def test_unstable_voltage_sense_is_recorded_as_hardware():
     assert "16.47" in flat
     assert "ratio" in flat
     assert "power module is faulty" in flat
+
+
+def test_3s_voltage_above_physical_max_is_recorded():
+    """A 3S pack cannot exceed 12.6 V; the aircraft reported 18.26 V.
+
+    Recorded with the arithmetic so the next reader does not look for a
+    parameter that explains it. Also records the capacity fix: the aircraft was
+    configured for the 1300 mAh pack while flying the 5200 mAh one.
+    """
+    src = (ROOT / "NOTES" / "OPEN_WORK.md").read_text()
+    flat = " ".join(src.split())
+    assert "3S pack cannot reach 16 or 18 V" in flat
+    assert "18.26" in flat and "12.6 V" in flat
+    assert "fire at a real ~7.4 V" in flat
+    assert "`BATT_CAPACITY` was set for the wrong pack" in flat
+    assert "Set to **5200**" in flat
