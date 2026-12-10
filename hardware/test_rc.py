@@ -237,6 +237,7 @@ def test_pico_and_lidar_interference_is_recorded():
     will plug the Pico back in and lose the lidar without knowing why.
     """
     src = (ROOT / "NOTES" / "OPEN_WORK.md").read_text()
-    assert "Pico on SERIAL4 stops the TF-Luna" in src
-    assert "must not be connected at the same time" in src
-    assert "0.08" in src
+    # The original claim was withdrawn after measurement showed both working.
+    assert "TF-Luna failure blamed on the Pico" in src
+    assert "Both work together" in src
+    assert "The interference entry is withdrawn" in src
