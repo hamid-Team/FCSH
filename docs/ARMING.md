@@ -180,6 +180,40 @@ estimated and no failsafe can fire. On this aircraft it flew that way.
    `BATT_FS_LOW_ACT` to something other than 0, or nothing happens when it is
    reached.
 
+### An unstable reading is not a calibration problem
+
+Measured 2026-12-10. The multimeter read a **steady 11.90 V** at the XT60 with
+the pack connected and the aircraft running. The aircraft reported, over twenty
+minutes:
+
+| Reading | |
+| --- | --- |
+| 9.71 V | |
+| 7.61 V | after raising `BATT_VOLT_MULT` to 13.69 |
+| 6.24--6.48 V | after restoring 11.16 |
+| 12.19--13.72 V | after raising to 20.57 (1.5 V spread within one run) |
+
+`voltage = adc \times mult` (`AP_BattMonitor_Analog.cpp:30`). If the pack is
+steady and the *reported* voltage moves by volts, the **ADC input** is moving,
+not the multiplier. The tell is that no single multiplier fits: at one moment
+the error was exactly a factor of two, at another about 1.23.
+
+**What not to do.** Three times in that hour the multiplier was changed on the
+strength of one pair of readings taken at different moments. Each change moved
+the number in a way the arithmetic could not explain. One reading pair is not a
+calibration; a calibration needs the multimeter and the aircraft read **at the
+same instant**, at **two different pack voltages**, and the error must be
+*proportional* between them. If it is not, the sensor is faulty and no value of
+`BATT_VOLT_MULT` is honest.
+
+The parameter was left at its pre-session value of 11.16. The FMUv3 hardware
+default is 10.1, so 11.16 was itself probably a hand calibration -- a second
+reason not to trust the number without a simultaneous measurement.
+
+**A faulty divider or a cracked sense trace gives exactly this.** Replace the
+power module. Do not fly on it: `BATT_LOW_VOLT` is 10.80 V, and an unstable
+sensor makes the failsafe fire unpredictably.
+
 **A configured monitor is not a working one -- and a 0 mV reading is not
 automatically a fault.** Measured 2026-12-08, in two states:
 

@@ -56,3 +56,21 @@ def test_battery_voltage_is_sensed(autopilot):
         "parameter write is not an actuator change, and a monitor set in the "
         "running firmware reported 0 mV until a reboot (ARMING §4)"
     )
+
+
+def test_unstable_voltage_sense_is_recorded_as_hardware():
+    """ARMING.md §4, 2026-12-10: a steady pack, a moving reading.
+
+    Three multiplier changes were made on non-simultaneous readings and each
+    made the number less explicable. The rule is recorded: a calibration needs
+    the multimeter and the aircraft read at the same instant, at two pack
+    voltages, with a proportional error.
+    """
+    src = (ROOT / "docs" / "ARMING.md").read_text()
+    # Markdown wraps lines, so match on words rather than phrases.
+    flat = " ".join(src.split())
+    assert "An unstable reading is not a calibration problem" in flat
+    assert "at the same instant" in flat
+    assert "no value of `BATT_VOLT_MULT` is honest" in flat
+    assert "11.16" in flat
+    assert "11.90 V" in flat
