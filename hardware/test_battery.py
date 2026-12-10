@@ -69,8 +69,10 @@ def test_unstable_voltage_sense_is_recorded_as_hardware():
     src = (ROOT / "docs" / "ARMING.md").read_text()
     # Markdown wraps lines, so match on words rather than phrases.
     flat = " ".join(src.split())
-    assert "An unstable reading is not a calibration problem" in flat
+    assert "two simultaneous pairs, or nothing" in flat
     assert "at the same instant" in flat
-    assert "no value of `BATT_VOLT_MULT` is honest" in flat
-    assert "11.16" in flat
-    assert "11.90 V" in flat
+    assert "proportional" in flat
+    assert "16.76" in flat
+    # and the wrong diagnosis must stay recorded
+    assert "replace the module" in flat
+    assert "pack under changing load" in flat

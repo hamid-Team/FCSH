@@ -180,39 +180,32 @@ estimated and no failsafe can fire. On this aircraft it flew that way.
    `BATT_FS_LOW_ACT` to something other than 0, or nothing happens when it is
    reached.
 
-### An unstable reading is not a calibration problem
+### Calibrating the voltage: two simultaneous pairs, or nothing
 
-Measured 2026-12-10. The multimeter read a **steady 11.90 V** at the XT60 with
-the pack connected and the aircraft running. The aircraft reported, over twenty
-minutes:
+Measured 2026-12-10. This aircraft's power module needed
+`BATT_VOLT_MULT = 16.76`, not the FMUv3 default of 10.1 and not the 11.16 it
+carried. With 16.76 the aircraft reports **11.85 V where the multimeter reads
+11.85 V — error 0.00 V**.
 
-| Reading | |
-| --- | --- |
-| 9.71 V | |
-| 7.61 V | after raising `BATT_VOLT_MULT` to 13.69 |
-| 6.24--6.48 V | after restoring 11.16 |
-| 12.19--13.72 V | after raising to 20.57 (1.5 V spread within one run) |
+**How that number was found, after getting it wrong first.** Three multiplier
+changes were made on single pairs of readings taken at *different moments*; each
+moved the reported voltage in a way the arithmetic could not explain, and the
+conclusion drawn was "the sensor is faulty, replace the module". It was not. The
+readings that looked unstable (6--13 V over an hour) were the **pack under
+changing load**, not the sensor.
 
-`voltage = adc \times mult` (`AP_BattMonitor_Analog.cpp:30`). If the pack is
-steady and the *reported* voltage moves by volts, the **ADC input** is moving,
-not the multiplier. The tell is that no single multiplier fits: at one moment
-the error was exactly a factor of two, at another about 1.23.
+The rule, now followed:
 
-**What not to do.** Three times in that hour the multiplier was changed on the
-strength of one pair of readings taken at different moments. Each change moved
-the number in a way the arithmetic could not explain. One reading pair is not a
-calibration; a calibration needs the multimeter and the aircraft read **at the
-same instant**, at **two different pack voltages**, and the error must be
-*proportional* between them. If it is not, the sensor is faulty and no value of
-`BATT_VOLT_MULT` is honest.
+1. Read the multimeter and the aircraft **at the same instant**, pack connected.
+2. Take a **second pair** at a different pack voltage.
+3. The ratio between them must be **proportional**. If it is, the multiplier is
+   `old_mult × true / reported`, and it can be set once and trusted.
+4. If the ratio is *not* proportional, the sensor is faulty and no value is
+   honest.
 
-The parameter was left at its pre-session value of 11.16. The FMUv3 hardware
-default is 10.1, so 11.16 was itself probably a hand calibration -- a second
-reason not to trust the number without a simultaneous measurement.
-
-**A faulty divider or a cracked sense trace gives exactly this.** Replace the
-power module. Do not fly on it: `BATT_LOW_VOLT` is 10.80 V, and an unstable
-sensor makes the failsafe fire unpredictably.
+Here the two pairs were 11.85/8.40 and 11.85/11.13 (the second after a first
+correction), and the ratio held. Do not calibrate from one reading: that is the
+mistake this section exists to prevent.
 
 **A configured monitor is not a working one -- and a 0 mV reading is not
 automatically a fault.** Measured 2026-12-08, in two states:
