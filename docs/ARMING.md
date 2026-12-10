@@ -207,6 +207,14 @@ Here the two pairs were 11.85/8.40 and 11.85/11.13 (the second after a first
 correction), and the ratio held. Do not calibrate from one reading: that is the
 mistake this section exists to prevent.
 
+**And check it again later.** The calibration above gave **0 % error** when it
+was made. Twenty minutes later, on the same pack, the same multiplier reported
+**18.39 V against 11.82 V measured: +56 %**, which is 6.1 V per cell and
+impossible for a 3S pack. A multiplier cannot produce a changing ratio, so the
+\emph{ADC input} was drifting. Two simultaneous pairs are necessary but not
+sufficient: **a reading that later becomes impossible is the tell that the
+sensor, not the number, is at fault.**
+
 **A configured monitor is not a working one -- and a 0 mV reading is not
 automatically a fault.** Measured 2026-12-08, in two states:
 
