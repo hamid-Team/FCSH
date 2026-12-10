@@ -208,20 +208,32 @@ correction), and the ratio held. Do not calibrate from one reading: that is the
 mistake this section exists to prevent.
 
 **And check it again later.** The calibration above gave **0 % error** when it
-was made. A later controlled pair, same multiplier, same pack:
+was made. A later pair, same multiplier, same pack, showed 11.78 V on the meter
+and **16.47 V** on the aircraft. The conclusion drawn was "the power module is
+faulty", and the aircraft was declared unflyable pending a replacement.
 
-| When | Multimeter | Aircraft | Ratio |
-| --- | --- | --- | --- |
-| at calibration | 11.85 V | 11.85 V | 1.000 |
-| later | 11.78 V | **16.47 V** | 1.398 |
+**That conclusion was wrong**, and how it was overturned is the useful part.
 
-The pack moved 0.6 %, the reading moved 39 %. **This aircraft's power module is
-faulty**; the divider or its ADC reference has changed. Two simultaneous pairs
-are necessary but not sufficient: **a reading that later becomes physically
-impossible is the tell that the sensor, not the number, is at fault.** At
-\SI{16.47}{} V a \SI{10.80}{} V low-battery failsafe never fires, and a swing
-the other way makes it fire uncommanded -- so the aircraft does not fly on this
-reading.
+`BATT_VOLT_MULT` had been set from a reading taken while the pack was under a
+different load, so it was about 60 % too high for this module. A wrong
+multiplier makes a **correct sensor** show a wrong number, and because the error
+had been calibrated under load it appeared to change with time -- which looks
+exactly like a failing divider. Set to **10.74**, close to the FMUv3 default of
+10.1, the aircraft reads 11.54 V against a meter at 11.59 V.
+
+**The test that separates the two.** Measure again after twenty minutes with the
+aircraft at rest:
+
+| Cause | change over 20 minutes |
+| --- | --- |
+| failing divider | volts |
+| wrong multiplier | millivolts |
+
+Measured on this aircraft: **11.52 -> 11.48 V, -0.04 V**. The module is fine.
+
+Two simultaneous pairs are necessary but not sufficient, and one later pair is
+not either. The commonest way to conjure a sensor fault that is not there is to
+**calibrate under load and check at rest**.
 
 **A configured monitor is not a working one -- and a 0 mV reading is not
 automatically a fault.** Measured 2026-12-08, in two states:

@@ -74,10 +74,9 @@ def test_unstable_voltage_sense_is_recorded_as_hardware():
     assert "proportional" in flat
     assert "16.76" in flat
     # a calibration that was right when made and wrong later
-    assert "check it again later" in flat
-    assert "16.47" in flat
-    assert "ratio" in flat
-    assert "power module is faulty" in flat
+    assert "calibrate under load and check at rest" in flat
+    assert "10.74" in flat
+    assert "module is fine" in flat
 
 
 def test_3s_voltage_above_physical_max_is_recorded():
@@ -89,9 +88,8 @@ def test_3s_voltage_above_physical_max_is_recorded():
     """
     src = (ROOT / "NOTES" / "OPEN_WORK.md").read_text()
     flat = " ".join(src.split())
-    assert "Voltage calibration is correct; stability unproven" in flat
+    assert "Power module wrongly blamed for a bad calibration" in flat
     assert "10.74" in flat
-    assert "11.54 V median over 92 samples" in flat
-    assert "verify in 20 minutes" in flat
+    assert "That was wrong and is withdrawn" in flat
     assert "`BATT_CAPACITY` was set for the wrong pack" in flat
     assert "Set to **5200**" in flat
