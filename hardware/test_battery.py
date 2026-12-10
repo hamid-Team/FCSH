@@ -89,8 +89,9 @@ def test_3s_voltage_above_physical_max_is_recorded():
     """
     src = (ROOT / "NOTES" / "OPEN_WORK.md").read_text()
     flat = " ".join(src.split())
-    assert "3S pack cannot reach 16 or 18 V" in flat
-    assert "18.26" in flat and "12.6 V" in flat
-    assert "fire at a real ~7.4 V" in flat
+    assert "Voltage calibration is correct; stability unproven" in flat
+    assert "10.74" in flat
+    assert "11.54 V median over 92 samples" in flat
+    assert "verify in 20 minutes" in flat
     assert "`BATT_CAPACITY` was set for the wrong pack" in flat
     assert "Set to **5200**" in flat
