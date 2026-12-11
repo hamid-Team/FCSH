@@ -178,7 +178,7 @@ latexmk -lualatex thesis_unified.tex
 
 Every statement below appeared in an earlier document of this project and is
 wrong. Each is retained in the body of this thesis, marked, and corrected, in a
-box whose heading carries its number here: c1 to c28, in the order in which the
+box whose heading carries its number here: c1 to c29, in the order in which the
 boxes appear in the book.
 
 \begin{longtable}{@{}p{0.42\linewidth}p{0.52\linewidth}@{}}
@@ -344,6 +344,12 @@ It was flown with the safety switch inert and \texttt{FS\_THR\_ENABLE} $=0$: no 
 to a lost link and no switch to stop the motors. The measurement was worth
 taking; the configuration was not flight-safe and is not made so by having
 produced a number. Ch.~\ref{ch:params}, c28. \\
+\addlinespace
+``A modern digital receiver fixed the radio.'' &
+It fixed the dead pitch axis and gave 14 channels, but with the transmitter
+off it holds its last values in every mode and never sets the failsafe byte.
+The aircraft was flown anyway with \texttt{FS\_THR\_ENABLE} $=0$: on link loss
+it continues on its last command until the pack dies. Ch.~\ref{ch:params}, c29. \\
 \end{longtable}
 
 \section*{Pending corrections}
