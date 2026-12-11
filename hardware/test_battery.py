@@ -93,3 +93,18 @@ def test_3s_voltage_above_physical_max_is_recorded():
     assert "That was wrong and is withdrawn" in flat
     assert "`BATT_CAPACITY` was set for the wrong pack" in flat
     assert "Set to **5200**" in flat
+
+
+def test_battery_failsafe_actions_are_recorded():
+    """LOW -> RTL (2), CRITICAL -> Land (1), 2026-12-11.
+
+    BATT_FS_CRT_ACT was 0 until then: at the critical voltage the aircraft did
+    nothing and flew until the pack died. Land rather than RTL because a
+    critical pack should come down where it is.
+    """
+    src = (ROOT / "NOTES" / "OPEN_WORK.md").read_text()
+    flat = " ".join(src.split())
+    assert "Battery safety block was incomplete" in flat
+    assert "BATT_FS_CRT_ACT" in flat
+    assert "Land" in flat and "RTL" in flat
+    assert "RC3_TRIM" in flat and "1841" in flat
