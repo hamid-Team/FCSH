@@ -51,10 +51,14 @@ def make_log(tau_s, k, seconds=6.0, amp=0.6, hz=400.0):
     b = k * dt / (tau_s + dt)
 
     log = fmt_block(0x80, 89, "FMT", "BBnNZ", "Type,Length,Name,Format,Columns")
-    log += fmt_block(GYR2_TYPE, struct.calcsize("<Qfff"), "GYR2",
-                     "Qfff", "TimeUS,GyrX,GyrY,GyrZ")
+    # Real firmware formats, taken from log 347's own FMT block:
+    #   GYR2 is QQfff -> TimeUS, SampleUS, GyrX, GyrY, GyrZ
+    #   RATE is ...   -> TimeUS, RDes, R, ...
+    # The synthetic log must match the aircraft or it tests the old bug.
+    log += fmt_block(GYR2_TYPE, struct.calcsize("<QQfff"), "GYR2",
+                     "QQfff", "TimeUS,SampleUS,GyrX,GyrY,GyrZ")
     log += fmt_block(RATE_TYPE, struct.calcsize("<Qff"), "RATE",
-                     "Qff", "TimeUS,R,P")
+                     "Qff", "TimeUS,RDes,R")
 
     w = 0.0
     u_prev = 0.0
@@ -64,8 +68,8 @@ def make_log(tau_s, k, seconds=6.0, amp=0.6, hz=400.0):
         u = amp if i * dt >= 1.0 else 0.0
         w = a * w + b * u_prev
         u_prev = u
-        log += HEAD + bytes([GYR2_TYPE]) + struct.pack("<Qfff", t_us, w, 0.0, 0.0)
-        log += HEAD + bytes([RATE_TYPE]) + struct.pack("<Qff", t_us, u, 0.0)
+        log += HEAD + bytes([GYR2_TYPE]) + struct.pack("<QQfff", t_us, t_us, w, 0.0, 0.0)
+        log += HEAD + bytes([RATE_TYPE]) + struct.pack("<Qff", t_us, math.degrees(u), 0.0)
     return log
 
 
@@ -87,7 +91,7 @@ def test_recovers_a_known_plant(tmp_path, tau_s, k):
     (t_u, u) = command
     assert len(t_g) > 1000
 
-    r = ip.fit(t_g, w, u, t_u[0] + 0.5, t_u[-1])
+    r = ip.fit(t_g, w, t_u, u, t_u[0] + 0.5, t_u[-1])
     assert r is not None
 
     # The step happens at 1 s; fit from 0.5 s so the regressor sees the onset.
@@ -128,7 +132,7 @@ def test_auto_window_finds_the_step(tmp_path):
 
 
 def test_fit_refuses_a_window_with_too_few_samples():
-    assert ip.fit([0.0, 0.1], [0.0, 0.1], [0.0, 1.0], 0.0, 0.1) is None
+    assert ip.fit([0.0, 0.1], [0.0, 0.1], [0.0, 0.1], [0.0, 1.0], 0.0, 0.1) is None
 
 
 def test_sample_at_interpolates():
@@ -137,3 +141,46 @@ def test_sample_at_interpolates():
     assert ip.sample_at(t, v, 0.5) == pytest.approx(5.0)
     assert ip.sample_at(t, v, 1.5) == pytest.approx(15.0)
     assert ip.sample_at(t, v, -1.0) is None
+
+
+def test_rate_setpoint_is_converted_from_degrees():
+    """RATE.R is logged with degrees(rate_targets.x) -- see
+    libraries/DataFlash/LogFile.cpp:1631. Feeding it in as radians is a factor
+    of 57 wrong and made the fit index past the end of the window.
+
+    This pins the conversion in the loader rather than trusting a comment.
+    """
+    import pathlib
+    src = (pathlib.Path(__file__).resolve().parent.parent
+           / "code" / "identify_plant.py").read_text()
+    flat = " ".join(src.split())
+    # the RATE branch must convert deg/s -> rad/s
+    assert "math.radians" in flat
+    i = flat.find("RDes")
+    assert i != -1, "RATE.R is read from the RDes column on this firmware"
+    window = flat[max(0, i-500):i+200]
+    assert "radians" in window, (
+        "RATE.R must be converted from degrees/second to radians/second"
+    )
+
+
+def test_series_resolves_columns_by_name():
+    """GYR2 is QQfff: TimeUS, SampleUS, GyrX... Index 1 is SampleUS, a
+    microsecond counter. Reading it as a rate gave a > 1 and tau = -104 s."""
+    import pathlib
+    src = (pathlib.Path(__file__).resolve().parent.parent
+           / "code" / "identify_plant.py").read_text()
+    flat = " ".join(src.split())
+    assert 'cols.index(n) for n in field_names' in flat
+    assert '"GyrX"' in flat and '"RDes"' in flat
+
+
+def test_fit_samples_the_command_on_its_own_time_axis():
+    """t and u are different lengths (230k vs 2.5k); indexing u with an index
+    from t raised IndexError."""
+    import pathlib
+    src = (pathlib.Path(__file__).resolve().parent.parent
+           / "code" / "identify_plant.py").read_text()
+    flat = " ".join(src.split())
+    assert "def fit(t, w, t_u, u," in flat
+    assert "sample_at(t_u, u, tk)" in flat

@@ -280,8 +280,22 @@ def test_plant_id_roll_steps_are_recorded():
     """
     src = (ROOT / "NOTES" / "OPEN_WORK.md").read_text()
     flat = " ".join(src.split())
-    assert "Plant-ID roll steps flown" in flat
-    assert "0.532 rad/s" in flat
+    # the row was replaced when the fit ran; keep the facts it carried
     assert "INS_ACC_ID = 1246218" in flat
-    assert "\u221274" in flat            # a tilt finally reads as a tilt
     assert "COMPASS_USE2 = 0" in flat
+    assert "0.96" in flat                  # gain from the same log
+
+
+def test_plant_fit_result_and_its_rejection_are_recorded():
+    """The fit ran and was rejected at 41 % NRMSE (2026-12-11).
+
+    Recorded because a plausible-looking tau of 43 ms is exactly the kind of
+    number that gets quoted without its residual. The record keeps them
+    together.
+    """
+    src = (ROOT / "NOTES" / "OPEN_WORK.md").read_text()
+    flat = " ".join(src.split())
+    assert "INCONCLUSIVE at 41 % NRMSE" in flat
+    assert "tau = 43.0 ms" in flat
+    assert "discarded" in flat
+    assert "identify_plant.py` read the wrong GYR2 column" in flat

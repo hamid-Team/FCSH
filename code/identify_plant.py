@@ -44,10 +44,16 @@ CONTROL_HZ = 400.0
 DT = 1.0 / CONTROL_HZ
 
 
-def _series(data, fmt_name, field_indices, scale=1.0):
+def _series(data, fmt_name, field_names, scale=1.0):
     """Pull one message type out of a log as parallel lists.
 
-    Returns (t_seconds, [column, ...]) where column i is field_indices[i].
+    Columns are resolved **by name** from the log's own FMT block, not by a
+    hard-coded index. GYR2 on this firmware is ``QQfff`` with columns
+    ``TimeUS,SampleUS,GyrX,GyrY,GyrZ`` -- index 1 is SampleUS, a microsecond
+    counter that looks like a rate in the millions. Reading index 1 as GyrX made
+    the fit return a > 1 and tau of -104 s: a degenerate fit on a time counter.
+
+    Returns (t_seconds, [column, ...]) in the order of field_names.
     """
     fmts, hdr = parse_fmt_block(data)
     wanted = None
@@ -57,7 +63,12 @@ def _series(data, fmt_name, field_indices, scale=1.0):
             break
     if wanted is None:
         return [], []
-    typ, fmt, cols, _ = wanted
+    typ, fmt, cols_str, _ = wanted
+    cols = [c.strip() for c in cols_str.split(",")]
+    try:
+        field_indices = [cols.index(n) for n in field_names]
+    except ValueError as e:
+        raise SystemExit(f"{fmt_name} has no column {e}: columns are {cols_str}")
 
     times, columns = [], [[] for _ in field_indices]
     for mtype, payload in records(data, fmts, hdr):
@@ -85,16 +96,20 @@ def load_roll_rate_and_input(path, channel="GYR2"):
     """
     data = open(path, "rb").read()
 
-    t_g, g = _series(data, "GYR2", [1])  # GyrX
+    t_g, g = _series(data, "GYR2", ["GyrX"])  # roll rate
     if not t_g:
         return None, None, None, "no GYR2 records in this log"
 
-    t_r, r = _series(data, "RATE", [1])  # RATE.R (desired)
+    t_r, r = _series(data, "RATE", ["RDes"])  # desired roll rate (older logs: control_roll)
     if t_r:
-        source = "RATE.R (rate setpoint)"
-        t_i, inp = t_r, r
+        # LogFile.cpp:1631 writes control_roll as degrees(rate_targets.x), i.e.
+        # degrees per second. The fit works in radians per second, so convert
+        # here; feeding degrees in as radians is a factor of 57 out.
+        source = "RATE.R (rate setpoint, deg/s -> rad/s)"
+        t_i = t_r
+        inp = [[math.radians(x) for x in r[0]]]
     else:
-        t_a, a = _series(data, "ATT", [1])  # ATT.Roll (desired, deg)
+        t_a, a = _series(data, "ATT", ["Roll"])  # desired roll angle
         if not t_a:
             return None, None, None, "no RATE or ATT records to use as input"
         source = "ATT.Roll (attitude setpoint, coarse)"
@@ -159,8 +174,14 @@ def sample_at(t, v, query):
     return va + (vb - va) * (query - ta) / (tb - ta)
 
 
-def fit(t, w, u, t0, t1, min_samples=50):
-    """Least squares for w[k] = a*w[k-1] + b*u[k-1] over [t0, t1]."""
+def fit(t, w, t_u, u, t0, t1, min_samples=50):
+    """Least squares for w[k] = a*w[k-1] + b*u[k-1] over [t0, t1].
+
+    t and w are the measured series; t_u and u are the command. They have
+    different sample rates (230k vs 2.5k on a Copter log), so the command
+    must be sampled on ITS own time axis -- using t for both indexes past
+    the end of u and raised IndexError.
+    """
     grid = []
     k = 0
     while True:
@@ -168,7 +189,7 @@ def fit(t, w, u, t0, t1, min_samples=50):
         if tk > t1:
             break
         wv = sample_at(t, w, tk)
-        uv = sample_at(t, u, tk)
+        uv = sample_at(t_u, u, tk)
         if wv is not None and uv is not None:
             grid.append((tk, wv, uv))
         k += 1
@@ -256,7 +277,7 @@ def main(argv=None):
         t0, t1 = t_u[i0], t_u[i1]
         print(f"auto window: {t0 - t_g[0]:.1f}s .. {t1 - t_g[0]:.1f}s ({t1 - t0:.2f}s)")
 
-    r = fit(t_g, w, t_u and u, t0, t1)
+    r = fit(t_g, w, t_u, u, t0, t1)
     if r is None:
         print("FAIL  not enough usable samples in the window")
         return 2
