@@ -299,3 +299,14 @@ def test_plant_fit_result_and_its_rejection_are_recorded():
     assert "+0.991" in flat                     # the loop hid the plant
     assert "retracted as an estimate" in flat    # 43 ms withdrawn
     assert "identify_plant.py` read the wrong GYR2 column" in flat
+
+
+def test_flysky_has_no_detectable_failsafe_by_either_route():
+    """PPM gives failsafe = stick minimum (c26); the digital mode holds the
+    values but does not set the status bit (2026-12-11). A radio that cannot
+    signal failsafe is a reason not to fly, not a parameter to change."""
+    src = (ROOT / "NOTES" / "OPEN_WORK.md").read_text()
+    flat = " ".join(src.split())
+    assert "FS-iA6B digital output does not signal failsafe" in flat
+    assert "chancount 14" in flat
+    assert "cannot provide a failsafe ArduPilot can detect" in flat
