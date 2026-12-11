@@ -269,3 +269,19 @@ def test_usb_and_battery_faults_are_recorded():
     assert "FMU is **not** bricked" in src
     assert "Battery deeply discharged" in src
     assert "2.47 V per cell" in src
+
+
+def test_plant_id_roll_steps_are_recorded():
+    """The first real roll-rate data on this aircraft, 2026-12-11.
+
+    Recorded because the way it was obtained matters: the IMU only reported
+    tilt once the accelerometer was calibrated by really turning the aircraft,
+    and the compass pair had to be reduced to one before arming.
+    """
+    src = (ROOT / "NOTES" / "OPEN_WORK.md").read_text()
+    flat = " ".join(src.split())
+    assert "Plant-ID roll steps flown" in flat
+    assert "0.532 rad/s" in flat
+    assert "INS_ACC_ID = 1246218" in flat
+    assert "\u221274" in flat            # a tilt finally reads as a tilt
+    assert "COMPASS_USE2 = 0" in flat
