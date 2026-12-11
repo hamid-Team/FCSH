@@ -94,6 +94,32 @@ A step smaller than `--threshold` (default 0.2 rad/s) will not be found.
 
 ---
 
+### A hand tilt cannot identify this plant (2026-12-11)
+
+Measured on the aircraft. The gyro tracked the stick to a correlation of
+**+0.991** with matching spread (0.119 vs 0.125 rad/s). Seven windows over the
+same log all fitted well (NRMSE 1.6--4.4 %) and returned
+
+| window | tau | gain |
+| --- | --- | --- |
+| 8.8 s | -24857 ms | 15.3 |
+| 7.4 s | -356 ms | 1.20 |
+| 7.9 s | 411 ms | 1.10 |
+| 11.9 s | 416 ms | 1.05 |
+| 23.9 s | 230 ms | 1.05 |
+| 10.4 s | 116 ms | 1.10 |
+| 19.2 s | 953 ms | 1.02 |
+
+**Every fit is good and every answer is different.** That is not imprecision; it
+is the rate loop making the measured rate equal the command, so the plant is
+inside the loop and invisible from outside. Appendix C.12 predicted a closed-loop
+*bias*; with loop gain near 1 the effect is **total**.
+
+A hand tilt with the rate loop closed therefore cannot identify the plant. Use
+pass-through (loop off), an open-loop sweep, or the motor-only step of the bench
+guard. A single fit from a closed-loop tilt -- the 43 ms this document once
+quoted -- is one arbitrary answer among many and should not be quoted.
+
 ## Stage D — judge the fit, do not just read the numbers
 
 | Observation                               | Meaning                                                                                                  |

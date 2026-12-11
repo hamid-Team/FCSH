@@ -283,7 +283,7 @@ def test_plant_id_roll_steps_are_recorded():
     # the row was replaced when the fit ran; keep the facts it carried
     assert "INS_ACC_ID = 1246218" in flat
     assert "COMPASS_USE2 = 0" in flat
-    assert "0.96" in flat                  # gain from the same log
+    assert "0.125 rad/s" in flat           # the spread the loop matched
 
 
 def test_plant_fit_result_and_its_rejection_are_recorded():
@@ -295,7 +295,7 @@ def test_plant_fit_result_and_its_rejection_are_recorded():
     """
     src = (ROOT / "NOTES" / "OPEN_WORK.md").read_text()
     flat = " ".join(src.split())
-    assert "INCONCLUSIVE at 41 % NRMSE" in flat
-    assert "tau = 43.0 ms" in flat
-    assert "discarded" in flat
+    assert "cannot identify the plant at all" in flat
+    assert "+0.991" in flat                     # the loop hid the plant
+    assert "retracted as an estimate" in flat    # 43 ms withdrawn
     assert "identify_plant.py` read the wrong GYR2 column" in flat
