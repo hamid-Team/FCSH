@@ -71,7 +71,10 @@ def run_motor(m, seq, pct, sec):
     pwms = []
     t0 = time.time()
     ack = None
-    while time.time() - t0 < sec + 2:
+    # sample only while the command is still running (the motor test stops
+    # itself at `sec`); add a small guard but never sample past the stop.
+    end = t0 + sec
+    while time.time() - t0 < sec:
         x = m.recv_match(blocking=False)
         if x is None:
             time.sleep(0.004)
