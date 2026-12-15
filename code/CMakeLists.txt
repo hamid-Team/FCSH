@@ -12,14 +12,17 @@ set(CMAKE_CXX_STANDARD 17)
 # 3. Initialize SDK (RP2350 platform)
 pico_sdk_init()
 
-# 4. FreeRTOS-Kernel: use the RPi fork's import script
-#    It auto-selects the correct RP2350 port based on PICO_PLATFORM.
+# 4. FreeRTOS-Kernel: use the RPi fork's import script.
+#    The RP2040/GCC/.../FreeRTOS_Kernel_import.cmake script is the canonical
+#    auto-selector: it picks the RP2040 port for PICO_PLATFORM=rp2040 and the
+#    RP2350_ARM_NTZ port for rp2350, so the same CMakeLists builds for both the
+#    Pico (RP2040) and the Pico 2 W (RP2350).
 #    FREERTOS_CONFIG_FILE_DIRECTORY tells FreeRTOS-Kernel where FreeRTOSConfig.h lives.
 set(FREERTOS_CONFIG_FILE_DIRECTORY
     ${CMAKE_CURRENT_LIST_DIR}
     CACHE PATH "Directory containing FreeRTOSConfig.h" FORCE)
 
-include($ENV{FREERTOS_KERNEL_PATH}/portable/ThirdParty/GCC/RP2350_ARM_NTZ/FreeRTOS_Kernel_import.cmake)
+include($ENV{FREERTOS_KERNEL_PATH}/portable/ThirdParty/GCC/RP2040/FreeRTOS_Kernel_import.cmake)
 
 # 5. freertos_config target (required by FreeRTOS V11+)
 add_library(freertos_config INTERFACE)

@@ -5,6 +5,10 @@
 #   ./build_pico.sh --bench      # bench test signal (swept sinusoid)
 #   ./build_pico.sh --flash      # build flight, then flash if in BOOTSEL
 #   ./build_pico.sh --bench --flash
+#   ./build_pico.sh --board pico # build for Pico / Pico H (RP2040)
+#
+# Board: --board 2w (default, Pico 2 W / RP2350) or --board pico
+# (Pico / Pico H, RP2040). The FreeRTOS import script auto-selects the port.
 #
 # Why a script. The CMakeLists expects src/<files>, while this repository keeps
 # the sources flat in code/ (so the thesis listings can reference code/main.cpp).
@@ -24,16 +28,29 @@ BUILD_ROOT="${PICO_BUILD_DIR:-/tmp/pico-mrac-build}"
 MODE=flight
 FLASH=0
 GUARD=0
+BOARD=2w
+next_is_board=0
 for arg in "$@"; do
+    if [ "$next_is_board" = 1 ]; then BOARD="$arg"; next_is_board=0; continue; fi
     case "$arg" in
         --bench)  MODE=bench ;;
         --guard)  GUARD=1 ; MODE=bench ;;
         --flight) MODE=flight ;;
         --flash)  FLASH=1 ;;
+        --board)  next_is_board=1 ;;
+        --board=*) BOARD="${arg#--board=}" ;;
         -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
         *) echo "unknown option: $arg" >&2; exit 2 ;;
     esac
 done
+
+# Board selection. 2w = Pico 2 W (RP2350, original target); pico = Pico / Pico H
+# (RP2040). The FreeRTOS import script auto-selects the matching port.
+case "$BOARD" in
+    2w|pico2_w|pico2w) PICO_BOARD=pico2_w; PICO_PLATFORM=rp2350 ;;
+    pico|h|pico_h|pico1) PICO_BOARD=pico; PICO_PLATFORM=rp2040 ;;
+    *) echo "unknown --board '$BOARD' (use: 2w | pico)" >&2; exit 2 ;;
+esac
 
 for v in PICO_SDK_PATH FREERTOS_KERNEL_PATH; do
     if [ -z "${!v:-}" ]; then
@@ -65,9 +82,9 @@ DEFINE=""
 [ "$MODE" = bench ] && DEFINE="-DMRAC_BENCH_TEST_CMD=1"
 [ "$GUARD" -eq 1 ] && DEFINE="$DEFINE -DMRAC_BENCH_GUARD=1"
 
-echo "== configuring ($MODE)"
+echo "== configuring ($MODE, board $PICO_BOARD / $PICO_PLATFORM)"
 cd "$BUILD" || exit 1
-cmake -G Ninja -DPICO_BOARD=pico2_w -DPICO_PLATFORM=rp2350 $DEFINE "$BUILD_ROOT" \
+cmake -G Ninja -DPICO_BOARD=$PICO_BOARD -DPICO_PLATFORM=$PICO_PLATFORM $DEFINE "$BUILD_ROOT" \
     >/tmp/pico-cmake.log 2>&1 || { echo "FAIL  cmake failed"; tail -20 /tmp/pico-cmake.log; exit 1; }
 
 grep -q "bench test-signal mode: ENABLED" /tmp/pico-cmake.log \

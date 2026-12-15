@@ -2,11 +2,18 @@
 #define FREERTOS_CONFIG_H
 
 /* --------------------------------------------------------------------------
- * FreeRTOS configuration for Pico 2 W (RP2350, ARM-S / non-secure, dual core)
+ * FreeRTOS configuration for the Pico family.
+ *   Pico 2 W : RP2350 (ARMv8-M, non-secure, dual core)  -- original target
+ *   Pico / H : RP2040 (ARMv6-M, dual core)              -- ported target
+ * Branch on PICO_RP2040, which the Pico SDK defines when the board is RP2040.
  * -------------------------------------------------------------------------- */
 
 /* Hardware */
+#ifdef PICO_RP2040
+#define configCPU_CLOCK_HZ (125000000UL) /* RP2040 default 125 MHz */
+#else
 #define configCPU_CLOCK_HZ (150000000UL) /* RP2350 default 150 MHz */
+#endif
 /* 2 kHz tick, not 1 kHz.
  *
  * The MRAC loop must run at exactly 400 Hz to match UserCode.cpp's
@@ -45,8 +52,18 @@
 #define configUSE_EVENT_GROUPS 1
 #define configUSE_STREAM_BUFFERS 1
 
-/* Memory allocation (heap_4) */
+/* Memory allocation (heap_4)
+ *
+ * The RP2350 (ARM-S) port supplies its own idle/timer task static-memory
+ * callbacks (configKERNEL_PROVIDED_STATIC_MEMORY 1), so static allocation can
+ * stay on there. The RP2040 port does NOT provide them, and the firmware uses
+ * no xTaskCreateStatic/etc., so on RP2040 we run heap-only and avoid the
+ * undefined vApplicationGet*TaskMemory callbacks at link time. */
+#ifdef PICO_RP2040
+#define configSUPPORT_STATIC_ALLOCATION 0
+#else
 #define configSUPPORT_STATIC_ALLOCATION 1
+#endif
 #define configSUPPORT_DYNAMIC_ALLOCATION 1
 #define configTOTAL_HEAP_SIZE                                                  \
   (128 * 1024) /* 128 KiB; two 16 KiB task stacks + kernel objects */
@@ -99,6 +116,13 @@
 #define configUSE_TASK_PREEMPTION_DISABLE 0
 #define configUSE_PASSIVE_IDLE_HOOK 0
 
+#ifdef PICO_RP2040
+/* RP2040 (ARMv6-M) port. The RP2040 FreeRTOS port has no TrustZone, MPU or
+ * FPU switches; leaving the RP2350-only defines out is what makes it build.
+ * Interrupt priorities are handled by the port (Cortex-M0 uses the simpler
+ * NVIC priority model, so the Armv8-M configMAX_SYSCALL rules do not apply). */
+/* Features */
+#else
 /* RP2350 (ARM-S) port: MPU off, FPU on (MRAC uses floats).
  *
  * configRUN_FREERTOS_SECURE_ONLY MUST be 1 here.
@@ -117,8 +141,9 @@
 #define configENABLE_MPU 0
 #define configENABLE_FPU 1
 #define configKERNEL_PROVIDED_STATIC_MEMORY 1
+#endif /* PICO_RP2040 */
 
-/* Port: no handler-installation checks (the RP2350 port sets up its own) */
+/* Port: no handler-installation checks (the port sets up its own) */
 #define configCHECK_HANDLER_INSTALLATION 0
 
 /* Features */
