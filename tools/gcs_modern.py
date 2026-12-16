@@ -483,7 +483,7 @@ class ModernGCS(QtWidgets.QMainWindow):
         mt = QtWidgets.QGroupBox("Motor test (props OFF)")
         mg = QtWidgets.QGridLayout(mt)
         self.mt_motor = QtWidgets.QComboBox()
-        for i, nm in enumerate(["1 FR", "2 RR", "3 RL", "4 FL"]):
+        for i, nm in enumerate(["1 FR", "2 RL", "3 FL", "4 RR"]):
             self.mt_motor.addItem(nm, i + 1)
         self.mt_pct = QtWidgets.QSpinBox()
         self.mt_pct.setRange(5, 90)
