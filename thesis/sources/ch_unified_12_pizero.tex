@@ -300,37 +300,49 @@ carry a dead dependency; the second offers little to learn and cannot be built
 on. Both were therefore used only as a visual reference for what a telemetry
 panel typically shows.
 
-The in-house ground station, \texttt{tools/gcs\_gui.py}, is instead built
+The in-house ground station is instead built
 directly on this project's own, tested pieces: \texttt{pymavlink} and the
-routing layer of \S\ref{sec:mla}. It is a PyQt5 application that connects to the
-router's TCP server (\texttt{tcp:127.0.0.1:5760}) or, if desired, straight to
-the SiK serial port, and runs a threaded \texttt{pymavlink} reader so the window
-never blocks on I/O. It displays, live:
+routing layer of \S\ref{sec:mla}. It exists in two forms, both PyQt5, both
+connecting to the router's TCP server (\texttt{tcp:127.0.0.1:5760}) or, if
+desired, straight to the SiK serial port, each running a threaded
+\texttt{pymavlink} reader so the window never blocks on I/O.
+
+The first, \texttt{tools/gcs\_gui.py}, is a compact diagnostics panel: armed
+state and flight mode, attitude, battery, GPS, throttle, RC channels, and the
+four motor outputs as bars, with a rolling plot. The second,
+\texttt{tools/gcs\_modern.py}, is a full cockpit in the visual idiom of the two
+ground stations the ecosystem actually uses, QGroundControl and ArduDeck. It
+adds, over the first:
 
 \begin{itemize}[itemsep=2pt]
-  \item the armed state and flight mode, with an unambiguous
-        \textsc{armed}/\textsc{disarmed} banner;
-  \item attitude (roll, pitch, yaw), battery voltage and percentage, GPS fix
-        and satellite count, throttle, and the first four RC channels;
-  \item the four motor outputs as bars, with a rolling plot of roll, pitch and
-        battery against time.
+  \item a custom-painted \emph{primary flight display}: a roll/pitch horizon
+        ball with an inner pitch ladder and a fixed aircraft symbol, in the
+        way a cockpit attitude indicator reads at a glance;
+  \item fast live plots (pyqtgraph) of roll, pitch, battery and altitude
+        against a rolling time axis;
+  \item an embedded OpenStreetMap view (QtWebEngine with Leaflet) carrying a
+        live marker at the aircraft's GPS position;
+  \item compact gauges for battery, GPS fix and satellite count, altitude,
+        ground speed, throttle and RC, over a dark, accent-coloured theme.
 \end{itemize}
 
-One element is specific to this aircraft. The front-left motor (output~4) has
-twice dropped to idle while the other three were commanded high, which rolls
-the aircraft and flips it (\S\ref{sec:mla} rests on the same airframe). The
-motor bar for M4 therefore turns red, and a line is logged, whenever M4 sits at
-idle while the others are above a threshold. The ground station is thus a
-diagnostic as much as a display: it makes the failure that grounded the
-aircraft visible in real time rather than inferred after the fact.
+One element is specific to this aircraft, in both forms. The front-left motor
+(output~4) has twice dropped to idle while the other three were commanded high,
+which rolls the aircraft and flips it (\S\ref{sec:mla} rests on the same
+airframe). The motor bar for M4 therefore turns red, and a line is logged,
+whenever M4 sits at idle while the others are above a threshold. The ground
+station is thus a diagnostic as much as a display: it makes the failure that
+grounded the aircraft visible in real time rather than inferred after the fact.
 
-The panel is read-only by design; arming and disarming are separate, marked
-controls, and arming still passes the aircraft's own pre-arm checks. Two
-buttons run the existing bench tools (\texttt{check\_hardware.py} and
-\texttt{report\_params.py}) from within the window. The station was verified
-against the running router: a threaded reader drew between six and eight
-thousand attitude samples in six seconds, and the process held its TCP
-connection to the router while consuming the offered telemetry, with the plot
-queue cycling rather than backing up. It complements, rather than replaces,
-QGroundControl: a whole-aircraft view for flying, and a project-specific
-instrument for watching the one failure that matters on this airframe.
+Both panels are read-only by design; arming and disarming are separate, marked
+controls, and arming still passes the aircraft's own pre-arm checks. Buttons run
+the existing bench tools (\texttt{check\_hardware.py} and
+\texttt{report\_params.py}) from within the window. The modern cockpit was
+verified against the running router: a threaded reader drew roughly five
+hundred attitude frames in four seconds, the window rendered the horizon, the
+plots and the OpenStreetMap tiles with a live marker, and every displayed value
+--- battery 10.76\,V / 97\,\%, GPS fix~3 with 12 satellites, level attitude,
+motors at idle --- matched an independent read of the same MAVLink stream. Both
+complement, rather than replace, QGroundControl: a whole-aircraft view for
+flying, and a project-specific instrument for watching the one failure that
+matters on this airframe.
