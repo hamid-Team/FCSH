@@ -29,6 +29,21 @@ try:
 except ImportError:
     mavutil = None
 
+# Live plot (attitude + battery over time). Optional: the GUI still runs
+# without matplotlib, just without the plot.
+try:
+    import matplotlib
+
+    matplotlib.use("Qt5Agg")
+    from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg
+    from matplotlib.figure import Figure
+
+    HAVE_PLOT = True
+except Exception:
+    HAVE_PLOT = False
+
+HIST = 150  # samples kept for the rolling plot (~30 s at 5 Hz)
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 
@@ -181,7 +196,7 @@ class GCS(QtWidgets.QMainWindow):
     def __init__(self, conn, baud):
         super().__init__()
         self.setWindowTitle("Drone GCS -- ArduCopter / Pixhawk 2.4.8")
-        self.resize(980, 720)
+        self.resize(1000, 860)
         self.worker = MavLinkWorker(conn, baud)
         self.worker.updated.connect(self.on_update)
         self.worker.status.connect(self.on_status)
@@ -246,6 +261,25 @@ class GCS(QtWidgets.QMainWindow):
             self.bars.append(bar)
         root.addWidget(mbox)
 
+        # live plot: roll/pitch/alt (deg) and battery (V) over time
+        self.hist = {"t": [], "roll": [], "pitch": [], "volt": []}
+        if HAVE_PLOT:
+            self.fig = Figure(figsize=(8, 2.4), tight_layout=True)
+            self.ax = self.fig.add_subplot(111)
+            self.ax2 = self.ax.twinx()
+            self.ax.set_ylabel("roll/pitch (deg)")
+            self.ax2.set_ylabel("battery (V)")
+            self.ax.grid(True, alpha=0.3)
+            (self.ln_roll,) = self.ax.plot([], [], "r-", label="roll")
+            (self.ln_pitch,) = self.ax.plot([], [], "b-", label="pitch")
+            (self.ln_volt,) = self.ax2.plot([], [], "g-", label="battery")
+            self.ax.legend(loc="upper left", fontsize=8)
+            self.canvas = FigureCanvasQTAgg(self.fig)
+            self.canvas.setMinimumHeight(170)
+            root.addWidget(self.canvas)
+        else:
+            self.canvas = None
+
         # actions
         act = QtWidgets.QHBoxLayout()
 
@@ -304,6 +338,34 @@ class GCS(QtWidgets.QMainWindow):
             "background:%s;" % ("#c0392b" if armed else "#555")
         )
         self.mode_lbl.setText("mode: %s" % snap["mode"])
+        self._update_plot(snap)
+
+    def _update_plot(self, snap):
+        if not HAVE_PLOT or self.canvas is None:
+            return
+        h = self.hist
+        h["t"].append(time.time())
+        h["roll"].append(snap["roll"])
+        h["pitch"].append(snap["pitch"])
+        h["volt"].append(snap["volt"])
+        for k in h:
+            if len(h[k]) > HIST:
+                del h[k][: len(h[k]) - HIST]
+        if len(h["t"]) < 2:
+            return
+        t0 = h["t"][0]
+        xs = [t - t0 for t in h["t"]]
+        self.ln_roll.set_data(xs, h["roll"])
+        self.ln_pitch.set_data(xs, h["pitch"])
+        self.ln_volt.set_data(xs, h["volt"])
+        self.ax.set_xlim(0, max(1.0, xs[-1]))
+        # roll/pitch auto-y around current data (min +/-10 deg so it is stable)
+        rp = h["roll"] + h["pitch"]
+        self.ax.set_ylim(min(-10, min(rp) - 2), max(10, max(rp) + 2))
+        v = [x for x in h["volt"] if x > 0]
+        if v:
+            self.ax2.set_ylim(min(v) - 0.3, max(v) + 0.3)
+        self.canvas.draw_idle()
 
     def run_tool(self, name):
         self.out("running tools/%s ..." % name)
