@@ -286,3 +286,51 @@ through the working TCP feed rather than through a configured
 \texttt{normal} endpoint. Both are operational details of the bench, not of the
 routing principle, which the measurements above establish.
 \end{note}
+
+\section{An in-house ground station}\label{sec:gcs}
+
+A general-purpose GCS such as QGroundControl is the right tool for flying and
+for examining the aircraft as a whole, and it is what connected to the routing
+layer in \S\ref{sec:mla}. Two open-source MAVLink GUIs were examined as possible
+starting points: \texttt{jerryfat/MAVGCS}, written on PyQt5 but on the
+now-unmaintained \texttt{dronekit}, and
+\texttt{burakkturgut/iha-kontrol-arayuzu-pyqt5}, a two-commit student project
+that carries a notice against reuse. Neither is a sound base. The first would
+carry a dead dependency; the second offers little to learn and cannot be built
+on. Both were therefore used only as a visual reference for what a telemetry
+panel typically shows.
+
+The in-house ground station, \texttt{tools/gcs\_gui.py}, is instead built
+directly on this project's own, tested pieces: \texttt{pymavlink} and the
+routing layer of \S\ref{sec:mla}. It is a PyQt5 application that connects to the
+router's TCP server (\texttt{tcp:127.0.0.1:5760}) or, if desired, straight to
+the SiK serial port, and runs a threaded \texttt{pymavlink} reader so the window
+never blocks on I/O. It displays, live:
+
+\begin{itemize}[itemsep=2pt]
+  \item the armed state and flight mode, with an unambiguous
+        \textsc{armed}/\textsc{disarmed} banner;
+  \item attitude (roll, pitch, yaw), battery voltage and percentage, GPS fix
+        and satellite count, throttle, and the first four RC channels;
+  \item the four motor outputs as bars, with a rolling plot of roll, pitch and
+        battery against time.
+\end{itemize}
+
+One element is specific to this aircraft. The front-left motor (output~4) has
+twice dropped to idle while the other three were commanded high, which rolls
+the aircraft and flips it (\S\ref{sec:mla} rests on the same airframe). The
+motor bar for M4 therefore turns red, and a line is logged, whenever M4 sits at
+idle while the others are above a threshold. The ground station is thus a
+diagnostic as much as a display: it makes the failure that grounded the
+aircraft visible in real time rather than inferred after the fact.
+
+The panel is read-only by design; arming and disarming are separate, marked
+controls, and arming still passes the aircraft's own pre-arm checks. Two
+buttons run the existing bench tools (\texttt{check\_hardware.py} and
+\texttt{report\_params.py}) from within the window. The station was verified
+against the running router: a threaded reader drew between six and eight
+thousand attitude samples in six seconds, and the process held its TCP
+connection to the router while consuming the offered telemetry, with the plot
+queue cycling rather than backing up. It complements, rather than replaces,
+QGroundControl: a whole-aircraft view for flying, and a project-specific
+instrument for watching the one failure that matters on this airframe.
