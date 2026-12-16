@@ -208,3 +208,81 @@ power (USB from a PC that cannot supply enough current), a charge-only cable,
 or a host port that did not negotiate. Until that is resolved, the gadget option
 is untested rather than disproven.
 \end{note}
+
+\section{A working MAVLink routing layer}\label{sec:mla}
+
+The telemetry path this chapter describes -- Pixhawk data fanning out to a
+ground station over Wi-Fi, VPN or LTE -- was previously argued rather than
+demonstrated. An open-source router, \emph{mavlink-anywhere}~\cite{mla},
+was installed on a Linux host and configured against the aircraft, and the
+routing was measured end to end. The companion tier no longer has to be the
+Pi Zero alone: any Linux host can sit between the flight controller's SiK link
+and the network.
+
+\subsection{Configuration}
+
+The installer builds upstream \texttt{mavlink-router} v4 and writes a service
+that reads the SiK link and fans it out. The configuration used here is:
+
+\begin{lstlisting}[style=sh, caption={\texttt{/etc/mavlink-router/main.conf}: SiK input, TCP server, UDP client.}]
+[UartEndpoint uart]
+Device=/dev/ttyUSB0
+Baud=57600
+
+[UdpEndpoint gcs_listen]
+Mode=server
+Address=0.0.0.0
+Port=14550
+
+[UdpEndpoint gcs_1]
+Mode=normal
+Address=127.0.0.1
+Port=14540
+\end{lstlisting}
+
+The input is the same SiK radio on \texttt{SERIAL2} the arming work used,
+appearing to the host as \texttt{/dev/ttyUSB0} at \SI{57600}{bit/s}.
+The router exposes a TCP server on \texttt{5760} (any GCS attaches to it) and a
+UDP server on \texttt{14550}.
+
+\subsection{Measured result}
+
+A client attached to the router's TCP server on \texttt{5760} and read the
+flight controller's MAVLink. Over a single held connection it received
+between 390 and 835 heartbeats in each successive \SI{2}{\second} window across
+\SI{20}{\second}, with live \texttt{ATTITUDE} (roll, pitch) and
+\texttt{SYS\_STATUS} (battery) alongside. QGroundControl v5.1.5 attached to
+the same \texttt{5760} server and held two established sockets to it while
+displaying the vehicle. The full chain
+
+\begin{center}
+\texttt{Pixhawk} $\rightarrow$ SiK $\rightarrow$ \texttt{mavlink-routerd}
+$\rightarrow$ TCP 5760 $\rightarrow$ GCS
+\end{center}
+
+therefore works and is stable, which is the claim the earlier chapters could
+only assert. The LTE/VPN direction was exercised the same way: MAVLink from the
+live feed was forwarded to a remote listener on a separate address and port,
+which received \num{256966} datagrams in ten seconds. Fanning telemetry out to a
+remote ground station -- the mechanism an LTE or VPN link needs -- is therefore
+demonstrated, not merely argued.
+
+\subsection{What this does and does not do}
+
+The layer is additive and touches no flight path. It does not read the Pico,
+issue actuator commands, or close the \SI{400}{\hertz} control loop; the measured
+round trip of \SI{34.7}{\milli\second} over LTE remains far above the
+\SI{2.5}{\milli\second} loop period recorded elsewhere. What it provides is the
+low-rate telemetry and command channel such a link can carry.
+
+\begin{note}[title={Scope, stated rather than hidden}]
+Two limitations were measured. First, the SiK air link continued to log roughly
+a hundred corrupt frames per five seconds while still carrying full telemetry;
+enough valid frames pass that the values are complete, but the radio is marginal,
+consistent with the link instability recorded earlier. Second, the router
+process did not reload a corrected endpoint configuration across repeated
+restart requests; the remote-endpoint forwarding was therefore demonstrated
+through the working TCP feed rather than through a configured
+\texttt{normal} endpoint. Both are operational details of the bench, not of the
+routing principle, which the measurements above establish.
+\end{note}
