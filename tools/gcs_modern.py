@@ -94,6 +94,7 @@ QStatusBar { background: %(panel)s; }
 class MavWorker(QtCore.QThread):
     updated = QtCore.pyqtSignal(dict)
     status = QtCore.pyqtSignal(str)
+    params_ready = QtCore.pyqtSignal(dict)
 
     def __init__(self, conn, baud):
         super().__init__()
@@ -101,6 +102,7 @@ class MavWorker(QtCore.QThread):
         self.baud = baud
         self._run = True
         self.master = None
+        self._fetch_req = False
 
     def stop(self):
         self._run = False
@@ -190,6 +192,9 @@ class MavWorker(QtCore.QThread):
                     ]
                 elif t == "SERVO_OUTPUT_RAW":
                     snap["sv"] = [msg.servo1_raw, msg.servo2_raw, msg.servo3_raw, msg.servo4_raw]
+            if self._fetch_req:
+                self._fetch_req = False
+                self._do_param_fetch()
             now = time.time()
             if now - last >= 0.1:
                 self.updated.emit(dict(snap))
@@ -200,12 +205,73 @@ class MavWorker(QtCore.QThread):
         except Exception:
             pass
 
+    def _do_param_fetch(self):
+        """Fetch every parameter inside the worker thread (single reader)."""
+        try:
+            self.master.mav.param_request_list_send(
+                self.master.target_system, self.master.target_component
+            )
+        except Exception:
+            return
+        params, end = {}, time.time() + 12
+        while time.time() < end:
+            try:
+                x = self.master.recv_match(type="PARAM_VALUE", blocking=False)
+            except Exception:
+                continue
+            if x is None:
+                time.sleep(0.002)
+                continue
+            params[x.param_id.strip("\x00")] = x.param_value
+        self.params_ready.emit(params)
+
     def command(self, cmd, params):
         if self.master is None:
             return False
         try:
             self.master.mav.command_long_send(
                 self.master.target_system, self.master.target_component, cmd, 0, *params
+            )
+            return True
+        except Exception:
+            return False
+
+    def fetch_params(self):
+        """Thread-safe: ask the worker thread to fetch and emit params_ready."""
+        self._fetch_req = True
+
+    def set_param(self, name, value):
+        if self.master is None:
+            return False
+        try:
+            self.master.mav.param_set_send(
+                self.master.target_system,
+                self.master.target_component,
+                name.encode(),
+                float(value),
+                mavutil.mavlink.MAV_PARAM_TYPE_REAL32,
+            )
+            return True
+        except Exception:
+            return False
+
+    def motor_test(self, motor, pct, seconds):
+        """Bounded per-motor test via DO_MOTOR_TEST (the safe, dedicated command)."""
+        if self.master is None:
+            return False
+        try:
+            self.master.mav.command_long_send(
+                self.master.target_system,
+                self.master.target_component,
+                mavutil.mavlink.MAV_CMD_DO_MOTOR_TEST,
+                0,
+                int(motor),
+                0,
+                int(pct),
+                float(seconds),
+                1,
+                0,
+                0,
             )
             return True
         except Exception:
@@ -303,6 +369,7 @@ class ModernGCS(QtWidgets.QMainWindow):
         self.worker = MavWorker(conn, baud)
         self.worker.updated.connect(self.on_update)
         self.worker.status.connect(self.on_status)
+        self.worker.params_ready.connect(self._on_params)
         self._h = {"t": [], "roll": [], "pitch": [], "volt": [], "alt": []}
         self._last_map = 0.0
         self._build()
@@ -400,8 +467,8 @@ class ModernGCS(QtWidgets.QMainWindow):
         dl.addWidget(self.log, 3)
         act = QtWidgets.QVBoxLayout()
         for txt, slot, danger in (
+            ("Parameters...", self.open_params, False),
             ("Hardware check", lambda: self.run_tool("check_hardware.py"), False),
-            ("Param report", lambda: self.run_tool("report_params.py"), False),
             ("ARM", self.arm, True),
             ("DISARM", self.disarm, True),
         ):
@@ -410,6 +477,30 @@ class ModernGCS(QtWidgets.QMainWindow):
                 b.setObjectName("danger")
             b.clicked.connect(slot)
             act.addWidget(b)
+
+        # safe, bounded per-motor test (DO_MOTOR_TEST) -- the proper way to spin a
+        # motor on the bench, NOT free throttle while disarmed
+        mt = QtWidgets.QGroupBox("Motor test (props OFF)")
+        mg = QtWidgets.QGridLayout(mt)
+        self.mt_motor = QtWidgets.QComboBox()
+        for i, nm in enumerate(["1 FR", "2 RR", "3 RL", "4 FL"]):
+            self.mt_motor.addItem(nm, i + 1)
+        self.mt_pct = QtWidgets.QSpinBox()
+        self.mt_pct.setRange(5, 90)
+        self.mt_pct.setValue(25)
+        self.mt_sec = QtWidgets.QSpinBox()
+        self.mt_sec.setRange(1, 20)
+        self.mt_sec.setValue(3)
+        mg.addWidget(QtWidgets.QLabel("motor"), 0, 0)
+        mg.addWidget(self.mt_motor, 0, 1)
+        mg.addWidget(QtWidgets.QLabel("%"), 1, 0)
+        mg.addWidget(self.mt_pct, 1, 1)
+        mg.addWidget(QtWidgets.QLabel("sec"), 2, 0)
+        mg.addWidget(self.mt_sec, 2, 1)
+        tb = QtWidgets.QPushButton("TEST")
+        tb.clicked.connect(self.motor_test)
+        mg.addWidget(tb, 3, 0, 1, 2)
+        act.addWidget(mt)
         act.addStretch(1)
         dl.addLayout(act, 1)
         dock.setWidget(dw)
@@ -531,10 +622,100 @@ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,
         )
         self.out("DISARM sent" if ok else "DISARM: not connected")
 
+    def open_params(self):
+        self.out("fetching parameters (may take ~10 s) ...")
+        self.worker.fetch_params()
+
+    def _on_params(self, params):
+        if not params:
+            self.out("no parameters (not connected?)")
+            return
+        self.out("%d parameters loaded" % len(params))
+        ParamWindow(params, self.worker, self).exec_()
+
+    def motor_test(self):
+        motor = self.mt_motor.currentData()
+        pct = self.mt_pct.value()
+        sec = self.mt_sec.value()
+        ok = self.worker.motor_test(motor, pct, sec)
+        self.out(
+            "motor test M%d %d%% %ds sent" % (motor, pct, sec)
+            if ok
+            else "motor test: not connected"
+        )
+        self.out("  (props OFF; bounded DO_MOTOR_TEST -- refuses if safety switch not solid)")
+
     def closeEvent(self, e):
         self.worker.stop()
         self.worker.wait(2000)
         super().closeEvent(e)
+
+
+class ParamWindow(QtWidgets.QDialog):
+    """Searchable full parameter list with edit-with-confirm."""
+
+    def __init__(self, params, worker, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Parameters (%d)  --  double-click a row to edit" % len(params))
+        self.resize(560, 720)
+        self.worker = worker
+        self.params = dict(params)
+        lay = QtWidgets.QVBoxLayout(self)
+
+        self.search = QtWidgets.QLineEdit()
+        self.search.setPlaceholderText("filter by name (e.g. SERVO, MOT_, SERIAL4, BATT) ...")
+        self.search.textChanged.connect(self._filter)
+        lay.addWidget(self.search)
+
+        self.table = QtWidgets.QTableWidget(len(params), 2)
+        self.table.setHorizontalHeaderLabels(["Parameter", "Value"])
+        self.table.horizontalHeader().setSectionResizeMode(QtWidgets.QHeaderView.Stretch)
+        self.table.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
+        self.table.cellDoubleClicked.connect(self._edit)
+        for i, (k, v) in enumerate(sorted(params.items())):
+            self.table.setItem(i, 0, QtWidgets.QTableWidgetItem(k))
+            self.table.setItem(i, 1, QtWidgets.QTableWidgetItem("%g" % v))
+        lay.addWidget(self.table)
+        self.note = QtWidgets.QLabel(
+            "Edits are written to the aircraft immediately and usually need a reboot "
+            "to take effect. Double-click a value to change it."
+        )
+        self.note.setWordWrap(True)
+        lay.addWidget(self.note)
+        close = QtWidgets.QPushButton("Close")
+        close.clicked.connect(self.accept)
+        lay.addWidget(close)
+
+    def _filter(self, text):
+        t = text.upper()
+        for row in range(self.table.rowCount()):
+            name = self.table.item(row, 0).text().upper()
+            self.table.setRowHidden(row, t not in name)
+
+    def _edit(self, row, col):
+        if col != 1:
+            return
+        name = self.table.item(row, 0).text()
+        cur = self.table.item(row, 1).text()
+        txt, ok = QtWidgets.QInputDialog.getText(
+            self, "Edit %s" % name, "New value for %s (current %s):" % (name, cur), text=cur
+        )
+        if not ok:
+            return
+        try:
+            val = float(txt)
+        except ValueError:
+            QtWidgets.QMessageBox.warning(self, "Invalid", "Not a number: %r" % txt)
+            return
+        if self.worker.set_param(name, val):
+            self.table.setItem(row, 1, QtWidgets.QTableWidgetItem("%g" % val))
+            QtWidgets.QMessageBox.information(
+                self,
+                "Sent",
+                "%s = %g written.\nReboot the aircraft for it to take effect." % (name, val),
+            )
+        else:
+            QtWidgets.QMessageBox.warning(self, "Failed", "Could not write %s" % name)
 
 
 def main():
