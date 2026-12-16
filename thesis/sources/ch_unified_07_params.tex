@@ -418,6 +418,20 @@ become flight-safe by having flown, and the two devices still need repair
 before any flight outside these conditions.
 \end{corrected}
 
+\begin{corrected}[title={Corrected earlier statement; number c30: motor order deduced from angle arithmetic}]
+Twice in this work the per-motor test order was reported as wrong, each time by
+converting the frame angles with the sign of roll reversed. Both were wrong.
+The definitive check is physical: spin each output by its raw sequence number
+and observe which arm turns. Doing so gave test-order 1, 2, 3, 4 to the corners
+front-right, rear-left, front-left, rear-right --- precisely the standard quad-X
+mapping --- so the wiring and the servo-function remap are correct. The apparent
+error was in a graphical interface whose motor-test labels did not match the
+controller's test order (1~FR, 2~RL, 3~FL, 4~RR), not in the aircraft. The
+labels are corrected, and the lesson of the earlier conversions is restated: the
+angle convention is not to be trusted by inspection; only a physical spin
+settles it.
+\end{corrected}
+
 \begin{finding}[title={\texttt{FS\_THR\_VALUE = 975} cannot be reached}]
 The transmitter's own failsafe output is \SI{1000}{\micro\second}. A threshold
 of 975 is below it, so the flight controller never sees a value low enough to
