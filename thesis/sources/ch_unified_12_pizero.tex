@@ -315,13 +315,25 @@ ground stations the ecosystem actually uses, QGroundControl and ArduDeck. It
 adds, over the first:
 
 \begin{itemize}[itemsep=2pt]
-  \item a custom-painted \emph{primary flight display}: a roll/pitch horizon
-        ball with an inner pitch ladder and a fixed aircraft symbol, in the
-        way a cockpit attitude indicator reads at a glance;
+  \item a set of \emph{real flight instruments} from the MIT-licensed
+        QFlightInstruments library (attitude director, altimeter, heading
+        indicator, vertical-speed indicator and turn coordinator), rather than
+        a hand-drawn horizon;
   \item fast live plots (pyqtgraph) of roll, pitch, battery and altitude
         against a rolling time axis;
   \item an embedded OpenStreetMap view (QtWebEngine with Leaflet) carrying a
         live marker at the aircraft's GPS position;
+  \item online control: a flight-mode selector and a command panel for arm,
+        disarm, take-off, land, return-to-launch and guided mode, all over the
+        standard MAVLink command set;
+  \item a live vehicle-message pane that shows the controller's own
+        \texttt{STATUSTEXT} lines with per-severity colouring, so pre-arm
+        refusals and battery warnings appear in the window as they occur;
+  \item a sensor-health panel reading the present/health bitmasks from
+        \texttt{SYS\_STATUS}, and a telemetry recorder that writes the live
+        stream to CSV;
+  \item a waypoint mission editor that downloads, lists, edits and uploads a
+        mission over the MAVLink \texttt{MISSION} protocol;
   \item compact gauges for battery, GPS fix and satellite count, altitude,
         ground speed, throttle and RC, over a dark, accent-coloured theme.
 \end{itemize}

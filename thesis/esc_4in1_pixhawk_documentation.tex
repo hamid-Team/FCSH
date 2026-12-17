@@ -1,0 +1,251 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage{float}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue,
+  urlcolor=blue,
+  citecolor=blue
+}
+
+\title{\textbf{4-in-1 ESC, Firmware Selection, and Pixhawk 2.4.8 Integration}\\
+\large A Technical Review and Wiring Documentation for a 3S 600\,g Quadcopter}
+\author{Prepared for the FCSH thesis project}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This document reviews three LIGPower articles on 4-in-1 ESCs, BLHeli\_32 versus AM32 firmware, and drone ESC selection, and consolidates their correct technical content into a single integration guide for a Holybro Pixhawk 2.4.8 running ArduCopter with a 3S 600\,g quadcopter. Where the source articles are incomplete or outdated for this specific platform, corrections and additions are stated explicitly. The document covers the 4-in-1 ESC concept, firmware trade-offs, current-rating selection, PDB power wiring, AUX-output DShot signal wiring, and the ArduCopter parameter configuration required to avoid the single-motor failure mode observed in the thesis flight log.
+\end{abstract}
+
+\tableofcontents
+
+\section{Scope and source assessment}
+
+Three distinct LIGPower articles were reviewed:
+\begin{enumerate}[label=\arabic*.]
+  \item \emph{4-in-1 ESC Selection Guide}\footnote{\url{https://www.ligpower.com/blog/4-in-1-esc.html}}.
+  \item \emph{BLHeli\_32 vs AM32}\footnote{\url{https://www.ligpower.com/blog/BLHeli_32-vs-AM32.html}}.
+  \item \emph{Drone ESC Recommendations}\footnote{\url{https://www.ligpower.com/blog/drone-esc.html}}.
+\end{enumerate}
+
+Table~\ref{tab:assessment} summarizes the assessment. The first article is reliable at the conceptual and selection level, but it should not be read as implying that a 4-in-1 ESC supplies 5\,V to the flight controller. The second article compares BLHeli\_32 and AM32 correctly in qualitative terms, but it omits the decisive fact that BLHeli\_32 development and licensing terminated in 2024. The third article is sound on ESC principles, but its recommendations must be filtered through the same BLHeli\_32 end-of-life fact and through ArduPilot's AUX-output constraint for DShot on Pixhawk-class autopilots.
+
+\begin{table}[H]
+\centering
+\caption{Assessment of the three source articles for a Pixhawk 2.4.8 / ArduCopter use case.}
+\label{tab:assessment}
+\begin{tabular}{p{3.2cm}p{3.2cm}p{7.8cm}}
+\toprule
+Article & Verdict & Key correction or addition for this project \\
+\midrule
+4-in-1 ESC guide & Conceptually correct; selection logic useful & 4-in-1 ESC does not normally provide a 5\,V BEC; DShot must go to AUX/FMU outputs on Pixhawk 2.4.8. \\
+BLHeli\_32 vs.\ AM32 & Comparison framework correct; missing end-of-life fact & BLHeli\_32 development and licensing terminated in 2024; AM32 is the forward-looking 32-bit open-source option. AM32 bidirectional telemetry may need specific ArduPilot parameters. \\
+Drone ESC recommendations & Principles correct; recommendations need filtering & Prefer AM32 or BLHeli\_S for new purchases; verify DShot compatibility on AUX outputs, not just on the ESC side. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{What a 4-in-1 ESC is, and what it is not}
+
+A 4-in-1 ESC integrates four motor-drive channels on one PCB. It receives one battery input and distributes that power to four three-phase motor outputs. The flight controller sends four throttle commands---PWM, DShot, or another supported protocol---and the ESC's microcontroller converts each command into the switching pattern applied to the corresponding motor phases.
+
+Two boundaries matter for integration:
+
+\begin{itemize}
+  \item \textbf{The 4-in-1 ESC is not a flight controller.} It does not compute attitude, run a mixer, or decide flight modes. It executes commands. Stabilisation remains entirely in ArduCopter.
+  \item \textbf{The 4-in-1 ESC is not normally a 5\,V power supply.} It accepts VBAT and drives motors. If the Pixhawk or receiver needs 5\,V, that must come from a Power Module, a separate BEC, or the autopilot's own regulator. Do not feed ESC VBAT into the Pixhawk.
+\end{itemize}
+
+Compared with four independent ESCs, a 4-in-1 board reduces wiring and centralises mass. The trade-off is serviceability: a single-channel failure usually requires replacing the whole board, whereas an independent ESC can be replaced individually.
+
+\begin{table}[H]
+\centering
+\caption{4-in-1 ESC versus four independent ESCs.}
+\label{tab:4in1vsind}
+\begin{tabular}{p{4.2cm}p{4.2cm}p{4.2cm}}
+\toprule
+Dimension & 4-in-1 ESC & Independent ESCs \\
+\midrule
+Structure & Four drives on one PCB & One ESC per motor \\
+Mounting & Centre stack, 20$\times$20 or 30$\times$30\,mm & Distributed on arms \\
+Wiring & Lower, concentrated & Higher, distributed \\
+Cooling & Concentrated; airflow-dependent & Dispersed; easier heat release \\
+Single-channel fault & Usually replace whole board & Replace the faulty ESC only \\
+Typical use & Mainstream FPV quadcopters & Large or mission-oriented platforms \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Firmware: BLHeli\_S, BLHeli\_32, and AM32}
+
+The ESC firmware determines throttle linearity, response speed, protection behaviour, and telemetry. The three firmware families relevant to this project are BLHeli\_S, BLHeli\_32, and AM32.
+
+BLHeli\_32 was the dominant 32-bit commercial firmware for several years. It supports DShot150/300/600/1200 and has mature protection logic. However, its development and licensing were terminated in 2024. ArduPilot's documentation states that BLHeli\_32 is closed source and that licensing was terminated in 2024; modern BLHeli ESCs will be replaced by AM32.
+
+AM32 is a fully open-source firmware for STM32 and AT32 microcontrollers. It supports DShot, PWM, and, in some builds, FOC. Its openness allows manufacturers and developers to modify driving logic, startup behaviour, and protection parameters. For new designs, AM32 is the forward-looking 32-bit option.
+
+\begin{table}[H]
+\centering
+\caption{Qualitative comparison of BLHeli\_32 and AM32 for this project.}
+\label{tab:firmware}
+\begin{tabular}{p{3.4cm}p{4.6cm}p{4.6cm}}
+\toprule
+Dimension & BLHeli\_32 & AM32 \\
+\midrule
+Licence / model & Commercial, closed source & Open source, community-driven \\
+Status & Development and licensing terminated in 2024 & Active; de facto 32-bit open-source standard \\
+Processor & 32-bit ARM Cortex-M & STM32 / AT32 \\
+Protocols & DShot150/300/600/1200 & DShot, PWM, FOC depending on build \\
+FOC & Not supported & Supported in some builds \\
+Protection maturity & Mature, long commercial validation & Basic protection; consistency depends on port quality \\
+Telemetry & Standard RPM telemetry & Supported; implementation varies between ESCs \\
+Best fit & Existing BLHeli\_32 hardware & New designs, low-cost 32-bit ESCs, DIY tuning \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Practical note for ArduPilot.} Some AM32 ESCs have shown probabilistic bidirectional DShot telemetry startup failures. If RPM telemetry is required, set \texttt{SERVO\_DSHOT\_ESC} to 3 and consider increasing \texttt{MOT\_SAFE\_TIME} if telemetry does not start reliably. This does not prevent basic DShot motor control; it affects telemetry-dependent features.
+
+\section{Current rating and selection for a 3S 600\,g quadcopter}
+
+ESC current ratings for 4-in-1 boards are specified \textbf{per channel}. The continuous rating must exceed the motor's maximum current draw with margin; a common rule is at least 25\,\% headroom.
+
+For a 3S 600\,g quadcopter, the exact current depends on the motor and propeller. A conservative selection procedure is:
+
+\begin{enumerate}
+  \item Read the motor datasheet for maximum current at 3S with the intended propeller.
+  \item Multiply by 1.25 for a 25\,\% margin.
+  \item Choose a 4-in-1 ESC whose \textbf{per-channel continuous} rating is at or above that value.
+  \item Verify the board input voltage range covers 3S.
+  \item Verify the mounting pattern matches the airframe.
+\end{enumerate}
+
+In practice, 20--30\,A per channel is usually sufficient for a 600\,g 3S quadcopter. If the motor peak current is higher, or if the aircraft will carry additional payload, choose 35--40\,A per channel. The rating is a thermal limit, not a hard instantaneous limit, so airflow and ambient temperature matter.
+
+\section{Pixhawk 2.4.8 integration: why AUX outputs, not MAIN}
+
+The Pixhawk 2.4.8 has two output groups: MAIN, driven by the IO coprocessor, and AUX, driven by the FMU. For ArduCopter firmware versions prior to 4.5, DShot ESCs \textbf{must} be connected to the AUX outputs, not the MAIN outputs. ArduPilot's DShot documentation states that autopilots with an IOMCU co-processor, including Pixhawk and CubeOrange, require DShot ESCs on the AUX outputs, and only the AUX outputs support DShot.
+
+This is the single most important integration constraint for the thesis aircraft. Connecting a DShot 4-in-1 ESC to MAIN outputs will not work as intended and can produce exactly the kind of single-motor or partial-response behaviour seen in the flight log. The M4 frozen-at-idle signature is consistent with an actuator that the autopilot is commanding but that is not receiving or executing a valid DShot signal.
+
+\begin{table}[H]
+\centering
+\caption{Output-group rules for DShot on Pixhawk 2.4.8.}
+\label{tab:auxmain}
+\begin{tabular}{p{4.2cm}p{5.2cm}p{4.8cm}}
+\toprule
+Output group & ArduCopter before 4.5 & ArduCopter 4.5 and later \\
+\midrule
+MAIN 1--8, IO & DShot not supported; PWM only & DShot may be supported on MAIN, but verify firmware and board documentation before relying on it \\
+AUX 1--6, FMU & DShot supported & DShot supported \\
+Recommended for this thesis & Use AUX 1--4 for the 4-in-1 ESC & Prefer AUX 1--4 for consistency with the validated configuration \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Wiring: PDB, 4-in-1 ESC, Pixhawk, and motors}
+
+Figure~\ref{fig:wiring} shows the complete connection. The PDB supplies battery power to the 4-in-1 ESC; the Pixhawk is powered separately by its Power Module or a 5\,V BEC. The ESC signal inputs go to Pixhawk AUX1--AUX4, with one common ground. The four motors connect to the ESC three-phase outputs.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\linewidth]{pdb_esc_pix.png}
+  \caption{Pixhawk 2.4.8, PDB, 4-in-1 ESC, and motor wiring for DShot on AUX outputs.}
+  \label{fig:wiring}
+\end{figure}
+
+The connection procedure is:
+
+\begin{enumerate}
+  \item \textbf{PDB to 4-in-1 ESC, power.} Solder the ESC main positive VBAT+ and negative GND leads to the PDB main positive and negative pads. These are the only high-current connections between PDB and ESC.
+  \item \textbf{4-in-1 ESC to Pixhawk, signal.} Connect ESC M1, M2, M3, M4 signal inputs to Pixhawk AUX1, AUX2, AUX3, AUX4 respectively. On the Pixhawk output bus, the signal row is the bottom row and the ground row is the top row.
+  \item \textbf{Common ground.} Connect one GND wire from the ESC to any GND pin on the Pixhawk output bus. A common ground is required for reliable DShot signalling.
+  \item \textbf{ESC to motors.} Connect each motor three phase wires to the corresponding ESC output group. If a motor spins in the wrong direction, swap any two of its three wires, or reverse direction in the ESC configurator.
+  \item \textbf{Do not connect ESC VBAT to the Pixhawk.} The Pixhawk 5\,V rail must come from its Power Module or a separate BEC.
+\end{enumerate}
+
+\section{ArduCopter parameter configuration}
+
+After wiring, the motor outputs must be remapped from MAIN to AUX and the DShot protocol enabled. Table~\ref{tab:params} gives the essential parameters. The exact values depend on which AUX channels are used; the table assumes AUX1--AUX4.
+
+\begin{table}[H]
+\centering
+\caption{Essential ArduCopter parameters for a 4-in-1 DShot ESC on Pixhawk 2.4.8 AUX outputs.}
+\label{tab:params}
+\begin{tabular}{p{4.8cm}p{3.2cm}p{6.2cm}}
+\toprule
+Parameter & Value & Meaning \\
+\midrule
+\texttt{SERVO9\_FUNCTION} & 33 & AUX1 = Motor1 \\
+\texttt{SERVO10\_FUNCTION} & 34 & AUX2 = Motor2 \\
+\texttt{SERVO11\_FUNCTION} & 35 & AUX3 = Motor3 \\
+\texttt{SERVO12\_FUNCTION} & 36 & AUX4 = Motor4 \\
+\texttt{MOT\_PWM\_TYPE} & 7 & DShot600; use 6 for DShot300 if the ESC does not support 600 \\
+\texttt{SERVO\_BLH\_OTYPE} & 7 & DShot600 override for the BLHeli/AM32 output group \\
+\texttt{SERVO\_DSHOT\_ESC} & 3 & BLHeli32/AM32/Kiss+EDT; needed for AM32 bidirectional telemetry \\
+\texttt{MOT\_SAFE\_TIME} & 2--5\,s & Increase if AM32 telemetry does not start reliably \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Important:} DShot does not require ESC calibration. ArduPilot's documentation states that no ESC calibration step is required when using DShot. Do not run the traditional PWM throttle-range calibration.
+
+\section{Bench verification before flight}
+
+Before any propeller is installed:
+
+\begin{enumerate}
+  \item Confirm the 4-in-1 ESC is receiving battery voltage from the PDB and that the Pixhawk is powered independently.
+  \item Confirm the ESC signal wires are on AUX1--AUX4, not MAIN.
+  \item In Mission Planner, open \textbf{Motor Test} and test each motor individually. Verify that the correct physical motor spins, in the correct direction, for each motor number.
+  \item If a motor does not respond, check: signal wire on the correct AUX pin; common ground present; \texttt{SERVOx\_FUNCTION} set to the correct motor number; \texttt{MOT\_PWM\_TYPE} set to DShot; ESC powered from PDB.
+  \item Only after all four motors pass the motor test should propellers be installed.
+\end{enumerate}
+
+This procedure directly addresses the failure mode in the thesis log: M4 frozen at idle while M1--M3 responded. A missing or misconnected ESC signal on M4, or M4 mapped to a MAIN channel that cannot output DShot, would produce exactly that signature.
+
+\section{Conclusion}
+
+The three LIGPower articles provide a useful conceptual foundation for 4-in-1 ESC selection and firmware comparison, but they must be corrected in two respects for this project. First, a 4-in-1 ESC is not a 5\,V supply and does not replace the Power Module or BEC. Second, BLHeli\_32 is discontinued; new designs should prefer AM32 or, where appropriate, BLHeli\_S. The decisive integration constraint for the Pixhawk 2.4.8 is that DShot must use AUX/FMU outputs, not MAIN/IO outputs, and the motor functions must be remapped accordingly. With the PDB power path, AUX signal wiring, and parameter set in this document, the single-motor failure that caused the flip should be resolved and verifiable on the bench before flight.
+
+\begin{thebibliography}{99}
+
+\bibitem{lig4in1}
+LIGPower, \emph{4-in-1 ESC Selection Guide}, 2025. \url{https://www.ligpower.com/blog/4-in-1-esc.html}.
+
+\bibitem{ligfirmware}
+LIGPower, \emph{BLHeli\_32 vs AM32}, 2025. \url{https://www.ligpower.com/blog/BLHeli_32-vs-AM32.html}.
+
+\bibitem{ligdrone}
+LIGPower, \emph{Drone ESC Recommendations}, 2025. \url{https://www.ligpower.com/blog/drone-esc.html}.
+
+\bibitem{ardupilot_dshot}
+ArduPilot, \emph{DShot ESCs}. \url{https://ardupilot.org/copter/docs/common-dshot-escs.html}.
+
+\bibitem{ardupilot_blheli}
+ArduPilot, \emph{BLHeli32, AM32, and BLHeli\_S ESCs}. \url{https://ardupilot.org/copter/docs/common-blheli32-passthru.html}.
+
+\bibitem{ardupilot_forum_wiring}
+ArduPilot Discourse, \emph{Connect 4 in 1 ESC to Pixhawk 2.4.8}, 2025. \url{https://discuss.ardupilot.org/t/connect-4-in-1-esc-to-pixhawk-2-4-8/}.
+
+\bibitem{ardupilot_am32_issue}
+ArduPilot GitHub, \emph{Bidirectional DShot telemetry probabilistically fails to start on some AM32 ESCs}, Issue 32351, 2026. \url{https://github.com/ArduPilot/ardupilot/issues/32351}.
+
+\bibitem{ardupilot_am32_telemetry}
+ArduPilot, \emph{ESC Telemetry}. \url{https://ardupilot.org/copter/docs/common-esc-telemetry.html}.
+
+\end{thebibliography}
+
+\end{document}

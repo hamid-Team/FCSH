@@ -1,0 +1,58 @@
+@startuml
+skinparam linetype ortho
+skinparam componentStyle rectangle
+skinparam rectangle {
+  BackgroundColor #F8F8F8
+  BorderColor #333333
+}
+title Pixhawk 2.4.8 + PDB + 4-in-1 ESC + Motors\nArduCopter / DShot wiring
+
+rectangle "3S Battery" as BAT
+rectangle "PDB\nPower Distribution Board" as PDB
+rectangle "Power Module\n5V + V/I sense" as PM
+rectangle "Holybro Pixhawk 2.4.8" as PX4
+rectangle "MAIN outputs\nIO coprocessor\nNOT used for DShot" as MAIN
+rectangle "AUX outputs\nFMU\nAUX1..AUX4" as AUX
+rectangle "4-in-1 ESC\nBLHeli_S / DShot" as ESC
+rectangle "Motor 1\nFR" as M1
+rectangle "Motor 2\nRL" as M2
+rectangle "Motor 3\nFL" as M3
+rectangle "Motor 4\n(check dead M4)" as M4
+
+BAT --> PDB : + / - main power
+PDB --> PM : battery voltage
+PM --> PX4 : 5V power +\nvoltage/current sense
+PDB --> ESC : VBAT+ / GND\n(thick power wires)
+
+AUX --> ESC : M1..M4 signal\nDShot600\n+ one common GND
+
+ESC --> M1 : 3-phase motor wires
+ESC --> M2 : 3-phase motor wires
+ESC --> M3 : 3-phase motor wires
+ESC --> M4 : 3-phase motor wires
+
+MAIN ..> ESC : NOT used\nfor DShot
+
+note right of PX4
+  Do NOT connect ESC VBAT+
+  to Pixhawk.
+  Pixhawk is powered by
+  Power Module / 5V BEC.
+end note
+
+note bottom of ESC
+  ESC M1-M4 signal inputs go to
+  Pixhawk AUX1-AUX4.
+  Connect one ESC GND to
+  Pixhawk output-bus GND.
+  Do NOT use MAIN outputs
+  for DShot.
+end note
+
+note bottom of M4
+  Your log: M4 frozen at idle.
+  Check ESC, motor, signal wire,
+  and PDB power for M4.
+  Test with props removed.
+end note
+@enduml
