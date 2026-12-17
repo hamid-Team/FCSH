@@ -59,6 +59,14 @@ try:
 except Exception:
     HAVE_QFI = False
 
+try:
+    import cv2
+    import numpy as np
+
+    HAVE_CV = True
+except Exception:
+    HAVE_CV = False
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 
@@ -477,6 +485,39 @@ class MavWorker(QtCore.QThread):
         return self.command(mavutil.mavlink.MAV_CMD_NAV_LAND, (0, 0, 0, 0, 0, 0, 0))
 
 
+# ---------------------------------------------------------------- camera
+class VideoThread(QtCore.QThread):
+    """Owns the OpenCV capture loop; emits QImage frames (Qt-safe pattern)."""
+
+    frame = QtCore.pyqtSignal(QtGui.QImage)
+
+    def __init__(self, index=0):
+        super().__init__()
+        self.index = index
+        self._run = True
+
+    def stop(self):
+        self._run = False
+
+    def run(self):
+        if not HAVE_CV:
+            return
+        cap = cv2.VideoCapture(self.index)
+        if not cap.isOpened():
+            return
+        while self._run:
+            ok, img = cap.read()
+            if not ok:
+                time.sleep(0.05)
+                continue
+            img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+            h, w, ch = img.shape
+            qimg = QtGui.QImage(img.data, w, h, ch * w, QtGui.QImage.Format_RGB888).copy()
+            self.frame.emit(qimg)
+            time.sleep(0.03)
+        cap.release()
+
+
 # ---------------------------------------------------------------- PFD
 class AttitudeIndicator(QtWidgets.QWidget):
     """Custom-painted attitude horizon (roll + pitch)."""
@@ -660,10 +701,27 @@ class ModernGCS(QtWidgets.QMainWindow):
         if HAVE_WEB:
             self.map = QtWebEngineWidgets.QWebEngineView()
             self.map.setHtml(self._map_html(0, 0))
-            right.addWidget(self.map, 1)
+            right.addWidget(self.map, 2)
         else:
             self.map = None
             right.addWidget(QtWidgets.QLabel("map unavailable"))
+        # camera panel (only if a camera exists and cv2 is available)
+        self.video = None
+        self.cam_lbl = None
+        if HAVE_CV:
+            import os as _os
+
+            if _os.path.exists("/dev/video0"):
+                cbox = QtWidgets.QGroupBox("Camera (/dev/video0)")
+                self.cam_lbl = QtWidgets.QLabel("starting camera...")
+                self.cam_lbl.setAlignment(QtCore.Qt.AlignCenter)
+                self.cam_lbl.setMinimumHeight(180)
+                self.cam_lbl.setStyleSheet("background:#000;")
+                QtWidgets.QVBoxLayout(cbox).addWidget(self.cam_lbl)
+                right.addWidget(cbox, 1)
+                self.video = VideoThread(0)
+                self.video.frame.connect(self._on_frame)
+                self.video.start()
         root.addLayout(right, 4)
 
         # ---- status bar: armed / mode / link
@@ -811,6 +869,17 @@ class ModernGCS(QtWidgets.QMainWindow):
             "color:#fff;font-weight:700;padding:2px 12px;border-radius:4px;background:%s;"
             % ("#c0392b" if armed else "#3a424c")
         )
+
+    def _on_frame(self, img):
+        if self.cam_lbl is not None:
+            self.cam_lbl.setPixmap(
+                QtGui.QPixmap.fromImage(img).scaled(
+                    self.cam_lbl.width(),
+                    self.cam_lbl.height(),
+                    QtCore.Qt.KeepAspectRatio,
+                    QtCore.Qt.SmoothTransformation,
+                )
+            )
 
     # ---- map html
     def _map_html(self, lat, lon):
@@ -1082,6 +1151,9 @@ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,
         self.out("  (props OFF; bounded DO_MOTOR_TEST -- refuses if safety switch not solid)")
 
     def closeEvent(self, e):
+        if getattr(self, "video", None) is not None:
+            self.video.stop()
+            self.video.wait(1500)
         if self._rec_writer is not None:
             try:
                 self._rec_file.close()
