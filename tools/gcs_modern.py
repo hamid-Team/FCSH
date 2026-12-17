@@ -185,6 +185,8 @@ class MavWorker(QtCore.QThread):
             "sv": [1000] * 4,
             "health": 0,
             "present": 0,
+            "rng": 0.0,
+            "press": 0.0,
         }
         last = 0.0
         while self._run:
@@ -226,6 +228,10 @@ class MavWorker(QtCore.QThread):
                 elif t == "GPS_RAW_INT":
                     snap["fix"] = msg.fix_type
                     snap["sats"] = msg.satellites_visible
+                elif t == "RANGEFINDER":
+                    snap["rng"] = msg.distance
+                elif t == "SCALED_PRESSURE":
+                    snap["press"] = msg.press_abs
                 elif t == "GLOBAL_POSITION_INT":
                     snap["lat"] = msg.lat / 1e7
                     snap["lon"] = msg.lon / 1e7
@@ -693,7 +699,18 @@ class ModernGCS(QtWidgets.QMainWindow):
         gg.addWidget(self.g_spd, 1, 1)
         gg.addWidget(self.g_thr, 2, 0)
         gg.addWidget(self.g_rc, 2, 1)
+        self.g_rng = Gauge("rangefinder")
+        self.g_baro = Gauge("baro alt")
+        gg.addWidget(self.g_rng, 3, 0)
+        gg.addWidget(self.g_baro, 3, 1)
         left.addLayout(gg, 2)
+        # SIM attitude toggle (UI verification only -- never sent to the aircraft)
+        simrow = QtWidgets.QHBoxLayout()
+        self.sim_chk = QtWidgets.QCheckBox("SIM attitude (UI test only, not real)")
+        self.sim_chk.setStyleSheet("font-size:11px;color:#ffb020;")
+        simrow.addWidget(self.sim_chk)
+        left.addLayout(simrow)
+        self._sim_t = 0.0
         # joystick panel (only if pygame + a device)
         self.joy = None
         self.joy_lbl = None
@@ -1021,12 +1038,19 @@ window.setVeh=function(lat,lon){ if(!lat)return; if(window.veh)map.removeLayer(w
         self.out(s)
 
     def on_update(self, s):
+        # SIM attitude override (UI verification only; does not touch the aircraft)
+        if getattr(self, "sim_chk", None) is not None and self.sim_chk.isChecked():
+            self._sim_t += 0.1
+            s["roll"] = 30.0 * math.sin(self._sim_t * 0.7)
+            s["pitch"] = 20.0 * math.sin(self._sim_t * 0.5 + 0.6)
+            s["yaw"] = (self._sim_t * 20.0) % 360.0
+            s["climb"] = 2.0 * math.sin(self._sim_t * 0.5)
         if HAVE_QFI:
             self.adi.setRoll(s["roll"])
             self.adi.setPitch(s["pitch"])
             self.hsi.setHeading((s["yaw"] % 360.0))
             self.alt.setAltitude(s["alt"])
-            self.alt.setPressure(1013.25)
+            self.alt.setPressure((s.get("press") or 1013.25))
             self.vsi.setClimbRate(s.get("climb", 0.0))
             self.tc.setTurnRate(0.0)
             self.tc.setSlipSkid(0.0)
@@ -1034,6 +1058,8 @@ window.setVeh=function(lat,lon){ if(!lat)return; if(window.veh)map.removeLayer(w
             self.pfd.set_attitude(s["roll"], s["pitch"])
         self.g_batt.set("%.2f V\n%d%%" % (s["volt"], s["batt"]) if s["volt"] else "--")
         self.g_gps.set("fix %d\n%d sats" % (s["fix"], s["sats"]))
+        self.g_rng.set("%.2f m" % s.get("rng", 0.0))
+        self.g_baro.set("%.1f hPa" % s.get("press", 0.0) if s.get("press") else "--")
         self.g_alt.set("%.1f m" % s["alt"])
         self.g_spd.set("%.1f m/s" % s["gspd"])
         self.g_thr.set("%d%%" % s["thr"])
