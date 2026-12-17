@@ -46,6 +46,19 @@ try:
 except Exception:
     HAVE_WEB = False
 
+# Real calibrated flight instruments (QFlightInstruments, MIT). Vendored under tools/qfi.
+try:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from qfi.qfi_ADI import qfi_ADI
+    from qfi.qfi_ALT import qfi_ALT
+    from qfi.qfi_HSI import qfi_HSI
+    from qfi.qfi_VSI import qfi_VSI
+    from qfi.qfi_TC import qfi_TC
+
+    HAVE_QFI = True
+except Exception:
+    HAVE_QFI = False
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 
@@ -145,6 +158,7 @@ class MavWorker(QtCore.QThread):
             "thr": 0,
             "alt": 0.0,
             "gspd": 0.0,
+                "climb": 0.0,
             "lat": 0.0,
             "lon": 0.0,
             "rc": [0] * 8,
@@ -173,6 +187,7 @@ class MavWorker(QtCore.QThread):
                     snap["thr"] = msg.throttle
                     snap["alt"] = msg.alt
                     snap["gspd"] = msg.groundspeed
+                    snap["climb"] = msg.climb
                 elif t == "GPS_RAW_INT":
                     snap["fix"] = msg.fix_type
                     snap["sats"] = msg.satellites_visible
@@ -382,10 +397,26 @@ class ModernGCS(QtWidgets.QMainWindow):
         root.setContentsMargins(10, 10, 10, 10)
         root.setSpacing(10)
 
-        # ---- left column: PFD + gauges
+        # ---- left column: real flight instruments (QFlightInstruments) or PFD fallback
         left = QtWidgets.QVBoxLayout()
-        self.pfd = AttitudeIndicator()
-        left.addWidget(self.pfd, 3)
+        if HAVE_QFI:
+            self.adi = qfi_ADI(self)
+            self.alt = qfi_ALT(self)
+            self.hsi = qfi_HSI(self)
+            self.vsi = qfi_VSI(self)
+            self.tc = qfi_TC(self)
+            ins = QtWidgets.QGridLayout()
+            ins.addWidget(self.adi, 0, 0, 2, 2)
+            ins.addWidget(self.alt, 0, 2)
+            ins.addWidget(self.vsi, 1, 2)
+            ins.addWidget(self.hsi, 0, 3, 2, 1)
+            ins.addWidget(self.tc, 0, 4, 2, 1)
+            for w in (self.adi, self.alt, self.hsi, self.vsi, self.tc):
+                w.setMinimumSize(150, 150)
+            left.addLayout(ins, 3)
+        else:
+            self.pfd = AttitudeIndicator()
+            left.addWidget(self.pfd, 3)
         gg = QtWidgets.QGridLayout()
         self.g_batt = Gauge("battery")
         self.g_gps = Gauge("gps")
@@ -546,7 +577,18 @@ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,
         self.out(s)
 
     def on_update(self, s):
-        self.pfd.set_attitude(s["roll"], s["pitch"])
+        if HAVE_QFI:
+            self.adi.setRoll(s["roll"])
+            self.adi.setPitch(s["pitch"])
+            self.hsi.setHeading((s["yaw"] % 360.0))
+            self.alt.setAltitude(s["alt"])
+            self.alt.setPressure(1013.25)
+            self.vsi.setClimbRate(
+                0.0
+            )  # VSI needs vertical speed; VFR_HUD has climb not tracked here
+            self.tc.setTurnRate(0.0); self.tc.setSlipSkid(0.0)
+        else:
+            self.pfd.set_attitude(s["roll"], s["pitch"])
         self.g_batt.set("%.2f V\n%d%%" % (s["volt"], s["batt"]) if s["volt"] else "--")
         self.g_gps.set("fix %d\n%d sats" % (s["fix"], s["sats"]))
         self.g_alt.set("%.1f m" % s["alt"])
