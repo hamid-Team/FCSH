@@ -905,12 +905,16 @@ class ModernGCS(QtWidgets.QMainWindow):
         b_par.clicked.connect(self.open_params)
         b_mis = QtWidgets.QPushButton("Mission...")
         b_mis.clicked.connect(self.open_mission)
+        b_hov = QtWidgets.QPushButton("Hover test checklist...")
+        b_hov.setStyleSheet("background:#7a4a10;border-color:#b06a10;color:#ffd9a0;")
+        b_hov.clicked.connect(self.open_hover)
         b_hw = QtWidgets.QPushButton("Hardware check")
         b_hw.clicked.connect(lambda: self.run_tool("check_hardware.py"))
         self.rec_btn = QtWidgets.QPushButton("Start recording")
         self.rec_btn.clicked.connect(self.toggle_record)
         tll.addWidget(b_par)
         tll.addWidget(b_mis)
+        tll.addWidget(b_hov)
         tll.addWidget(b_hw)
         tll.addWidget(self.rec_btn)
         act.addWidget(tl)
@@ -1073,6 +1077,7 @@ window.setVeh=function(lat,lon){ if(!lat)return; if(window.veh)map.removeLayer(w
         self.out(s)
 
     def on_update(self, s):
+        self._last_snap = s
         # SIM attitude override (UI verification only; does not touch the aircraft)
         if getattr(self, "sim_chk", None) is not None and self.sim_chk.isChecked():
             self._sim_t += 0.1
@@ -1327,6 +1332,10 @@ window.setVeh=function(lat,lon){ if(!lat)return; if(window.veh)map.removeLayer(w
         self.out("opening mission editor ...")
         MissionWindow(self.worker, self._mission_items, self).exec_()
 
+    def open_hover(self):
+        self.out("opening hover-test checklist ...")
+        HoverTestWindow(self).exec_()
+
     def _on_mission(self, items):
         self._mission_items = items
         self.out("mission loaded: %d item(s)" % len(items))
@@ -1362,6 +1371,146 @@ window.setVeh=function(lat,lon){ if(!lat)return; if(window.veh)map.removeLayer(w
         self.worker.stop()
         self.worker.wait(2000)
         super().closeEvent(e)
+
+
+class HoverTestWindow(QtWidgets.QDialog):
+    """Live safety checklist for the props-ON hover test (docs/HOVER_TEST_PLAN.md).
+
+    Ticks each pre-condition against real telemetry, and watches M4 vs M1-M3
+    during the hold, raising a big abort banner if the front-left drops or tilt
+    exceeds 15 deg. Read-only: it never arms or moves anything.
+    """
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.setWindowTitle("Hover test checklist -- READ BEFORE SPINNING")
+        self.resize(560, 640)
+        self.parent_win = parent
+        lay = QtWidgets.QVBoxLayout(self)
+
+        self.banner = QtWidgets.QLabel("PRE-CONDITIONS PENDING")
+        self.banner.setAlignment(QtCore.Qt.AlignCenter)
+        self.banner.setStyleSheet(
+            "font-size:16px;font-weight:700;padding:10px;border-radius:6px;"
+            "background:#3a424c;color:#fff;"
+        )
+        lay.addWidget(self.banner)
+
+        self.rows = {}
+        box = QtWidgets.QGroupBox("Pre-conditions (live)")
+        bl = QtWidgets.QVBoxLayout(box)
+        for key, label in [
+            ("batt", "Battery >= 12.3 V (4.10/cell)"),
+            ("imu", "IMU healthy (EKF attitude OK)"),
+            ("link", "Telemetry link up"),
+            ("rc", "RC throttle live in range"),
+            ("disarmed", "Aircraft DISARMED (checks run before arm)"),
+        ]:
+            lbl = QtWidgets.QLabel("  ?  " + label)
+            bl.addWidget(lbl)
+            self.rows[key] = lbl
+        self.cb_props = QtWidgets.QCheckBox("Props ON, correct CW/CCW, curved-up, nuts firm")
+        self.cb_restraint = QtWidgets.QCheckBox(
+            "Aircraft restrained; clear; hand on TX; no-failsafe accepted"
+        )
+        bl.addWidget(self.cb_props)
+        bl.addWidget(self.cb_restraint)
+        lay.addWidget(box)
+
+        mbox = QtWidgets.QGroupBox("During hold -- M4 (front-left) vs M1-M3")
+        ml = QtWidgets.QVBoxLayout(mbox)
+        self.m_lbl = QtWidgets.QLabel("M1 FR --   M2 RR --   M3 RL --   M4 FL --")
+        self.m_lbl.setStyleSheet("font-family:monospace;font-size:13px;")
+        self.m_warn = QtWidgets.QLabel("")
+        self.m_warn.setWordWrap(True)
+        ml.addWidget(self.m_lbl)
+        ml.addWidget(self.m_warn)
+        lay.addWidget(mbox)
+
+        self.hint = QtWidgets.QLabel(
+            "Abort if: tilt > 15 deg, M4 falls to idle while others are high, "
+            "battery < 10.8 V, or loss of stick response -> throttle to zero, then disarm."
+        )
+        self.hint.setWordWrap(True)
+        lay.addWidget(self.hint)
+        close = QtWidgets.QPushButton("Close")
+        close.clicked.connect(self.accept)
+        lay.addWidget(close)
+
+        self.timer = QtCore.QTimer(self)
+        self.timer.timeout.connect(self.refresh)
+        self.timer.start(200)
+        self.refresh()
+
+    def _tick(self, label_w, ok, text=None):
+        if ok:
+            label_w.setText("  \u2713  " + label_w.text()[5:])
+            label_w.setStyleSheet("color:#5cff8f;")
+        else:
+            label_w.setText("  \u2717  " + label_w.text()[5:])
+            label_w.setStyleSheet("color:#ff6b6b;")
+
+    def refresh(self):
+        s = getattr(self.parent_win, "_last_snap", None)
+        if s is None:
+            self.banner.setText("NO TELEMETRY -- open the connection first")
+            return
+        batt_ok = s.get("volt", 0) >= 12.3
+        h = s.get("health", 0)
+        present = s.get("present", 0)
+        imu_ok = bool(present & 0x02) and bool(h & 0x02) and bool(present & 0x01) and bool(h & 0x01)
+        link_ok = s.get("mode", "-") != "-"
+        rc_thr = s["rc"][2] if len(s.get("rc", [])) > 2 else 0
+        rc_ok = 990 <= rc_thr <= 2010
+        disarmed = not s.get("armed", False)
+
+        self._tick(self.rows["batt"], batt_ok)
+        self._tick(self.rows["imu"], imu_ok)
+        self._tick(self.rows["link"], link_ok)
+        self._tick(self.rows["rc"], rc_ok)
+        self._tick(self.rows["disarmed"], disarmed)
+
+        auto_ok = batt_ok and imu_ok and link_ok and rc_ok and disarmed
+        manual_ok = self.cb_props.isChecked() and self.cb_restraint.isChecked()
+        if auto_ok and manual_ok:
+            self.banner.setText("ALL PRECONDITIONS MET -- ready to arm & brief hover")
+            self.banner.setStyleSheet(
+                "font-size:16px;font-weight:700;padding:10px;border-radius:6px;"
+                "background:#1e7d3a;color:#fff;"
+            )
+        elif auto_ok:
+            self.banner.setText("Auto checks OK -- tick the two MANUAL boxes once physically done")
+            self.banner.setStyleSheet(
+                "font-size:16px;font-weight:700;padding:10px;border-radius:6px;"
+                "background:#8a6d10;color:#fff;"
+            )
+        else:
+            self.banner.setText("PRECONDITIONS PENDING -- do not spin props")
+            self.banner.setStyleSheet(
+                "font-size:16px;font-weight:700;padding:10px;border-radius:6px;"
+                "background:#b8321f;color:#fff;"
+            )
+
+        sv = s.get("sv", [1000] * 4)
+        self.m_lbl.setText(
+            "M1 FR %4d   M2 RR %4d   M3 RL %4d   M4 FL %4d" % (sv[0], sv[1], sv[2], sv[3])
+        )
+        tilt = max(abs(s.get("roll", 0)), abs(s.get("pitch", 0)))
+        m4_drop = sv[3] <= 1150 and max(sv[0], sv[1], sv[2]) >= 1350
+        if tilt > 15:
+            self.m_warn.setText("\u26a0 ABORT: tilt %.1f deg > 15 -- throttle zero, disarm" % tilt)
+            self.m_warn.setStyleSheet("color:#ff6b6b;font-weight:700;")
+        elif m4_drop:
+            self.m_warn.setText(
+                "\u26a0 ABORT: M4 (front-left) at idle while others high -- the fault"
+            )
+            self.m_warn.setStyleSheet("color:#ff6b6b;font-weight:700;")
+        elif s.get("volt", 99) < 10.8:
+            self.m_warn.setText("\u26a0 ABORT: battery < 10.8 V")
+            self.m_warn.setStyleSheet("color:#ff6b6b;font-weight:700;")
+        else:
+            self.m_warn.setText("M4 tracks the others -- no fault seen in this instant")
+            self.m_warn.setStyleSheet("color:#8b98a8;")
 
 
 class MissionWindow(QtWidgets.QDialog):
