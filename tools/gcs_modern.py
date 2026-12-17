@@ -757,8 +757,14 @@ class ModernGCS(QtWidgets.QMainWindow):
         # ---- right column: map
         right = QtWidgets.QVBoxLayout()
         if HAVE_WEB:
+            self._map_mode = "2d"
             self.map = QtWebEngineWidgets.QWebEngineView()
-            self.map.setHtml(self._map_html(0, 0))
+            self.map.setHtml(self._map_html(0, 0, "2d"))
+            mbar = QtWidgets.QHBoxLayout()
+            mb = QtWidgets.QPushButton("Switch 2D / 3D globe")
+            mb.clicked.connect(self.toggle_map)
+            mbar.addWidget(mb)
+            right.addLayout(mbar)
             right.addWidget(self.map, 2)
         else:
             self.map = None
@@ -962,7 +968,27 @@ class ModernGCS(QtWidgets.QMainWindow):
             )
 
     # ---- map html
-    def _map_html(self, lat, lon):
+    def _map_html(self, lat, lon, mode="2d"):
+        if mode == "3d":
+            return (
+                """<!DOCTYPE html><html><head><meta charset="utf-8"/>
+<script src="https://cesium.com/downloads/cesiumjs/releases/1.120/Build/Cesium/Cesium.js"></script>
+<link href="https://cesium.com/downloads/cesiumjs/releases/1.120/Build/Cesium/Widgets/widgets.css" rel="stylesheet"/>
+<style>html,body,#c{height:100%%;margin:0;} #c{background:%s;}</style></head>
+<body><div id="c"></div><script>
+var viewer=new Cesium.Viewer('c',{baseLayer:new Cesium.ImageryLayer(new Cesium.OpenStreetMapImageryProvider({url:'https://tile.openstreetmap.org/'})),baseLayerPicker:false,geocoder:false,timeline:false,
+ animation:false,homeButton:false,sceneModePicker:false,navigationHelpButton:false,
+ infoBox:false,selectionIndicator:false,terrainProvider:new Cesium.EllipsoidTerrainProvider()});
+viewer.cesiumWidget.creditContainer.style.display='none';
+var ent=null;
+window.setVeh=function(lat,lon){ if(!lat)return;
+  var pos=Cesium.Cartesian3.fromDegrees(lon,lat,30);
+  if(!ent){ent=viewer.entities.add({position:pos,point:{pixelSize:12,color:Cesium.Color.CYAN}});
+    viewer.camera.flyTo({destination:Cesium.Cartesian3.fromDegrees(lon,lat,800)});}
+  else ent.position=pos; };
+</script></body></html>"""
+                % DARK
+            )
         if lat == 0 and lon == 0:
             center = [0, 0]
             zoom = 2
@@ -981,6 +1007,8 @@ class ModernGCS(QtWidgets.QMainWindow):
 var map=L.map('m').setView([%f,%f],%d);
 L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,
  attribution:'&copy; OpenStreetMap'}).addTo(map);
+window.setVeh=function(lat,lon){ if(!lat)return; if(window.veh)map.removeLayer(window.veh);
+ window.veh=L.circleMarker([lat,lon],{radius:7,color:'#00d1ff',fillOpacity:.9}).addTo(map); };
 %s
 </script></body></html>""" % (DARK, center[0], center[1], zoom, marker)
 
@@ -1091,11 +1119,32 @@ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,
             now = time.time()
             if now - self._last_map >= 1.0:
                 self.map.page().runJavaScript(
-                    "if(window.map){map.setView([%f,%f]);if(window.veh){map.removeLayer(veh);}"
-                    "window.veh=L.circleMarker([%f,%f],{radius:7,color:'%s',fillOpacity:0.9}).addTo(map);}"
-                    % (s["lat"], s["lon"], s["lat"], s["lon"], ACCENT)
+                    "window.setVeh&&setVeh(%f,%f);" % (s["lat"], s["lon"])
                 )
                 self._last_map = now
+                self._last_pos = (s["lat"], s["lon"])
+
+    def _load_map(self, lat, lon, mode):
+        """Load map HTML; 3D (Cesium) needs a file:// base URL to resolve workers."""
+        html = self._map_html(lat, lon, mode)
+        if mode == "3d":
+            path = os.path.join("/tmp", "gcs_globe.html")
+            try:
+                with open(path, "w") as f:
+                    f.write(html)
+                self.map.setUrl(QtCore.QUrl.fromLocalFile(path))
+                return
+            except Exception:
+                pass
+        self.map.setHtml(html)
+
+    def toggle_map(self):
+        if self.map is None:
+            return
+        self._map_mode = "3d" if self._map_mode == "2d" else "2d"
+        lat, lon = getattr(self, "_last_pos", (0, 0))
+        self._load_map(lat, lon, self._map_mode)
+        self.out("map -> %s" % ("3D globe" if self._map_mode == "3d" else "2D"))
 
     def run_tool(self, name):
         self.out("running tools/%s ..." % name)
@@ -1425,7 +1474,10 @@ def main():
         sys.exit("pymavlink not installed")
 
     # QtWebEngine needs this before QApplication for some sandboxed setups
-    os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--no-sandbox")
+    os.environ.setdefault(
+        "QTWEBENGINE_CHROMIUM_FLAGS",
+        "--no-sandbox --ignore-gpu-blocklist --enable-webgl --use-gl=swiftshader",
+    )
 
     app = QtWidgets.QApplication(sys.argv)
     app.setStyleSheet(QSS)
