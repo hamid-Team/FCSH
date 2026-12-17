@@ -108,6 +108,7 @@ class MavWorker(QtCore.QThread):
     updated = QtCore.pyqtSignal(dict)
     status = QtCore.pyqtSignal(str)
     params_ready = QtCore.pyqtSignal(dict)
+    text_msg = QtCore.pyqtSignal(int, str)  # (severity, text)
 
     def __init__(self, conn, baud):
         super().__init__()
@@ -158,11 +159,13 @@ class MavWorker(QtCore.QThread):
             "thr": 0,
             "alt": 0.0,
             "gspd": 0.0,
-                "climb": 0.0,
+            "climb": 0.0,
             "lat": 0.0,
             "lon": 0.0,
             "rc": [0] * 8,
             "sv": [1000] * 4,
+            "health": 0,
+            "present": 0,
         }
         last = 0.0
         while self._run:
@@ -183,6 +186,19 @@ class MavWorker(QtCore.QThread):
                 elif t == "SYS_STATUS":
                     snap["volt"] = msg.voltage_battery / 1000.0
                     snap["batt"] = msg.battery_remaining
+                    snap["health"] = msg.onboard_control_sensors_health
+                    snap["present"] = msg.onboard_control_sensors_present
+                    snap["accerr"] = getattr(msg, "errors_comm", 0)
+                elif t == "STATUSTEXT":
+                    try:
+                        txt = (
+                            msg.text
+                            if isinstance(msg.text, str)
+                            else msg.text.decode("utf-8", "replace")
+                        )
+                    except Exception:
+                        txt = str(msg.text)
+                    self.text_msg.emit(int(getattr(msg, "severity", 6)), txt.strip())
                 elif t == "VFR_HUD":
                     snap["thr"] = msg.throttle
                     snap["alt"] = msg.alt
@@ -292,6 +308,53 @@ class MavWorker(QtCore.QThread):
         except Exception:
             return False
 
+    def set_mode(self, mode_num):
+        """Request a flight mode via MAV_CMD_DO_SET_MODE (custom mode)."""
+        if self.master is None:
+            return False
+        try:
+            # ArduCopter: MAV_MODE_FLAG_CUSTOM_MODE_ENABLED (1) | MAV_MODE_FLAG_SAFETY_ARMED-aware base
+            self.master.mav.command_long_send(
+                self.master.target_system,
+                self.master.target_component,
+                mavutil.mavlink.MAV_CMD_DO_SET_MODE,
+                0,
+                1,
+                int(mode_num),
+                0,
+                0,
+                0,
+                0,
+                0,
+            )
+            return True
+        except Exception:
+            return False
+
+    def takeoff(self, alt_m):
+        if self.master is None:
+            return False
+        try:
+            self.master.mav.command_long_send(
+                self.master.target_system,
+                self.master.target_component,
+                mavutil.mavlink.MAV_CMD_NAV_TAKEOFF,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                float(alt_m),
+            )
+            return True
+        except Exception:
+            return False
+
+    def land(self):
+        return self.command(mavutil.mavlink.MAV_CMD_NAV_LAND, (0, 0, 0, 0, 0, 0, 0))
+
 
 # ---------------------------------------------------------------- PFD
 class AttitudeIndicator(QtWidgets.QWidget):
@@ -385,6 +448,7 @@ class ModernGCS(QtWidgets.QMainWindow):
         self.worker.updated.connect(self.on_update)
         self.worker.status.connect(self.on_status)
         self.worker.params_ready.connect(self._on_params)
+        self.worker.text_msg.connect(self.on_text)
         self._h = {"t": [], "roll": [], "pitch": [], "volt": [], "alt": []}
         self._last_map = 0.0
         self._build()
@@ -497,17 +561,71 @@ class ModernGCS(QtWidgets.QMainWindow):
         self.log.setMaximumBlockCount(800)
         dl.addWidget(self.log, 3)
         act = QtWidgets.QVBoxLayout()
-        for txt, slot, danger in (
-            ("Parameters...", self.open_params, False),
-            ("Hardware check", lambda: self.run_tool("check_hardware.py"), False),
-            ("ARM", self.arm, True),
-            ("DISARM", self.disarm, True),
-        ):
-            b = QtWidgets.QPushButton(txt)
-            if danger:
-                b.setObjectName("danger")
-            b.clicked.connect(slot)
-            act.addWidget(b)
+
+        # flight-mode selector
+        md = QtWidgets.QGroupBox("Flight mode")
+        mdl = QtWidgets.QHBoxLayout(md)
+        self.mode_sel = QtWidgets.QComboBox()
+        for code, nm in [
+            (0, "STABILIZE"),
+            (2, "ALT_HOLD"),
+            (4, "GUIDED"),
+            (5, "LOITER"),
+            (6, "RTL"),
+            (9, "LAND"),
+            (16, "POSHOLD"),
+        ]:
+            self.mode_sel.addItem(nm, code)
+        self.mode_sel.setCurrentIndex(4)  # GUIDED
+        mb = QtWidgets.QPushButton("Set")
+        mb.clicked.connect(self.set_mode)
+        mdl.addWidget(self.mode_sel, 3)
+        mdl.addWidget(mb, 1)
+        act.addWidget(md)
+
+        # flight commands
+        fc = QtWidgets.QGroupBox("Commands")
+        fg = QtWidgets.QGridLayout(fc)
+        self.takeoff_alt = QtWidgets.QSpinBox()
+        self.takeoff_alt.setRange(1, 30)
+        self.takeoff_alt.setValue(2)
+        self.takeoff_alt.setSuffix(" m")
+        b_arm = QtWidgets.QPushButton("ARM")
+        b_arm.setObjectName("danger")
+        b_arm.clicked.connect(self.arm)
+        b_dis = QtWidgets.QPushButton("DISARM")
+        b_dis.setObjectName("danger")
+        b_dis.clicked.connect(self.disarm)
+        b_to = QtWidgets.QPushButton("TAKEOFF")
+        b_to.clicked.connect(self.takeoff)
+        b_land = QtWidgets.QPushButton("LAND")
+        b_land.clicked.connect(self.land)
+        b_rtl = QtWidgets.QPushButton("RTL")
+        b_rtl.clicked.connect(lambda: self.set_mode_num(6))
+        b_gd = QtWidgets.QPushButton("GUIDED")
+        b_gd.clicked.connect(lambda: self.set_mode_num(4))
+        fg.addWidget(b_arm, 0, 0)
+        fg.addWidget(b_dis, 0, 1)
+        fg.addWidget(b_to, 1, 0)
+        fg.addWidget(self.takeoff_alt, 1, 1)
+        fg.addWidget(b_land, 2, 0)
+        fg.addWidget(b_rtl, 2, 1)
+        fg.addWidget(b_gd, 3, 0, 1, 2)
+        act.addWidget(fc)
+
+        # tools + recorder
+        tl = QtWidgets.QGroupBox("Tools")
+        tll = QtWidgets.QVBoxLayout(tl)
+        b_par = QtWidgets.QPushButton("Parameters...")
+        b_par.clicked.connect(self.open_params)
+        b_hw = QtWidgets.QPushButton("Hardware check")
+        b_hw.clicked.connect(lambda: self.run_tool("check_hardware.py"))
+        self.rec_btn = QtWidgets.QPushButton("Start recording")
+        self.rec_btn.clicked.connect(self.toggle_record)
+        tll.addWidget(b_par)
+        tll.addWidget(b_hw)
+        tll.addWidget(self.rec_btn)
+        act.addWidget(tl)
 
         # safe, bounded per-motor test (DO_MOTOR_TEST) -- the proper way to spin a
         # motor on the bench, NOT free throttle while disarmed
@@ -534,9 +652,31 @@ class ModernGCS(QtWidgets.QMainWindow):
         act.addWidget(mt)
         act.addStretch(1)
         dl.addLayout(act, 1)
+
+        # middle: status/severity pane + sensor health
+        mid = QtWidgets.QVBoxLayout()
+        self.status_pane = QtWidgets.QPlainTextEdit()
+        self.status_pane.setReadOnly(True)
+        self.status_pane.setMaximumBlockCount(400)
+        self.status_pane.setStyleSheet("background:#0d1014;font-family:monospace;font-size:11px;")
+        sh = QtWidgets.QGroupBox("Vehicle messages (pre-arm / events)")
+        shl = QtWidgets.QVBoxLayout(sh)
+        shl.addWidget(self.status_pane)
+        mid.addWidget(sh, 2)
+        hb = QtWidgets.QGroupBox("Sensor health")
+        self.health_lbl = QtWidgets.QLabel("--")
+        self.health_lbl.setWordWrap(True)
+        self.health_lbl.setStyleSheet("font-family:monospace;font-size:11px;")
+        QtWidgets.QVBoxLayout(hb).addWidget(self.health_lbl)
+        mid.addWidget(hb, 1)
+        dl.addLayout(mid, 2)
         dock.setWidget(dw)
         self.addDockWidget(QtCore.Qt.BottomDockWidgetArea, dock)
-        dock.setMinimumHeight(170)
+        dock.setMinimumHeight(200)
+
+        # recorder
+        self._rec_file = None
+        self._rec_writer = None
 
     def _style_arm(self, armed):
         self.arm_lbl.setText("ARMED" if armed else "DISARMED")
@@ -583,10 +723,9 @@ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,
             self.hsi.setHeading((s["yaw"] % 360.0))
             self.alt.setAltitude(s["alt"])
             self.alt.setPressure(1013.25)
-            self.vsi.setClimbRate(
-                0.0
-            )  # VSI needs vertical speed; VFR_HUD has climb not tracked here
-            self.tc.setTurnRate(0.0); self.tc.setSlipSkid(0.0)
+            self.vsi.setClimbRate(s.get("climb", 0.0))
+            self.tc.setTurnRate(0.0)
+            self.tc.setSlipSkid(0.0)
         else:
             self.pfd.set_attitude(s["roll"], s["pitch"])
         self.g_batt.set("%.2f V\n%d%%" % (s["volt"], s["batt"]) if s["volt"] else "--")
@@ -604,6 +743,57 @@ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,
         self._warned = warn
         self._style_arm(s["armed"])
         self.mode_lbl.setText("mode: %s" % s["mode"])
+
+        # sensor-health panel from SYS_STATUS bits
+        h = s.get("health", 0)
+        present = s.get("present", 0)
+
+        def bit(b):
+            if not (present & b):
+                return ("--", "#555")
+            return ("OK", "#5cff8f") if (h & b) else ("BAD", "#ff6b6b")
+
+        rows = {
+            "gyro": 0x01,
+            "accel": 0x02,
+            "mag": 0x04,
+            "baro": 0x08,
+            "GPS": 0x20,
+            "RC": 0x10000,
+            "AHRS": 0x200000,
+            "LOG": 0x1000000,
+        }
+        parts = []
+        for nm, b in rows.items():
+            txt, col = bit(b)
+            parts.append('<span style="color:%s">%s: %s</span>' % (col, nm, txt))
+        self.health_lbl.setText("  ".join(parts))
+
+        # CSV recording
+        if self._rec_writer is not None:
+            try:
+                self._rec_writer.writerow(
+                    [
+                        round(time.time(), 3),
+                        int(s["armed"]),
+                        s["mode"],
+                        round(s["roll"], 2),
+                        round(s["pitch"], 2),
+                        round(s["yaw"], 2),
+                        round(s["volt"], 2),
+                        s["batt"],
+                        s["fix"],
+                        s["sats"],
+                        s["thr"],
+                        round(s["alt"], 2),
+                        round(s["gspd"], 2),
+                        round(s["lat"], 7),
+                        round(s["lon"], 7),
+                        *s["sv"],
+                    ]
+                )
+            except Exception:
+                pass
 
         # plots
         h = self._h
@@ -664,6 +854,75 @@ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,
         )
         self.out("DISARM sent" if ok else "DISARM: not connected")
 
+    def set_mode(self):
+        self.set_mode_num(self.mode_sel.currentData())
+
+    def set_mode_num(self, mode):
+        ok = self.worker.set_mode(mode)
+        self.out(
+            "mode -> %s %s" % (MODE_NAMES.get(mode, mode), "sent" if ok else "(not connected)")
+        )
+
+    def takeoff(self):
+        alt = self.takeoff_alt.value()
+        ok = self.worker.takeoff(alt)
+        self.out(
+            "TAKEOFF %d m %s (refused unless in GUIDED + armed)"
+            % (alt, "sent" if ok else "not connected")
+        )
+
+    def land(self):
+        ok = self.worker.land()
+        self.out("LAND sent" if ok else "LAND: not connected")
+
+    def on_text(self, severity, text):
+        # MAV_SEVERITY: 0 emergency .. 7 debug ; <=4 = warning/error
+        colour = "#ff6b6b" if severity <= 4 else ("#ffd24a" if severity == 5 else "#9fb")
+        self.status_pane.appendHtml(
+            '<span style="color:%s">%s  %s</span>'
+            % (colour, time.strftime("%H:%M:%S"), text.replace("<", "&lt;"))
+        )
+
+    def toggle_record(self):
+        import csv
+
+        if self._rec_writer is None:
+            path = os.path.join(REPO, "logs", "telemetry_%s.csv" % time.strftime("%Y%m%d_%H%M%S"))
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            self._rec_file = open(path, "w", newline="")
+            self._rec_writer = csv.writer(self._rec_file)
+            self._rec_writer.writerow(
+                [
+                    "t",
+                    "armed",
+                    "mode",
+                    "roll",
+                    "pitch",
+                    "yaw",
+                    "volt",
+                    "batt",
+                    "fix",
+                    "sats",
+                    "thr",
+                    "alt",
+                    "gspd",
+                    "lat",
+                    "lon",
+                    "sv1",
+                    "sv2",
+                    "sv3",
+                    "sv4",
+                ]
+            )
+            self.rec_btn.setText("Stop recording")
+            self.out("recording -> %s" % path)
+        else:
+            self._rec_file.close()
+            self._rec_writer = None
+            self._rec_file = None
+            self.rec_btn.setText("Start recording")
+            self.out("recording stopped")
+
     def open_params(self):
         self.out("fetching parameters (may take ~10 s) ...")
         self.worker.fetch_params()
@@ -688,6 +947,11 @@ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,
         self.out("  (props OFF; bounded DO_MOTOR_TEST -- refuses if safety switch not solid)")
 
     def closeEvent(self, e):
+        if self._rec_writer is not None:
+            try:
+                self._rec_file.close()
+            except Exception:
+                pass
         self.worker.stop()
         self.worker.wait(2000)
         super().closeEvent(e)
