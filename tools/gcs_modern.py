@@ -829,6 +829,13 @@ class ModernGCS(QtWidgets.QMainWindow):
         sb.addWidget(self.link_lbl)
         sb.addPermanentWidget(self.mode_lbl)
         sb.addPermanentWidget(self.arm_lbl)
+        # console (bottom dock) show/hide toggle -- always reachable in the status bar
+        self.console_btn = QtWidgets.QPushButton("Console \u25b2")
+        self.console_btn.setStyleSheet(
+            "background:#242a31;border:1px solid #333b44;border-radius:4px;padding:2px 10px;"
+        )
+        self.console_btn.clicked.connect(self.toggle_console)
+        sb.addPermanentWidget(self.console_btn)
 
         # ---- bottom dock: log + actions
         dock = QtWidgets.QDockWidget("Console", self)
@@ -953,8 +960,9 @@ class ModernGCS(QtWidgets.QMainWindow):
         dl.addLayout(mid, 2)
         dock.setWidget(dw)
         self.addDockWidget(QtCore.Qt.BottomDockWidgetArea, dock)
+        self.console_dock = dock
         dock.setMinimumHeight(120)
-        dock.hide()  # start hidden so the cockpit has the full window; toggle via View menu
+        dock.hide()  # start hidden so the cockpit has the full window; toggle button in status bar
         dock.setMaximumHeight(260)
         dock.setAllowedAreas(QtCore.Qt.BottomDockWidgetArea | QtCore.Qt.TopDockWidgetArea)
         # keep the dock modest (collapsible, floatable) so the cockpit above stays fully visible
@@ -1183,6 +1191,14 @@ window.setVeh=function(lat,lon){ if(!lat)return; if(window.veh)map.removeLayer(w
             except Exception:
                 pass
         self.map.setHtml(html)
+
+    def toggle_console(self):
+        d = getattr(self, "console_dock", None)
+        if d is None:
+            return
+        vis = not d.isVisible()
+        d.setVisible(vis)
+        self.console_btn.setText("Console \u25bc" if vis else "Console \u25b2")
 
     def toggle_map(self):
         if self.map is None:
