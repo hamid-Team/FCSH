@@ -321,8 +321,12 @@ adds, over the first:
         a hand-drawn horizon;
   \item fast live plots (pyqtgraph) of roll, pitch, battery and altitude
         against a rolling time axis;
-  \item an embedded OpenStreetMap view (QtWebEngine with Leaflet) carrying a
-        live marker at the aircraft's GPS position;
+  \item an embedded OpenStreetMap view (QtWebEngine with Leaflet), switchable to
+        a three-dimensional Cesium globe, each carrying a live marker at the
+        aircraft's GPS position;
+  \item a live camera panel (OpenCV capture on a Qt worker thread) and a
+        joystick panel that reports axis state and, once enabled, sends
+        body-frame velocity setpoints in guided mode;
   \item online control: a flight-mode selector and a command panel for arm,
         disarm, take-off, land, return-to-launch and guided mode, all over the
         standard MAVLink command set;
