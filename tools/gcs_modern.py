@@ -105,7 +105,7 @@ QSS = """
 QWidget { background: %(dark)s; color: #d8dee6; font-family: 'Segoe UI', 'DejaVu Sans', sans-serif; font-size: 13px; }
 QGroupBox { border: 1px solid #2e353d; border-radius: 8px; margin-top: 10px; padding: 8px; background: %(card)s; }
 QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 4px; color: %(accent)s; font-weight: 600; }
-QLabel#gauge_val { color: #ffffff; font-size: 22px; font-weight: 700; }
+QLabel#gauge_val { color: #ffffff; font-size: 18px; font-weight: 700; }
 QLabel#gauge_lbl { color: #8b98a8; font-size: 11px; letter-spacing: 1px; }
 QPushButton { background: %(panel)s; border: 1px solid #333b44; border-radius: 6px; padding: 7px 14px; }
 QPushButton:hover { border-color: %(accent)s; color: #ffffff; }
@@ -635,8 +635,8 @@ class Gauge(QtWidgets.QGroupBox):
         self.lbl.setAlignment(QtCore.Qt.AlignCenter)
         lay.addWidget(self.val)
         lay.addWidget(self.lbl)
-        self.val.setMinimumHeight(32)
-        self.setFixedHeight(76)
+        self.val.setMinimumHeight(38)
+        self.setFixedHeight(84)
         self.setSizePolicy(QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Fixed)
 
     def set(self, text):
@@ -939,7 +939,14 @@ class ModernGCS(QtWidgets.QMainWindow):
         mg.addWidget(tb, 3, 0, 1, 2)
         act.addWidget(mt)
         act.addStretch(1)
-        dl.addLayout(act, 1)
+        act_w = QtWidgets.QWidget()
+        act_w.setLayout(act)
+        act_scroll = QtWidgets.QScrollArea()
+        act_scroll.setWidgetResizable(True)
+        act_scroll.setFrameShape(QtWidgets.QFrame.NoFrame)
+        act_scroll.setWidget(act_w)
+        act_scroll.setMinimumWidth(300)
+        dl.addWidget(act_scroll, 1)
 
         # middle: status/severity pane + sensor health
         mid = QtWidgets.QVBoxLayout()
@@ -963,7 +970,7 @@ class ModernGCS(QtWidgets.QMainWindow):
         self.console_dock = dock
         dock.setMinimumHeight(120)
         dock.hide()  # start hidden so the cockpit has the full window; toggle button in status bar
-        dock.setMaximumHeight(260)
+        dock.setMaximumHeight(380)
         dock.setAllowedAreas(QtCore.Qt.BottomDockWidgetArea | QtCore.Qt.TopDockWidgetArea)
         # keep the dock modest (collapsible, floatable) so the cockpit above stays fully visible
         self.resizeDocks([dock], [230], QtCore.Qt.Vertical)
@@ -1084,8 +1091,10 @@ window.setVeh=function(lat,lon){ if(!lat)return; if(window.veh)map.removeLayer(w
             self.tc.setSlipSkid(0.0)
         else:
             self.pfd.set_attitude(s["roll"], s["pitch"])
-        self.g_batt.set("%.2f V\n%d%%" % (s["volt"], s["batt"]) if s["volt"] else "--")
-        self.g_gps.set("fix %d\n%d sats" % (s["fix"], s["sats"]))
+        self.g_batt.set("%.2f V" % s["volt"] if s["volt"] else "--")
+        self.g_batt.lbl.setText("BATTERY %d%%" % s["batt"] if s["volt"] else "BATTERY")
+        self.g_gps.set("fix %d" % s["fix"])
+        self.g_gps.lbl.setText("GPS %d sats" % s["sats"])
         self.g_rng.set("%.2f m" % s.get("rng", 0.0))
         self.g_baro.set("%.1f hPa" % s.get("press", 0.0) if s.get("press") else "--")
         self.g_alt.set("%.1f m" % s["alt"])
