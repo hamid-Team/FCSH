@@ -67,6 +67,13 @@ try:
 except Exception:
     HAVE_CV = False
 
+try:
+    import pygame
+
+    HAVE_JOY = True
+except Exception:
+    HAVE_JOY = False
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 
@@ -484,6 +491,33 @@ class MavWorker(QtCore.QThread):
     def land(self):
         return self.command(mavutil.mavlink.MAV_CMD_NAV_LAND, (0, 0, 0, 0, 0, 0, 0))
 
+    def send_body_velocity(self, vx, vy, vz, yaw_rate=0.0):
+        """GUIDED body-frame velocity setpoint (m/s). Only meaningful while armed+guided."""
+        if self.master is None:
+            return False
+        try:
+            self.master.mav.set_position_target_local_ned_send(
+                0,
+                self.master.target_system,
+                self.master.target_component,
+                mavutil.mavlink.MAV_FRAME_BODY_NED,
+                0b0000111111000111,  # use vel + yaw-rate only
+                0,
+                0,
+                0,
+                vx,
+                vy,
+                vz,
+                0,
+                0,
+                0,
+                0,
+                yaw_rate,
+            )
+            return True
+        except Exception:
+            return False
+
 
 # ---------------------------------------------------------------- camera
 class VideoThread(QtCore.QThread):
@@ -660,6 +694,30 @@ class ModernGCS(QtWidgets.QMainWindow):
         gg.addWidget(self.g_thr, 2, 0)
         gg.addWidget(self.g_rc, 2, 1)
         left.addLayout(gg, 2)
+        # joystick panel (only if pygame + a device)
+        self.joy = None
+        self.joy_lbl = None
+        self.joy_enable = None
+        if HAVE_JOY:
+            jbox = QtWidgets.QGroupBox("Joystick (GUIDED velocity)")
+            jl = QtWidgets.QVBoxLayout(jbox)
+            self.joy_lbl = QtWidgets.QLabel("no joystick")
+            self.joy_lbl.setStyleSheet("font-family:monospace;font-size:11px;")
+            self.joy_enable = QtWidgets.QCheckBox(
+                "Enable (sends body velocity while armed + GUIDED)"
+            )
+            self.joy_enable.setStyleSheet("font-size:11px;")
+            jl.addWidget(self.joy_lbl)
+            jl.addWidget(self.joy_enable)
+            left.addWidget(jbox, 1)
+            try:
+                pygame.init()
+                pygame.joystick.init()
+            except Exception:
+                pass
+            self._joy_timer = QtCore.QTimer(self)
+            self._joy_timer.timeout.connect(self.poll_joystick)
+            self._joy_timer.start(100)  # 10 Hz
         root.addLayout(left, 3)
 
         # ---- center: plots + motor bars
@@ -869,6 +927,28 @@ class ModernGCS(QtWidgets.QMainWindow):
             "color:#fff;font-weight:700;padding:2px 12px;border-radius:4px;background:%s;"
             % ("#c0392b" if armed else "#3a424c")
         )
+
+    def poll_joystick(self):
+        if not HAVE_JOY or self.joy_lbl is None:
+            return
+        try:
+            pygame.event.pump()
+            if pygame.joystick.get_count() == 0:
+                self.joy_lbl.setText("no joystick connected")
+                return
+            if self.joy is None:
+                self.joy = pygame.joystick.Joystick(0)
+                self.joy.init()
+            ax = [round(self.joy.get_axis(i), 2) for i in range(min(4, self.joy.get_numaxes()))]
+            self.joy_lbl.setText("%s\naxes %s" % (self.joy.get_name(), ax))
+            if self.joy_enable is not None and self.joy_enable.isChecked() and len(ax) >= 4:
+                # left stick: yaw(x) / throttle(y) ; right stick: fwd/back(y) / strafe(x)
+                yaw_rate = -ax[0] * 1.0  # rad/s
+                fwd = -ax[1] * 1.5  # m/s forward
+                strafe = ax[2] * 1.5  # m/s right
+                self.worker.send_body_velocity(fwd, strafe, 0.0, yaw_rate)
+        except Exception:
+            pass
 
     def _on_frame(self, img):
         if self.cam_lbl is not None:
