@@ -432,6 +432,23 @@ angle convention is not to be trusted by inspection; only a physical spin
 settles it.
 \end{corrected}
 
+\begin{corrected}[title={Corrected earlier statement; number c31: the inertial unit declared dead}]
+The inertial measurement unit was reported as failed, and a replacement
+flight controller was recommended, after it repeatedly returned a fixed gravity
+vector while the board was tilted. That conclusion was wrong. On a later check,
+with the aircraft power-cycled, every independent source showed live motion:
+raw gyro spans of thousands of units, accelerometer spans of hundreds of
+milligrams, a live attitude estimate, and healthy estimator flags with the
+pre-arm checks passing. A held-tilt test showed the gravity vector moving from
+$(0,0,+1)\,g$ level to a large negative component tilted, which is exactly what
+a working accelerometer does. The earlier frozen reading was a transient stuck
+condition of the sensor, cleared by a full power cycle --- a software reboot
+does not power-cycle the sensor board. The flight controller is not to be
+replaced for the inertial unit. The lesson is recorded with the others: a
+frozen-but-live sensor reading is a reason to power-cycle the hardware, not to
+condemn the part.
+\end{corrected}
+
 \begin{finding}[title={\texttt{FS\_THR\_VALUE = 975} cannot be reached}]
 The transmitter's own failsafe output is \SI{1000}{\micro\second}. A threshold
 of 975 is below it, so the flight controller never sees a value low enough to
