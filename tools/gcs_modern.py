@@ -109,12 +109,16 @@ class MavWorker(QtCore.QThread):
     status = QtCore.pyqtSignal(str)
     params_ready = QtCore.pyqtSignal(dict)
     text_msg = QtCore.pyqtSignal(int, str)  # (severity, text)
+    mission_ready = QtCore.pyqtSignal(list)  # list of dict items
+    mission_done = QtCore.pyqtSignal(str)  # result text
 
     def __init__(self, conn, baud):
         super().__init__()
         self.conn = conn
         self.baud = baud
         self._run = True
+        self._dl_req = False
+        self._ul_req = None  # list of item dicts to upload
         self.master = None
         self._fetch_req = False
 
@@ -226,6 +230,13 @@ class MavWorker(QtCore.QThread):
             if self._fetch_req:
                 self._fetch_req = False
                 self._do_param_fetch()
+            if self._dl_req:
+                self._dl_req = False
+                self._do_mission_download()
+            if self._ul_req is not None:
+                items = self._ul_req
+                self._ul_req = None
+                self._do_mission_upload(items)
             now = time.time()
             if now - last >= 0.1:
                 self.updated.emit(dict(snap))
@@ -255,6 +266,116 @@ class MavWorker(QtCore.QThread):
                 continue
             params[x.param_id.strip("\x00")] = x.param_value
         self.params_ready.emit(params)
+
+    # ---- mission protocol (download / upload), run inside the worker thread
+    def request_mission(self):
+        self._dl_req = True
+
+    def upload_mission(self, items):
+        self._ul_req = items
+
+    def _recv(self, types, sec):
+        end = time.time() + sec
+        while time.time() < end:
+            try:
+                x = self.master.recv_match(type=types, blocking=False)
+            except Exception:
+                continue
+            if x is None:
+                time.sleep(0.002)
+                continue
+            return x
+        return None
+
+    def _do_mission_download(self):
+        MV = mavutil.mavlink
+        try:
+            self.master.mav.mission_request_list_send(
+                self.master.target_system, self.master.target_component, 0
+            )
+        except Exception as e:
+            self.mission_done.emit("mission download failed: %s" % e)
+            return
+        cnt = self._recv("MISSION_COUNT", 4)
+        if cnt is None:
+            self.mission_done.emit("mission download: no MISSION_COUNT (check link)")
+            return
+        n = cnt.count
+        items = []
+        for seq in range(n):
+            try:
+                self.master.mav.mission_request_int_send(
+                    self.master.target_system, self.master.target_component, seq
+                )
+            except Exception:
+                pass
+            it = self._recv("MISSION_ITEM_INT", 3)
+            if it is None:
+                self.mission_done.emit("mission download: timed out at item %d" % seq)
+                return
+            items.append(
+                {
+                    "seq": it.seq,
+                    "frame": it.frame,
+                    "cmd": it.command,
+                    "lat": it.x / 1e7,
+                    "lon": it.y / 1e7,
+                    "alt": it.z,
+                    "current": it.current,
+                }
+            )
+        try:
+            self.master.mav.mission_ack_send(
+                self.master.target_system, self.master.target_component, 0
+            )
+        except Exception:
+            pass
+        self.mission_ready.emit(items)
+        self.mission_done.emit("download: %d item(s)" % len(items))
+
+    def _do_mission_upload(self, items):
+        if self.master is None:
+            self.mission_done.emit("not connected")
+            return
+        n = len(items)
+        try:
+            self.master.mav.mission_count_send(
+                self.master.target_system, self.master.target_component, n
+            )
+        except Exception as e:
+            self.mission_done.emit("upload failed: %s" % e)
+            return
+        sent = 0
+        end = time.time() + max(8, n * 2)
+        while sent < n and time.time() < end:
+            req = self._recv("MISSION_REQUEST_INT", 3) or self._recv("MISSION_REQUEST", 1)
+            if req is None:
+                self.mission_done.emit("upload: no request from FC at item %d" % sent)
+                return
+            it = items[req.seq]
+            try:
+                self.master.mav.mission_item_int_send(
+                    self.master.target_system,
+                    self.master.target_component,
+                    it["seq"],
+                    it.get("frame", 6),
+                    it.get("cmd", 16),
+                    0,
+                    0,
+                    int(round(it["lat"] * 1e7)),
+                    int(round(it["lon"] * 1e7)),
+                    float(it["alt"]),
+                    1,
+                )
+            except Exception as e:
+                self.mission_done.emit("upload item %d failed: %s" % (req.seq, e))
+                return
+            sent += 1
+        ack = self._recv("MISSION_ACK", 4)
+        if ack is not None and getattr(ack, "type", 0) == 0:
+            self.mission_done.emit("upload: %d item(s) accepted" % n)
+        else:
+            self.mission_done.emit("upload: sent %d, ack=%s" % (n, getattr(ack, "type", "none")))
 
     def command(self, cmd, params):
         if self.master is None:
@@ -449,6 +570,9 @@ class ModernGCS(QtWidgets.QMainWindow):
         self.worker.status.connect(self.on_status)
         self.worker.params_ready.connect(self._on_params)
         self.worker.text_msg.connect(self.on_text)
+        self.worker.mission_ready.connect(self._on_mission)
+        self.worker.mission_done.connect(self.out)
+        self._mission_items = []
         self._h = {"t": [], "roll": [], "pitch": [], "volt": [], "alt": []}
         self._last_map = 0.0
         self._build()
@@ -618,11 +742,14 @@ class ModernGCS(QtWidgets.QMainWindow):
         tll = QtWidgets.QVBoxLayout(tl)
         b_par = QtWidgets.QPushButton("Parameters...")
         b_par.clicked.connect(self.open_params)
+        b_mis = QtWidgets.QPushButton("Mission...")
+        b_mis.clicked.connect(self.open_mission)
         b_hw = QtWidgets.QPushButton("Hardware check")
         b_hw.clicked.connect(lambda: self.run_tool("check_hardware.py"))
         self.rec_btn = QtWidgets.QPushButton("Start recording")
         self.rec_btn.clicked.connect(self.toggle_record)
         tll.addWidget(b_par)
+        tll.addWidget(b_mis)
         tll.addWidget(b_hw)
         tll.addWidget(self.rec_btn)
         act.addWidget(tl)
@@ -927,6 +1054,14 @@ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,
         self.out("fetching parameters (may take ~10 s) ...")
         self.worker.fetch_params()
 
+    def open_mission(self):
+        self.out("opening mission editor ...")
+        MissionWindow(self.worker, self._mission_items, self).exec_()
+
+    def _on_mission(self, items):
+        self._mission_items = items
+        self.out("mission loaded: %d item(s)" % len(items))
+
     def _on_params(self, params):
         if not params:
             self.out("no parameters (not connected?)")
@@ -955,6 +1090,111 @@ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,
         self.worker.stop()
         self.worker.wait(2000)
         super().closeEvent(e)
+
+
+class MissionWindow(QtWidgets.QDialog):
+    """Waypoint mission editor: download, list, add/remove, upload (MISSION protocol)."""
+
+    def __init__(self, worker, items, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Mission editor (%d items)" % len(items))
+        self.resize(560, 520)
+        self.worker = worker
+        self.parent_win = parent
+        lay = QtWidgets.QVBoxLayout(self)
+
+        self.table = QtWidgets.QTableWidget(len(items), 4)
+        self.table.setHorizontalHeaderLabels(["seq", "cmd", "lat", "lon / alt"])
+        self.table.horizontalHeader().setSectionResizeMode(QtWidgets.QHeaderView.Stretch)
+        self.table.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
+        for i, it in enumerate(items):
+            self.table.setItem(i, 0, QtWidgets.QTableWidgetItem(str(it["seq"])))
+            self.table.setItem(i, 1, QtWidgets.QTableWidgetItem(str(it["cmd"])))
+            self.table.setItem(i, 2, QtWidgets.QTableWidgetItem("%.7f" % it["lat"]))
+            self.table.setItem(
+                i, 3, QtWidgets.QTableWidgetItem("%.7f / %.1f m" % (it["lon"], it["alt"]))
+            )
+        lay.addWidget(self.table)
+
+        form = QtWidgets.QHBoxLayout()
+        self.lat = QtWidgets.QLineEdit()
+        self.lat.setPlaceholderText("lat")
+        self.lon = QtWidgets.QLineEdit()
+        self.lon.setPlaceholderText("lon")
+        self.alt = QtWidgets.QLineEdit()
+        self.alt.setPlaceholderText("alt m")
+        self.alt.setText("10")
+        form.addWidget(self.lat)
+        form.addWidget(self.lon)
+        form.addWidget(self.alt)
+        lay.addLayout(form)
+
+        btns = QtWidgets.QHBoxLayout()
+        b_dl = QtWidgets.QPushButton("Download from FC")
+        b_dl.clicked.connect(self.download)
+        b_add = QtWidgets.QPushButton("Add waypoint")
+        b_add.clicked.connect(self.add)
+        b_del = QtWidgets.QPushButton("Remove selected")
+        b_del.clicked.connect(self.remove)
+        b_up = QtWidgets.QPushButton("Upload to FC")
+        b_up.setObjectName("danger")
+        b_up.clicked.connect(self.upload)
+        for b in (b_dl, b_add, b_del, b_up):
+            btns.addWidget(b)
+        lay.addLayout(btns)
+
+        self.note = QtWidgets.QLabel(
+            "Upload replaces the flight controller's stored mission. Home (seq 0) is "
+            "set by the FC; waypoints are NAV_WAYPOINT in global-relative-alt frame. "
+            "Arming and auto-mission still require the FC's own checks."
+        )
+        self.note.setWordWrap(True)
+        lay.addWidget(self.note)
+        close = QtWidgets.QPushButton("Close")
+        close.clicked.connect(self.accept)
+        lay.addWidget(close)
+
+    def download(self):
+        self.worker.request_mission()
+
+    def add(self):
+        try:
+            lat = float(self.lat.text())
+            lon = float(self.lon.text())
+            alt = float(self.alt.text())
+        except ValueError:
+            QtWidgets.QMessageBox.warning(self, "Invalid", "lat/lon/alt must be numbers")
+            return
+        seq = self.table.rowCount() + 1  # seq 0 is home
+        r = self.table.rowCount()
+        self.table.insertRow(r)
+        self.table.setItem(r, 0, QtWidgets.QTableWidgetItem(str(seq)))
+        self.table.setItem(r, 1, QtWidgets.QTableWidgetItem("16"))
+        self.table.setItem(r, 2, QtWidgets.QTableWidgetItem("%.7f" % lat))
+        self.table.setItem(r, 3, QtWidgets.QTableWidgetItem("%.7f / %.1f m" % (lon, alt)))
+
+    def remove(self):
+        rows = sorted({i.row() for i in self.table.selectedIndexes()}, reverse=True)
+        for r in rows:
+            self.table.removeRow(r)
+
+    def upload(self):
+        items = []
+        for r in range(self.table.rowCount()):
+            try:
+                seq = int(self.table.item(r, 0).text())
+                cmd = int(self.table.item(r, 1).text())
+                lat = float(self.table.item(r, 2).text())
+                lonalt = self.table.item(r, 3).text().split("/")
+                lon = float(lonalt[0].strip())
+                alt = float(lonalt[1].replace("m", "").strip())
+            except Exception:
+                continue
+            items.append({"seq": seq, "cmd": cmd, "frame": 6, "lat": lat, "lon": lon, "alt": alt})
+        if not items:
+            QtWidgets.QMessageBox.warning(self, "Empty", "No items to upload")
+            return
+        self.worker.upload_mission(items)
 
 
 class ParamWindow(QtWidgets.QDialog):
