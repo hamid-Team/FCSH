@@ -105,7 +105,7 @@ QSS = """
 QWidget { background: %(dark)s; color: #d8dee6; font-family: 'Segoe UI', 'DejaVu Sans', sans-serif; font-size: 13px; }
 QGroupBox { border: 1px solid #2e353d; border-radius: 8px; margin-top: 10px; padding: 8px; background: %(card)s; }
 QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 4px; color: %(accent)s; font-weight: 600; }
-QLabel#gauge_val { color: #ffffff; font-size: 26px; font-weight: 700; }
+QLabel#gauge_val { color: #ffffff; font-size: 22px; font-weight: 700; }
 QLabel#gauge_lbl { color: #8b98a8; font-size: 11px; letter-spacing: 1px; }
 QPushButton { background: %(panel)s; border: 1px solid #333b44; border-radius: 6px; padding: 7px 14px; }
 QPushButton:hover { border-color: %(accent)s; color: #ffffff; }
@@ -635,6 +635,9 @@ class Gauge(QtWidgets.QGroupBox):
         self.lbl.setAlignment(QtCore.Qt.AlignCenter)
         lay.addWidget(self.val)
         lay.addWidget(self.lbl)
+        self.val.setMinimumHeight(32)
+        self.setFixedHeight(76)
+        self.setSizePolicy(QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Fixed)
 
     def set(self, text):
         self.val.setText(text)
@@ -645,7 +648,14 @@ class ModernGCS(QtWidgets.QMainWindow):
     def __init__(self, conn, baud):
         super().__init__()
         self.setWindowTitle("Modern GCS -- ArduCopter / Pixhawk 2.4.8")
-        self.resize(1360, 860)
+        # fit to the screen so nothing is cut off
+        try:
+            scr = QtWidgets.QApplication.primaryScreen().availableGeometry()
+            w = min(1600, scr.width() - 40)
+            h = min(1000, scr.height() - 60)
+            self.resize(w, h)
+        except Exception:
+            self.resize(1280, 820)
         self.worker = MavWorker(conn, baud)
         self.worker.updated.connect(self.on_update)
         self.worker.status.connect(self.on_status)
@@ -661,7 +671,12 @@ class ModernGCS(QtWidgets.QMainWindow):
 
     def _build(self):
         cw = QtWidgets.QWidget()
-        self.setCentralWidget(cw)
+        scroll = QtWidgets.QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAsNeeded)
+        scroll.setVerticalScrollBarPolicy(QtCore.Qt.ScrollBarAsNeeded)
+        scroll.setWidget(cw)
+        self.setCentralWidget(scroll)
         root = QtWidgets.QHBoxLayout(cw)
         root.setContentsMargins(10, 10, 10, 10)
         root.setSpacing(10)
@@ -681,8 +696,8 @@ class ModernGCS(QtWidgets.QMainWindow):
             ins.addWidget(self.hsi, 0, 3, 2, 1)
             ins.addWidget(self.tc, 0, 4, 2, 1)
             for w in (self.adi, self.alt, self.hsi, self.vsi, self.tc):
-                w.setMinimumSize(150, 150)
-            left.addLayout(ins, 3)
+                w.setMinimumSize(120, 120)
+            left.addLayout(ins, 1)
         else:
             self.pfd = AttitudeIndicator()
             left.addWidget(self.pfd, 3)
@@ -703,7 +718,7 @@ class ModernGCS(QtWidgets.QMainWindow):
         self.g_baro = Gauge("baro alt")
         gg.addWidget(self.g_rng, 3, 0)
         gg.addWidget(self.g_baro, 3, 1)
-        left.addLayout(gg, 2)
+        left.addLayout(gg, 0)
         # SIM attitude toggle (UI verification only -- never sent to the aircraft)
         simrow = QtWidgets.QHBoxLayout()
         self.sim_chk = QtWidgets.QCheckBox("SIM attitude (UI test only, not real)")
@@ -796,7 +811,7 @@ class ModernGCS(QtWidgets.QMainWindow):
                 cbox = QtWidgets.QGroupBox("Camera (/dev/video0)")
                 self.cam_lbl = QtWidgets.QLabel("starting camera...")
                 self.cam_lbl.setAlignment(QtCore.Qt.AlignCenter)
-                self.cam_lbl.setMinimumHeight(180)
+                self.cam_lbl.setMinimumHeight(140)
                 self.cam_lbl.setStyleSheet("background:#000;")
                 QtWidgets.QVBoxLayout(cbox).addWidget(self.cam_lbl)
                 right.addWidget(cbox, 1)
@@ -938,7 +953,12 @@ class ModernGCS(QtWidgets.QMainWindow):
         dl.addLayout(mid, 2)
         dock.setWidget(dw)
         self.addDockWidget(QtCore.Qt.BottomDockWidgetArea, dock)
-        dock.setMinimumHeight(200)
+        dock.setMinimumHeight(120)
+        dock.hide()  # start hidden so the cockpit has the full window; toggle via View menu
+        dock.setMaximumHeight(260)
+        dock.setAllowedAreas(QtCore.Qt.BottomDockWidgetArea | QtCore.Qt.TopDockWidgetArea)
+        # keep the dock modest (collapsible, floatable) so the cockpit above stays fully visible
+        self.resizeDocks([dock], [230], QtCore.Qt.Vertical)
 
         # recorder
         self._rec_file = None
