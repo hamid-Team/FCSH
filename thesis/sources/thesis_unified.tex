@@ -145,6 +145,9 @@
   breaklines=true,
   showstringspaces=false,
   captionpos=b,
+  % the monospace font used for listings lacks U+2014; render em-dashes from
+  % comments/config files as three hyphens so no source line breaks the build
+  literate={—}{{---}}1,
 }
 
 % Running header and footer: short title above, place and page below.
@@ -362,6 +365,8 @@ present wherever the two overlap (see Appendix~\ref{app:errata}).
 \input{ch_unified_14_rate}
 \input{ch_unified_15_validation}
 \input{ch_unified_16_picosrc}
+\input{ch_unified_25_gcssrc}
+\input{ch_unified_26_routersrc}
 
 \parttitle{Link and limits}\label{part:limits}
 \input{ch_theory_06_link}

@@ -1,0 +1,111 @@
+\chapter{The complete ground-station software}\label{ch:gcssrc}
+
+The ground-station code exactly as built and run against the aircraft. Three
+programs make up the station, all in \texttt{tools/} and committed with the
+repository. They are printed in full; the only code not reprinted is the
+third-party \texttt{qfi} flight-instrument library (MIT licence), which is
+vendored unchanged and is summarised in \S\ref{sec:gcs-qfi} rather than listed.
+
+The station is deliberately built on this project's own tested pieces
+(\texttt{pymavlink} and the routing layer of \S\ref{sec:mla}), not on a fork of
+another ground station. Each program has one job:
+
+\begin{description}[itemsep=3pt,topsep=2pt]
+  \item[\texttt{gcs\_modern.py}] the full cockpit: real instruments, live
+        plots, a 2D/3D map, a camera panel, a joystick panel, flight-mode and
+        command controls, a parameter editor, a waypoint mission editor, a
+        telemetry recorder and the hover-test checklist. It is the application
+        used for every measurement in Chapter~\ref{ch:picosrc} onwards.
+  \item[\texttt{gcs\_gui.py}] a smaller fallback panel that needs only PyQt5
+        and \texttt{pymavlink} (no \texttt{cv2}, no QtWebEngine). It exists so
+        the station still runs on a machine without the heavy dependencies.
+  \item[\texttt{web\_gcs.py}] a browser dashboard served with the Python
+        standard library only, so telemetry can be watched from a phone or
+        another PC on the network without installing anything.
+\end{description}
+
+\section{How the three programs fit together}
+
+All three speak MAVLink to the same place --- the router's TCP server on port
+5760 (\S\ref{sec:mla}) --- or, if pointed at it, straight to the SiK serial
+port. Each runs its own reader thread so the interface never blocks on I/O.
+The data flow is:
+
+\begin{center}
+\texttt{Pixhawk} $\rightarrow$ SiK $\rightarrow$ \texttt{mavlink-routerd}
+$\rightarrow$ TCP 5760 $\rightarrow$
+\{\texttt{gcs\_modern}, \texttt{gcs\_gui}, \texttt{web\_gcs}\}
+\end{center}
+
+\section{\texttt{gcs\_modern.py}: the cockpit}
+
+This is the largest file and the one that matters. Its structure, top to
+bottom:
+
+\begin{itemize}[itemsep=2pt]
+  \item optional imports, each guarded so the program degrades gracefully if
+        \texttt{pyqtgraph}, QtWebEngine, OpenCV, pygame or the \texttt{qfi}
+        library are absent (the window still opens, without that panel);
+  \item \texttt{MavWorker}, a \texttt{QThread} that owns the single
+        \texttt{pymavlink} connection, reduces incoming messages to a small
+        snapshot dictionary at 10~Hz, and additionally performs the parameter
+        fetch and the MISSION download/upload inside its own thread (a
+        \texttt{pymavlink} connection is a single reader, so all reads must
+        happen on one thread);
+  \item the display widgets: a custom-painted attitude fallback
+        (\texttt{AttitudeIndicator}), a \texttt{Gauge} card, a
+        \texttt{VideoThread} for the camera (Qt-safe: it emits a
+        \texttt{QImage} rather than touching widgets off the GUI thread);
+  \item \texttt{ModernGCS}, the main window, which lays out the instruments,
+        plots, map, camera, joystick and the docked console, wires the worker's
+        signals, and holds the command handlers (arm, mode, take-off, land,
+        motor test, parameter edit, mission, recorder, map toggle, console
+        toggle);
+  \item \texttt{HoverTestWindow}, the live safety checklist for the
+        props-on test (the written plan in \texttt{docs/HOVER\_TEST\_PLAN.md})
+        --- it ticks pre-conditions
+        against real telemetry and raises an abort banner on tilt or a
+        front-left drop;
+  \item \texttt{MissionWindow} and \texttt{ParamWindow}, the mission and
+        parameter editors;
+  \item \texttt{main()}, which sets the WebGL flags QtWebEngine needs for the
+        3D globe and starts the application.
+\end{itemize}
+
+\lstinputlisting[style=py, caption={\texttt{tools/gcs\_modern.py}, the cockpit
+application.}]{tools/gcs_modern.py}
+
+\section{\texttt{gcs\_gui.py}: the light fallback panel}
+
+A single-window panel with the essentials --- attitude, battery, GPS, throttle,
+RC, the four motor outputs as bars with the front-left warning, and the bench
+tools as buttons --- built on \texttt{pymavlink} and Qt only. It is what runs
+if the heavy dependencies are missing.
+
+\lstinputlisting[style=py, caption={\texttt{tools/gcs\_gui.py}, the fallback
+panel.}]{tools/gcs_gui.py}
+
+\section{\texttt{web\_gcs.py}: the browser dashboard}
+
+A \texttt{http.server} that serves one self-contained HTML page and streams
+telemetry over Server-Sent Events. No third-party web framework is used, so it
+runs anywhere Python does; a phone on the same network opens the dashboard by
+IP. The page draws the attitude, a rolling plot, the motor bars and an
+OpenStreetMap view, and offers arm/disarm over a small REST endpoint.
+
+\lstinputlisting[style=py, caption={\texttt{tools/web\_gcs.py}, the
+dependency-free browser dashboard.}]{tools/web_gcs.py}
+
+\section{The flight-instrument library}\label{sec:gcs-qfi}
+
+The instruments on the cockpit's left --- attitude director, altimeter, heading
+indicator, vertical-speed indicator and turn coordinator --- are not written
+here. They are the Python port of QFlightInstruments, an MIT-licensed Qt
+library of calibrated instrument faces, vendored in \texttt{tools/qfi/}. Its
+compiled resource module \texttt{qfi\_rc.py} alone is some twenty-five thousand
+lines of embedded images, and is deliberately not printed. The library is used
+unchanged: the cockpit only calls each instrument's setter
+(\texttt{setRoll}, \texttt{setPitch}, \texttt{setHeading}, \texttt{setAltitude},
+\texttt{setClimbRate}, \texttt{setTurnRate}) once per update. Writing calibrated
+instrument faces from scratch would have been weeks of work for a worse result,
+so the library is credited and left intact rather than replaced.

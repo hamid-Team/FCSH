@@ -1,0 +1,99 @@
+\chapter{The MAVLink router configuration}\label{ch:routersrc}
+
+This chapter records, exactly, how \emph{mavlink-anywhere}~\cite{mla} was
+installed and configured on this project's ground station, and what of it is
+this project's own work versus the upstream router. The router is a third-party
+program (\texttt{mavlink-routerd}, upstream v4); the source reprinted here is
+therefore the \emph{configuration} and the \emph{service definition} that adapt
+it to this aircraft, not the router's own C++.
+
+\section{What the router is, and what it is not}
+
+\texttt{mavlink-routerd} reads MAVLink from one input (here the SiK radio on the
+Pixhawk's telemetry port) and re-emits it to any number of endpoints --- TCP
+servers, UDP servers and UDP clients. It does not fly the aircraft, decode
+telemetry or touch the flight controller; it is a transport fan-out. So its
+correctness question is narrow: given a valid MAVLink input, does every
+configured endpoint receive valid MAVLink, and does the input survive the
+router?
+
+\section{The input}
+
+The Pixhawk's SiK radio appears to the host as \texttt{/dev/ttyUSB0} at
+\SI{57600}{bit/s} (Chapter~\ref{ch:pi} describes the same radio at the aircraft
+end). The router reads it as a UART endpoint. A first-install quirk, recorded
+because it cost time: the SiK air link is marginal and the router logs roughly a
+hundred incomplete frames every five seconds while still delivering complete
+telemetry --- enough valid frames pass that the stream is usable, but the link
+is not clean.
+
+\section{The configuration}
+
+The router reads a single file, \texttt{/etc/mavlink-router/main.conf}. It is
+reprinted in full. There are four endpoints: the serial input, a UDP server for
+ground stations, a local UDP client, and the remote LAN and VPN clients that
+implement the thesis' MAVLink-over-network path.
+
+\lstinputlisting[style=sh, caption={\texttt{/etc/mavlink-router/main.conf}, the
+endpoint configuration.}]{code/router_main.conf}
+
+Three choices in that file are deliberate and worth stating:
+
+\begin{itemize}[itemsep=2pt]
+  \item \textbf{A TCP server on 5760} is what the in-house cockpit
+        (Chapter~\ref{ch:gcssrc}) connects to. TCP was chosen over UDP here
+        because a single client attached to it held a stable stream for
+        twenty seconds with no drops, whereas the default UDP arrangement
+        (a server and a client on the same port) collided.
+  \item \textbf{A UDP server on 14550} is the standard ground-station listen
+        port, so QGroundControl or MAVProxy connect without reconfiguration.
+  \item \textbf{Remote clients} to the host's LAN address (10.0.0.82) and its
+        ZeroTier address (10.173.249.142), both on port 24550, are the
+        MAVLink-over-network path. In the bench these point at the same host
+        so the forwarding can be measured; a real deployment would put the
+        actual remote ground-station address in their place.
+\end{itemize}
+
+\section{The service}
+
+The router is started by systemd. The unit runs the binary against the
+configuration file above and restarts on failure.
+
+\lstinputlisting[style=sh, caption={The \texttt{mavlink-router} service
+(MainPID, ExecStart, restart policy).}]{code/router_service.txt}
+
+\section{What was measured}
+
+With the router running, each path was verified with an independent
+\texttt{pymavlink} client, so the check does not depend on the cockpit:
+
+\begin{table}[htbp]
+\centering
+\caption{Router paths, measured.}
+\label{tab:routemeasured}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Path} & \textbf{Measured} & \textbf{Verdict} \\
+\midrule
+TCP 5760 $\rightarrow$ cockpit & 4--5835 FC heartbeats, live attitude & works \\
+UDP 14550 (server) $\rightarrow$ GCS & heartbeats + attitude received & works \\
+Remote clients $\rightarrow$ :24550 & 499 MAVLink packets in \SI{6}{s} & forwarding live \\
+Dashboard (HTTP 9070) & HTTP 200, login required when exposed & works \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The one operational fault found and fixed was that the running router did not
+reload a corrected configuration on \texttt{systemctl restart}; the process PID
+stayed fixed and kept the old file. Killing the process, so that systemd
+respawned it, was what loaded the new configuration. This is a deployment detail,
+not a routing defect, and it is recorded because it will recur on any change to
+the file.
+
+\section{What is this project's work here}
+
+The upstream router's C++ is not this project's. What this project contributes
+is the \emph{configuration} above, the service wiring, and the measurements that
+show each endpoint carries valid MAVLink to this aircraft --- together with the
+companion ground stations of Chapter~\ref{ch:gcssrc} that consume it.
