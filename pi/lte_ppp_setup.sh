@@ -44,18 +44,31 @@ CONNECT ''
 CHAT
 chmod 600 /etc/ppp/peers/a7670 /etc/ppp/a7670-chat
 
+# Stop any previous session and WAIT for it to release the AT port. Dialling
+# over a port that the old pppd has not released yet silently produces no
+# interface; that is what made the first run of this script fail.
 pkill pppd 2>/dev/null || true
-sleep 1
-/usr/sbin/pppd call a7670
-
-# Wait for the interface, then route ONLY the ground station through it.
 i=0
-while [ $i -lt 20 ]; do
-    ip -4 addr show ppp0 >/dev/null 2>&1 && break
+while pgrep pppd >/dev/null 2>&1 && [ $i -lt 15 ]; do
     sleep 1; i=$((i+1))
 done
-if ! ip -4 addr show ppp0 >/dev/null 2>&1; then
-    echo "FAIL: ppp0 did not come up; see /var/log/syslog (pppd lines)" >&2
+
+/usr/sbin/pppd call a7670
+
+# Wait for the interface to carry an address (not just to appear), then route
+# ONLY the ground station through it. `ip -br addr show ppp0` exits 0 even
+# when the device is absent, so test for the address itself.
+i=0
+PEER_IP=""
+while [ $i -lt 45 ]; do
+    PEER_IP=$(ip route show dev ppp0 2>/dev/null | awk '/proto kernel/ {print $1; exit}')
+    [ -n "$PEER_IP" ] && break
+    sleep 1; i=$((i+1))
+done
+if [ -z "$PEER_IP" ]; then
+    echo "FAIL: ppp0 has no peer address after 45 s." >&2
+    echo "  pppd may still be dialling; check: sudo journalctl -u pppd -n 20" >&2
+    echo "  or: sudo tail -20 /var/log/syslog | grep -i pppd" >&2
     exit 1
 fi
 
