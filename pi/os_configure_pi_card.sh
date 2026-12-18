@@ -87,6 +87,16 @@ def main():
     if not os.path.exists(cfg_src):
         sys.exit(f"missing {cfg_src}: write it on the laptop first "
                  "(nothing changed)")
+    # Read everything we need up front, so a missing input exits before the
+    # first change. (An earlier version deleted one service and then failed
+    # because this file was absent: half-applied, which is worse than
+    # not started.)
+    installer = read_repo_installer()
+    verifier = os.path.join(os.path.dirname(os.path.dirname(
+        os.path.abspath(__file__))), "code", "verify_serial2_pi.py")
+    for path in (verifier,):
+        if not os.path.exists(path):
+            sys.exit(f"missing {path} (nothing changed)")
     print(f"== card root at {ROOT}, boot at {boot} ==")
 
     # 1. Remove the A7670/MQTT path (this project uses mavlink-routerd).
@@ -102,7 +112,6 @@ def main():
         say("REMOVE", start_lte)
 
     # 2. Install the ground-side config and the one-shot installer.
-    installer = read_repo_installer()
     with open(cfg_src) as f:
         cfg = f.read()
     if "Address = 10.173.249.142" not in cfg:
@@ -169,14 +178,21 @@ def main():
     else:
         print("ok      cmdline.txt has no serial console (good)")
 
-    # 5. Verifier next to the venv, so the pymavlink in that venv is used.
-    here = os.path.dirname(os.path.abspath(__file__))
-    src = os.path.join(os.path.dirname(here), "code", "verify_serial2_pi.py")
+    # 5. Free the PL011: hciuart and bluetooth would take the UART the
+    #    Pixhawk uses. disable-bt in config.txt does this at the DT level; this
+    #    also removes the units in the rootfs so they cannot race the overlay.
+    for p in (ROOT + "/etc/systemd/system/dev-serial1.device.wants/hciuart.service",
+              ROOT + "/etc/systemd/system/bluetooth.target.wants/bluetooth.service"):
+        if os.path.lexists(p):
+            os.remove(p)
+            say("REMOVE", p + " (unit still on disk, only unlinked)")
+
+    # 6. Verifier next to the venv, so the pymavlink in that venv is used.
+    # Existence was checked before the first change.
     dst = ROOT + "/home/pi/verify_serial2_pi.py"
-    if os.path.exists(src):
-        backup(dst)
-        shutil.copy2(src, dst)
-        say("WRITE", dst)
+    backup(dst)
+    shutil.copy2(verifier, dst)
+    say("WRITE", dst)
 
     print("== done ==")
 
