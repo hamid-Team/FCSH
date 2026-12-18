@@ -34,6 +34,10 @@ LOCK = threading.Lock()
 
 
 def capture(index, width, height, fps):
+    """Grab and JPEG-encode frames. A camera that stops delivering frames is
+    a hard error, not a silent stall: the streamer would otherwise serve the
+    last good image forever and look healthy. -1 on OV7670 repeats the
+    previous buffer, so a run of -1s is treated as a failure."""
     cap = cv2.VideoCapture(index)
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, width)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
@@ -41,11 +45,20 @@ def capture(index, width, height, fps):
     if not cap.isOpened():
         raise SystemExit(f"camera {index} did not open (check overlay / cabling)")
     period = 1.0 / max(1, fps)
+    misses = 0
+    MAX_MISSES = 50  # about 1 s at 50 ms between failed reads
     while True:
         ok, frame = cap.read()
         if not ok:
+            misses += 1
+            if misses >= MAX_MISSES:
+                cap.release()
+                raise SystemExit(
+                    f"camera {index} stopped delivering frames ({misses} consecutive failed reads)"
+                )
             time.sleep(0.05)
             continue
+        misses = 0
         ok, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 70])
         if ok:
             with LOCK:
