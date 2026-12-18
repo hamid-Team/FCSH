@@ -5,14 +5,11 @@ The camera (a CSI Pi camera, or a USB camera) provides a video feed. It is NOT
 the MAVLink link and it is NOT OpenRAN; it rides the same LTE/VPN interface
 that pi/router_pi.conf already uses for telemetry.
 
-BK-7670 / OV7670 note: these are PARALLEL-interface (DVP) VGA sensors and
-CANNOT be connected to the Pi Zero 2W camera port, which is CSI-2 (serial
-differential lanes). A bare BK-7670 with header pins has no connector here and
-no driver will make it appear; it works only behind a DVP-to-CSI bridge board
-or a parallel-to-USB capture chip. On the Zero 2W the camera is a CSI sensor
-that appears as /dev/video0 through libcamera. This script reads frames from
-V4L2 with OpenCV and serves MJPEG over HTTP, so any browser on the ground
-station can view it.
+The camera is a CSI sensor on the Zero 2W camera port, exposed as /dev/video0
+through libcamera. (The BK-7670 is NOT a camera: it is the A7670 LTE modem
+handled by the router side; it has no role in this script.) This script reads
+frames from V4L2 with OpenCV and serves MJPEG over HTTP, so any browser on the
+ground station can view it.
 
 Run on the Pi:
     pip3 install opencv-python-headless

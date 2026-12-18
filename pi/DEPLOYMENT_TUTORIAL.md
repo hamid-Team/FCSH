@@ -2,9 +2,11 @@
 
 This turns a Raspberry Pi Zero 2W into the **onboard companion** of the
 aircraft: it reads MAVLink from the Pixhawk 2.4.8 on its UART and forwards it to
-the ground station over the LTE/VPN link. The **BK-7670 camera** is a separate
-video feed carried over the same link. Nothing here is OpenRAN (see the last
-section for why).
+the ground station over the LTE/VPN link. The **BK-7670 is the LTE modem**
+(AND Technologies breakout of the SIMCom A7670 Cat-1), not a camera: it
+enumerates as /dev/ttyUSB0-2 plus a wireless interface, and it is what carries
+the link. A **CSI Pi camera** provides video separately. Nothing here is
+OpenRAN (see the last section for why).
 
 Read the whole page before touching hardware. Every number (baud rate, port
 number, GPIO pin) is chosen to match the project's existing configuration and
@@ -20,7 +22,7 @@ thesis chapters; where a value is _not yet verified on this bench_, it says so.
 | microSD card                        | 16 GB+, Class 10. Use **Raspberry Pi OS Lite (64-bit, Bookworm)**. Do **not** write the project's existing 64-bit companion image over a fresh card — see the thesis Ch. 12 note about c11. |
 | **External 5 V supply for the Pi**  | A **5 V / ≥ 2.5 A** regulated supply (or a good 5 V UBEC). **Do not** power the Pi from the Pixhawk's 5 V pin. This is a hard rule (see Power, below).                                      |
 | Pixhawk 2.4.8                       | Runs ArduPilot / copter firmware, sysid 1                                                                                                                                                   |
-| BK-7670 camera module               | OV7670-class VGA sensor, parallel output (see Camera section)                                                                                                                               |
+| BK-7670 LTE module                  | AND Technologies board, SIMCom A7670 Cat-1; USB ID 1e0e:9011; needs a SIM data plan. This IS the LTE link.                                                                                    |
 | 3× female-to-female Dupont wires    | for UART (TX, RX, GND)                                                                                                                                                                      |
 | Optionally: a 4-wire JST-GH pigtail | better than jumper wires for anything that flies                                                                                                                                            |
 | A USB LTE modem / HAT + SIM         | for the **telemetry-over-LTE** path. Not needed to do the first bench test.                                                                                                                 |
@@ -104,31 +106,46 @@ Notes:
 
 ---
 
-## Wiring: BK-7670 camera
+## The BK-7670 LTE module
 
-The BK-7670 is a **VGA parallel camera**, not a USB camera and not a modem. Its
-output is an 8-bit (or 10-bit) parallel DVP bus plus I²C (SCCB) control, which
-a Pi Zero 2W does not expose as a user header — the Pi's camera port is **CSI-2**,
-a serial differential interface. **A BK-7670 with bare Dupont pins does not plug
-into the Pi at all.** You have three real options:
+The BK-7670 is an **AND Technologies breakout of the SIMCom A7670 GT-Cat 1
+module** (the product sheet lists it as "BK-7670 v1", LTE-FDD/GSM, GNSS,
+USB/TTL, dual SIM). It is **not** a camera and has nothing to do with the CSI
+port.
 
-1. **Recommended for a working feed:** use a **Pi Camera Module** (CSI, any
-   version) on the camera connector. It is detected automatically and
-   `camera_stream.py` works unchanged.
-2. **Use the BK-7670 only if you have an FPC/breakout board** that converts its
-   parallel DVP output to CSI-2 (a proper "OV7670 → CSI" adapter). Bare modules
-   from eBay do not include this and cannot be driven by the Pi's software
-   stack. Do not attempt to wire it pin-for-pin to the 40-pin header.
-3. **Use a USB camera** if either above is impractical; it appears as
-   `/dev/video0` too.
+On the Pi it appears as:
 
-If you are certain your hardware is a bare **BK-7670 parallel module**, the
-honest statement is: **it cannot be deployed on a Pi Zero 2W without a DVP→CSI
-adapter board**, and this tutorial will not fake a working camera. Use option 1
-for a deployable video path and record the BK-7670 limitation honestly.
+| Interface | What it is | Used for |
+|---|---|---|
+| `/dev/ttyUSB0` | modem data | PPP / ECM if used |
+| `/dev/ttyUSB1` | modem diagnostics | not used |
+| `/dev/ttyUSB2` | **AT command port** | `AT+CSQ`, `AT+CGDCONT`, SIM check |
+| `usb0` | RNDIS Ethernet (here 192.168.0.100) | network path for MAVLink over LTE |
 
-> This is the same position as the thesis's "what the documentation says" for
-> the camera: the Pi does not have a parallel-camera port.
+Two cautions learned on this aircraft's bench, both real:
+
+- **`usb0` can become the default route** with a lower metric than Wi-Fi. When
+  the modem had no data service that broke DNS and every download. Set
+  `ipv4.never-default yes` on its NetworkManager profile, or give Wi-Fi the
+  lower metric.
+- The modem's DHCP may hand the Pi resolvers on `192.168.0.x`; if that network
+  has no DNS, name resolution fails while the link otherwise "works".
+
+## Wiring: CSI camera (video)
+
+The video feed is a **CSI Pi camera** on the Zero 2W's camera port, exposed as
+`/dev/video0` through libcamera, and `camera_stream.py` serves it as MJPEG.
+Verify it with:
+
+```bash
+rpicam-hello --list-cameras      # must list the sensor, e.g. imx219
+```
+
+A 22-pin (Zero) to 15-pin (camera) FFC adapter must be a **CSI/CAM** adapter.
+A **DSI/display** adapter looks identical and carries the wrong lanes; with it
+the sensor never answers and the kernel logs
+`imx219 10-0010: Error reading reg 0x0000: -121` while `cam1-reg` stays at
+0 mV. That is a hardware mismatch, not a config error.
 
 ---
 
@@ -433,9 +450,10 @@ On the ground station, open `http://<pi-lte-ip>:8080/` in a browser. This is
 **video**, not MAVLink, and it shares the LTE/VPN interface but not the port
 (14550 is the router; 8080 is HTTP).
 
-If you use a CSI camera this works as-is. **If `camera_stream.py` reports "camera
-did not open" and you have a bare BK-7670**, see the **BK-7670 camera** section
-above — that hardware cannot be driven without a DVP→CSI adapter.
+If `camera_stream.py` reports "camera did not open", check
+`rpicam-hello --list-cameras` first: if no sensor is listed, the CSI connector
+or the 22-to-15 adapter is the fault (see the camera section). The BK-7670
+plays no part here.
 
 ---
 
@@ -448,8 +466,8 @@ above — that hardware cannot be driven without a DVP→CSI adapter.
   OpenRAN was planned and not built, and why.
 - **Is not** a control link. LTE round-trip time is 34.7 ms; the control loop is
   2.5 ms. LTE carries telemetry and video only, never flight control.
-- **The BK-7670 is a camera**, not a modem. A bare parallel module needs a
-  DVP→CSI adapter on the Pi; use a CSI camera for a deployable feed.
+- **The BK-7670 is the LTE modem** (SIMCom A7670 Cat-1), and it is the link.
+  Video is a separate CSI camera.
 
 ---
 
@@ -462,7 +480,8 @@ above — that hardware cannot be driven without a DVP→CSI adapter.
 | Heartbeat at wrong rate / garbage | baud mismatch                       | `SERIAL5_BAUD` on FC = 921; Pi `--baud 921600`     |
 | "resource busy" on UART           | `mavlink-router` still running      | `sudo systemctl stop mavlink-router` during verify |
 | Router runs, GCS sees nothing     | wrong ground IP in `main.conf`      | Step 6; check routing on the Pi                    |
-| Camera "did not open"             | bare BK-7670 (parallel)             | use CSI camera, or DVP→CSI adapter                 |
+| Camera "did not open"             | CSI/adapter fault, not the modem    | `rpicam-hello --list-cameras`; use a **CSI** adapter |
+| LTE: no internet through usb0     | modem route outranks Wi-Fi          | `ipv4.never-default yes` on its profile            |
 | Pi reboots under load             | powered from Pixhawk 5 V            | use external 5 V ≥ 2.5 A                           |
 
 ---
