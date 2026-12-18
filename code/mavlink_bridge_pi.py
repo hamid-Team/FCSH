@@ -89,7 +89,7 @@ def main():
     try:
         from pymavlink import mavutil
     except ImportError:
-        raise SystemExit("pymavlink missing: pip3 install pymavlink")
+        raise SystemExit("pymavlink missing: pip3 install pymavlink") from None
 
     print(f"[*] Opening {MAVLINK_PORT} @ {MAVLINK_BAUD}")
     mav = mavutil.mavlink_connection(

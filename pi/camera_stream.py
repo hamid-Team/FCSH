@@ -19,6 +19,7 @@ Then on the ground station open http://<pi-lte-ip>:8080/
 """
 
 import argparse
+import contextlib
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -26,7 +27,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 try:
     import cv2
 except ImportError:
-    raise SystemExit("opencv missing: pip3 install opencv-python-headless")
+    raise SystemExit("opencv missing: pip3 install opencv-python-headless") from None
 
 FRAME = {"jpeg": b""}
 LOCK = threading.Lock()
@@ -38,7 +39,7 @@ def capture(index, width, height, fps):
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
     cap.set(cv2.CAP_PROP_FPS, fps)
     if not cap.isOpened():
-        raise SystemExit("camera %d did not open (check overlay / cabling)" % index)
+        raise SystemExit(f"camera {index} did not open (check overlay / cabling)")
     period = 1.0 / max(1, fps)
     while True:
         ok, frame = cap.read()
@@ -65,7 +66,7 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             return
         self.send_response(200)
-        self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=%s" % BOUNDARY)
+        self.send_header("Content-Type", f"multipart/x-mixed-replace; boundary={BOUNDARY}")
         self.end_headers()
         try:
             while True:
@@ -74,8 +75,8 @@ class Handler(BaseHTTPRequestHandler):
                 if jpg:
                     self.wfile.write(
                         (
-                            "--%s\r\nContent-Type: image/jpeg\r\n"
-                            "Content-Length: %d\r\n\r\n" % (BOUNDARY, len(jpg))
+                            f"--{BOUNDARY}\r\nContent-Type: image/jpeg\r\n"
+                            f"Content-Length: {len(jpg)}\r\n\r\n"
                         ).encode()
                     )
                     self.wfile.write(jpg)
@@ -98,11 +99,9 @@ def main():
         target=capture, args=(args.index, args.width, args.height, args.fps), daemon=True
     ).start()
     srv = ThreadingHTTPServer(("0.0.0.0", args.port), Handler)
-    print("camera stream on http://0.0.0.0:%d/" % args.port)
-    try:
+    print(f"camera stream on http://0.0.0.0:{args.port}/")
+    with contextlib.suppress(KeyboardInterrupt):
         srv.serve_forever()
-    except KeyboardInterrupt:
-        pass
 
 
 if __name__ == "__main__":

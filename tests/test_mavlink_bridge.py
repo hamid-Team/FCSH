@@ -9,7 +9,6 @@ Run:  pytest tests/test_mavlink_bridge.py -v
 """
 
 import ast
-import os
 import sys
 from pathlib import Path
 
@@ -19,7 +18,6 @@ CODE = Path(__file__).resolve().parent.parent / "code"
 sys.path.insert(0, str(CODE))
 
 import mavlink_bridge_pi as mb  # noqa: E402
-
 
 # ---------------------------------------------------------------------------
 # Configuration the thesis quotes
