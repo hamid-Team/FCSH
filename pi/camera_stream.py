@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """Pi Zero 2W + camera video stream over the LTE/VPN link -- a SEPARATE add-on.
 
-The camera (BK-7670 / OV7670-class VGA sensor, or a stock Pi camera) provides a
-video feed. It is NOT the MAVLink link and it is NOT OpenRAN; it rides the same
-LTE/VPN interface that pi/router_pi.conf already uses for telemetry.
+The camera (a CSI Pi camera, or a USB camera) provides a video feed. It is NOT
+the MAVLink link and it is NOT OpenRAN; it rides the same LTE/VPN interface
+that pi/router_pi.conf already uses for telemetry.
 
-BK-7670 / OV7670 note: these are parallel-interface VGA sensors. On a Pi they
-need the legacy `bcm2835-v4l2` overlay and appear as /dev/video0; a stock Pi
-Camera (CSI) also appears as /dev/video0. Either way this script reads frames
-from V4L2 with OpenCV and serves MJPEG over HTTP, so any browser on the ground
+BK-7670 / OV7670 note: these are PARALLEL-interface (DVP) VGA sensors and
+CANNOT be connected to the Pi Zero 2W camera port, which is CSI-2 (serial
+differential lanes). A bare BK-7670 with header pins has no connector here and
+no driver will make it appear; it works only behind a DVP-to-CSI bridge board
+or a parallel-to-USB capture chip. On the Zero 2W the camera is a CSI sensor
+that appears as /dev/video0 through libcamera. This script reads frames from
+V4L2 with OpenCV and serves MJPEG over HTTP, so any browser on the ground
 station can view it.
 
 Run on the Pi:

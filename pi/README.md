@@ -22,8 +22,11 @@ exposes E2, which an srsRAN eNodeB does not. Adding a Pi does not change that.
 is 2.5 ms. LTE carries telemetry and video only, never flight control.
 
 **The BK-7670 is a camera**, an OV7670-class VGA sensor -- not a modem. It is
-handled separately by `camera_stream.py` as a video add-on over the same LTE
-link. It is not part of the MAVLink connection.
+also a PARALLEL (DVP) sensor and **cannot be connected to the Zero 2W camera
+port**, which is CSI-2; it needs a DVP-to-CSI bridge board or a USB capture
+dongle. The video feed therefore uses a **CSI Pi camera** (`camera_stream.py`,
+a separate add-on over the same LTE link). The BK-7670 is not part of the
+MAVLink connection and is not used in this deployment.
 
 ## Wiring
 
