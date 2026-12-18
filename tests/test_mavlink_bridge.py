@@ -81,8 +81,7 @@ def test_no_socket_at_module_level():
     for node in tree.body:
         # Module-level statements only: functions and classes are not run at
         # import beyond their definition.
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef,
-                             ast.ClassDef)):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             continue
         assert not calls_socket(node), (
             f"mavlink_bridge_pi.py creates a socket at module level "
@@ -91,14 +90,56 @@ def test_no_socket_at_module_level():
 
 
 # ---------------------------------------------------------------------------
-# The forwarding functions exist and take a mav object
+# A single reader fans out to both destinations
 # ---------------------------------------------------------------------------
+# The forwarding was once two threads (pi_to_cloud, pi_to_local) that both
+# called recv_match() on one pymavlink connection. They raced and each stole
+# roughly half the messages, so neither forwarder saw everything. It is now a
+# single reader, forward(), sending each message to both sockets. These tests
+# pin the correct design so the racy split cannot quietly come back.
 
 
-@pytest.mark.parametrize("name", ["pi_to_cloud", "pi_to_local"])
-def test_forwarding_functions_are_defined(name):
-    fn = getattr(mb, name)
-    assert callable(fn)
+def test_single_forward_reader_is_defined():
+    assert callable(getattr(mb, "forward", None))
+
+
+def test_racy_two_thread_split_is_gone():
+    assert not hasattr(mb, "pi_to_cloud")
+    assert not hasattr(mb, "pi_to_local")
+
+
+def test_forward_sends_to_both_sockets():
+    """forward() should hand each message to both the cloud and local socket."""
+
+    class _Msg:
+        def get_msgbuf(self):
+            return b"\xfd\x00"
+
+    class _Mav:
+        def __init__(self):
+            self.calls = 0
+
+        def recv_match(self, blocking=True):  # noqa: ARG002
+            self.calls += 1
+            return _Msg() if self.calls == 1 else (_ for _ in ()).throw(KeyboardInterrupt)
+
+    class _Sock:
+        def __init__(self):
+            self.sent = []
+
+        def sendto(self, buf, addr):
+            self.sent.append((buf, addr))
+
+    cloud, local = _Sock(), _Sock()
+    old_host = mb.CLOUD_HOST
+    mb.CLOUD_HOST = "10.0.0.9"
+    try:
+        with pytest.raises(KeyboardInterrupt):
+            mb.forward(_Mav(), cloud, local)
+    finally:
+        mb.CLOUD_HOST = old_host
+    assert cloud.sent and local.sent
+    assert local.sent[0][1] == ("127.0.0.1", mb.LOCAL_PORT)
 
 
 def test_wait_for_autopilot_takes_a_timeout():
