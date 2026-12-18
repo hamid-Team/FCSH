@@ -1,0 +1,392 @@
+# Pi Zero 2W + Pixhawk 2.4.8 + BK-7670 — step-by-step deployment tutorial
+
+This turns a Raspberry Pi Zero 2W into the **onboard companion** of the
+aircraft: it reads MAVLink from the Pixhawk 2.4.8 on its UART and forwards it to
+the ground station over the LTE/VPN link. The **BK-7670 camera** is a separate
+video feed carried over the same link. Nothing here is OpenRAN (see the last
+section for why).
+
+Read the whole page before touching hardware. Every number (baud rate, port
+number, GPIO pin) is chosen to match the project's existing configuration and
+thesis chapters; where a value is _not yet verified on this bench_, it says so.
+
+---
+
+## What you need
+
+| Item                                | Notes                                                                                                                                                                                       |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Raspberry Pi Zero 2W                | 512 MB / 1 GB, any variant                                                                                                                                                                  |
+| microSD card | 16 GB+, Class 10. Use **Raspberry Pi OS Lite (64-bit, Bookworm)**. Do **not** write the project's existing 64-bit companion image over a fresh card — see the thesis Ch. 12 note about c11. |
+| **External 5 V supply for the Pi**  | A **5 V / ≥ 2.5 A** regulated supply (or a good 5 V UBEC). **Do not** power the Pi from the Pixhawk's 5 V pin. This is a hard rule (see Power, below).                                      |
+| Pixhawk 2.4.8                       | Runs ArduPilot / copter firmware, sysid 1                                                                                                                                                   |
+| BK-7670 camera module               | OV7670-class VGA sensor, parallel output (see Camera section)                                                                                                                               |
+| 3× female-to-female Dupont wires    | for UART (TX, RX, GND)                                                                                                                                                                      |
+| Optionally: a 4-wire JST-GH pigtail | better than jumper wires for anything that flies                                                                                                                                            |
+| A USB LTE modem / HAT + SIM         | for the **telemetry-over-LTE** path. Not needed to do the first bench test.                                                                                                                 |
+| A laptop on the same LAN as the Pi  | for the first check and for flashing                                                                                                                                                        |
+
+> If you do not have an LTE modem yet, **do all of this on the bench first**
+> over Wi-Fi. The router config does not change between Wi-Fi and LTE — only
+> the destination IP does.
+
+---
+
+## Power: the Pi must have its own 5 V
+
+The Pi Zero 2W draws peaks well over 0.5 A (up to ~0.7 A under load with Wi-Fi).
+The Pixhawk's 5 V rail is meant for small servos and receivers; pulling a Pi
+from it browns out the flight controller on current spikes and can make the
+autopilot reset mid-flight. The project records this as a real failure mode.
+
+**Connect:**
+
+- External 5 V + → Pi **TP1** (or a 5 V pin on the 40-pin header, pin 2/4) **only if** you are sure the supply is clean. Safer: feed the Pi through its **PWR IN USB port** from a 5 V source.
+- External 5 V − (GND) → Pi **GND** (pin 6 or 9/14/20/25/30/34/39).
+- The external 5 V **GND and the Pixhawk GND must be connected together** — a single common ground — or the UART will not work.
+
+**Never:**
+
+- Do not feed 5 V into the Pi from the Pixhawk 5 V pin.
+- Do not connect the Pi's +5 V to the Pixhawk's +5 V (back-feeding).
+- Do not rely on GPIO 5 V pins to power the Pi _and_ the Pixhawk.
+
+Verify with a multimeter before plugging the Pi in: Pi 5 V pin ≈ 5.0 V, Pi GND
+and Pixhawk GND are electrically the same node (beep test).
+
+---
+
+## Wiring: Pi ↔ Pixhawk UART
+
+Use the Pixhawk's **SERIAL2** port (this is the project's companion-computer
+port; `SERIAL2_PROTOCOL = 2` = MAVLink, `SERIAL2_BAUD = 921` = 921600 baud). The
+Pixhawk's SERIAL2 pins are:
+
+| Pixhawk 2.4.8 pin (SERIAL2) | Signal                                                           |
+| --------------------------- | ---------------------------------------------------------------- |
+| 1 (top)                     | **TX**                                                           |
+| 2                           | **RX**                                                           |
+| 3                           | **CTS** (leave unconnected)                                      |
+| 4                           | **RTS** (leave unconnected)                                      |
+| 5                           | **GND**                                                          |
+| 6                           | **+5 V** (leave unconnected — do **not** power the Pi from here) |
+
+Pi Zero 2W 40-pin header:
+
+| Pi pin | GPIO   | Signal  |
+| ------ | ------ | ------- |
+| 8      | GPIO14 | **TXD** |
+| 10     | GPIO15 | **RXD** |
+| 6      | GND    | **GND** |
+
+**Cross the data lines:**
+
+| Pi                   | →   | Pixhawk SERIAL2 |
+| -------------------- | --- | --------------- |
+| GPIO14 (pin 8, TXD)  | →   | RX (pin 2)      |
+| GPIO15 (pin 10, RXD) | ←   | TX (pin 1)      |
+| GND (pin 6)          | ↔   | GND (pin 5)     |
+
+Notes:
+
+- Do **not** connect the Pixhawk's +5 V to the Pi. The Pi has its own supply.
+- Leave CTS/RTS unconnected. Do **not** set hardware flow control on either
+  side; ArduPilot SERIAL2 defaults to none, which matches `mavlink-routerd`'s
+  behavior.
+- The Pi is 3.3 V logic and the Pixhawk 2.4.8 SERIAL2 is 3.3 V logic. They are
+  directly compatible; no level shifter is needed. (Still: common GND first.)
+
+---
+
+## Wiring: BK-7670 camera
+
+The BK-7670 is a **VGA parallel camera**, not a USB camera and not a modem. Its
+output is an 8-bit (or 10-bit) parallel DVP bus plus I²C (SCCB) control, which
+a Pi Zero 2W does not expose as a user header — the Pi's camera port is **CSI-2**,
+a serial differential interface. **A BK-7670 with bare Dupont pins does not plug
+into the Pi at all.** You have three real options:
+
+1. **Recommended for a working feed:** use a **Pi Camera Module** (CSI, any
+   version) on the camera connector. It is detected automatically and
+   `camera_stream.py` works unchanged.
+2. **Use the BK-7670 only if you have an FPC/breakout board** that converts its
+   parallel DVP output to CSI-2 (a proper "OV7670 → CSI" adapter). Bare modules
+   from eBay do not include this and cannot be driven by the Pi's software
+   stack. Do not attempt to wire it pin-for-pin to the 40-pin header.
+3. **Use a USB camera** if either above is impractical; it appears as
+   `/dev/video0` too.
+
+If you are certain your hardware is a bare **BK-7670 parallel module**, the
+honest statement is: **it cannot be deployed on a Pi Zero 2W without a DVP→CSI
+adapter board**, and this tutorial will not fake a working camera. Use option 1
+for a deployable video path and record the BK-7670 limitation honestly.
+
+> This is the same position as the thesis's "what the documentation says" for
+> the camera: the Pi does not have a parallel-camera port.
+
+---
+
+## Step 1 — Flash Raspberry Pi OS
+
+1. Install Raspberry Pi Imager on the laptop.
+2. Choose **Raspberry Pi OS Lite (64-bit, Bookworm)**.
+3. In the Imager settings (gear icon): set hostname `drone-pi`, enable SSH, set
+   username/password, and put it on your Wi-Fi (or leave Wi-Fi off and use a
+   LAN cable/USB adapter later).
+4. Write to the microSD, insert into the Pi, power from **your external 5 V**.
+5. Find the Pi's IP (`arp -a` on the laptop, or `ping drone-pi.local`).
+
+Log in:
+
+```bash
+ssh pi@drone-pi.local
+```
+
+---
+
+## Step 2 — Update and enable the UART
+
+```bash
+sudo apt update && sudo apt full-upgrade -y
+sudo raspi-config
+```
+
+In `raspi-config`:
+
+- **Interface Options → Serial Port**
+  - "Would you like a login shell to be accessible over serial?" → **No**
+  - "Would you like the serial port hardware to be enabled?" → **Yes**
+- **Interface Options → Camera** → **Yes** (only if you use a CSI camera)
+- **Performance Options → GPU Memory → 128** (only if using a camera)
+
+Exit and reboot.
+
+The reliable PL011 UART must be freed from Bluetooth so that `/dev/serial0`
+points at it:
+
+```bash
+echo 'enable_uart=1'       | sudo tee -a /boot/firmware/config.txt
+echo 'dtoverlay=disable-bt' | sudo tee -a /boot/firmware/config.txt
+sudo systemctl disable --now hciuart
+sudo reboot
+```
+
+After reboot verify:
+
+```bash
+ls -l /dev/serial0        # -> /dev/ttyAMA0  (PL011, stable)
+ls -l /dev/ttyAMA0 /dev/ttyS0
+```
+
+Expected: `/dev/serial0` is a symlink to `/dev/ttyAMA0`. If it points to
+`/dev/ttyS0`, the overlay did not take effect — re-check `config.txt`.
+
+> Why this matters: `ttyS0` is the **mini-UART**, whose baud rate is derived
+> from the CPU core clock. Under dynamic frequency scaling the baud rate
+> drifts. `ttyAMA0` is the PL011, driven by the crystal — stable at 921600.
+> This is thesis Ch. 12, §On the Pi Zero 2W UART.
+
+---
+
+## Step 3 — Set the Pixhawk SERIAL2 parameters (do this from the laptop, not the Pi)
+
+Use **MAVProxy** or **Mission Planner** from the laptop via the SiK radio (the
+running ground link to the Pixhawk). Do **not** try to set these through the Pi
+before the Pi link works.
+
+In MAVProxy (on the laptop), or Mission Planner's Full Parameter List:
+
+```
+SERIAL2_PROTOCOL = 2      # MAVLink2
+SERIAL2_BAUD     = 921    # 921600 baud — must match the Pi
+```
+
+> **Important quirk from the project (thesis Ch. 17):** on this firmware a
+> parameter write is only honoured as **INT32**. If you write `SERIAL2_BAUD` as
+> a REAL32, the write is accepted silently and ignored. MAVProxy and Mission
+> Planner send the right type automatically, but **always read the value back**
+> to confirm:
+>
+> ```
+> param show SERIAL2_BAUD     # must print 921, not 57600 or 57
+> param show SERIAL2_PROTOCOL # must print 2
+> ```
+
+Reboot the Pixhawk (`reboot` in MAVProxy, or power-cycle it) so the new baud
+takes effect.
+
+---
+
+## Step 4 — Install the companion software on the Pi
+
+Copy the project's `pi/` directory to the Pi (or clone the repo on the Pi):
+
+```bash
+sudo apt install -y git python3-venv python3-pip
+git clone <your-fork-url> ~/drone_repos_final        # or copy pi/ over
+cd ~/drone_repos_final/pi
+```
+
+Then run the setup script, passing the **ground station's LTE/VPN IP**:
+
+```bash
+sudo ./setup_pi_companion.sh 10.173.249.142
+```
+
+That script:
+
+1. guarantees `enable_uart=1` and `dtoverlay=disable-bt` (already done above);
+2. builds and installs `mavlink-routerd` from source (needs `git`, `meson`,
+   `ninja`, `gcc`);
+3. writes `/etc/mavlink-router/main.conf` from `router_pi.conf`, with the ground
+   IP substituted;
+4. enables and starts `mavlink-router`.
+
+Reboot once:
+
+```bash
+sudo reboot
+```
+
+On the Pi:
+
+```bash
+systemctl status mavlink-router
+journalctl -u mavlink-router -n 30
+```
+
+Expected: `active (running)`, and a line opening `/dev/serial0 @ 921600`.
+
+---
+
+## Step 5 — Prove the Pixhawk ↔ Pi link (before any LTE claim)
+
+This is the step that you can truly verify on the bench. Install pymavlink on the
+Pi and run the project's verifier — **busy/offline state is printed as SKIP,
+never as PASS**:
+
+```bash
+python3 -m venv ~/pymavlink-venv
+~/pymavlink-venv/bin/pip install pymavlink
+sudo systemctl stop mavlink-router          # free the UART while testing
+~/pymavlink-venv/bin/python ~/drone_repos_final/code/verify_serial2_pi.py /dev/serial0 --baud 921600
+```
+
+It checks four things and exits 0 only if all pass:
+
+1. **RX** — the Pixhawk's HEARTBEAT arrives;
+2. **Identity** — the sender is sysid 1, type `MAV_TYPE_QUADROTOR` (the Pixhawk,
+   not the Pico at 250);
+3. **Stream rates** — telemetry is regular, consistent with 921600;
+4. **TX round trip** — a `PARAM_REQUEST_READ` is answered, proving our frames
+   are parsed.
+
+If it reports **SKIP / "no heartbeat"**, the link is **not** verified — check
+the TX/RX crossing, the common GND, and `SERIAL2_BAUD`.
+
+After it passes, restart the router:
+
+```bash
+sudo systemctl start mavlink-router
+```
+
+(If you do not disable the service first you will see "resource busy" — the
+router holds the same UART.)
+
+---
+
+## Step 6 — Point the router at the ground station
+
+Edit the generated config only if the ground IP changed:
+
+```bash
+sudo nano /etc/mavlink-router/main.conf
+```
+
+The `[UdpEndpoint ground_lte]` block must contain your ground station's
+LTE/VPN address, e.g.:
+
+```
+[UdpEndpoint ground_lte]
+Mode = normal
+Address = 10.173.249.142
+Port = 14550
+```
+
+Apply:
+
+```bash
+sudo systemctl restart mavlink-router
+```
+
+On the **ground station** (the machine running `mavlink-anywhere`, thesis
+Ch. 28), confirm the Pi's stream arrives:
+
+```bash
+# on the ground station
+sudo journalctl -u mavlink-router | tail
+# or with mavproxy:
+mavproxy.py --master=udp:0.0.0.0:14550 --console
+```
+
+The GCS should show the vehicle (sysid 1). If not, the link is **down** — do
+not claim it works; use Step 5's verifier on the Pi and check the ground IP.
+
+---
+
+## Step 7 — Camera (optional, over the same link)
+
+Install OpenCV and run the streamer on the Pi:
+
+```bash
+sudo apt install -y python3-opencv
+python3 ~/drone_repos_final/pi/camera_stream.py       # http://<pi-ip>:8080/
+```
+
+On the ground station, open `http://<pi-lte-ip>:8080/` in a browser. This is
+**video**, not MAVLink, and it shares the LTE/VPN interface but not the port
+(14550 is the router; 8080 is HTTP).
+
+If you use a CSI camera this works as-is. **If `camera_stream.py` reports "camera
+did not open" and you have a bare BK-7670**, see the **BK-7670 camera** section
+above — that hardware cannot be driven without a DVP→CSI adapter.
+
+---
+
+## What this is, and is not
+
+- **Is** the onboard MAVLink companion for the LTE/VPN telemetry path; the
+  router config, setup script, and verifier are the real project code.
+- **Is not** OpenRAN. A Pi is a client (UE), not a base station; it has no RIC,
+  no E2 interface, no xApp. The thesis appendix (sec:app:oran) records that
+  OpenRAN was planned and not built, and why.
+- **Is not** a control link. LTE round-trip time is 34.7 ms; the control loop is
+  2.5 ms. LTE carries telemetry and video only, never flight control.
+- **The BK-7670 is a camera**, not a modem. A bare parallel module needs a
+  DVP→CSI adapter on the Pi; use a CSI camera for a deployable feed.
+
+---
+
+## Troubleshooting quick table
+
+| Symptom                           | Likely cause                        | Check                                              |
+| --------------------------------- | ----------------------------------- | -------------------------------------------------- |
+| `/dev/serial0` points at `ttyS0`  | `disable-bt` overlay missing        | `cat /boot/firmware/config.txt`                    |
+| Verifier: no heartbeat            | TX/RX not crossed, or no common GND | multimeter; swap TX/RX                             |
+| Heartbeat at wrong rate / garbage | baud mismatch                       | `SERIAL2_BAUD` on FC = 921; Pi `--baud 921600`     |
+| "resource busy" on UART           | `mavlink-router` still running      | `sudo systemctl stop mavlink-router` during verify |
+| Router runs, GCS sees nothing     | wrong ground IP in `main.conf`      | Step 6; check routing on the Pi                    |
+| Camera "did not open"             | bare BK-7670 (parallel)             | use CSI camera, or DVP→CSI adapter                 |
+| Pi reboots under load             | powered from Pixhawk 5 V            | use external 5 V ≥ 2.5 A                           |
+
+---
+
+## See also
+
+- Thesis Ch. 12 "The Raspberry Pi Zero 2W companion computer" — UART choice,
+  `ttyS0` vs `ttyAMA0`, c11, c12.
+- Thesis Ch. 17 "The Pi Zero serial link" — `SERIAL2_BAUD=921`, the INT32
+  parameter quirk, the boot-time verifier.
+- Thesis Ch. 28 "The MAVLink router configuration" — the ground half.
+- `code/verify_serial2_pi.py` — the bench verifier.
+- `pi/router_pi.conf`, `pi/setup_pi_companion.sh`, `pi/camera_stream.py`.

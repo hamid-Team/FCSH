@@ -4,6 +4,9 @@ The onboard half of the MAVLink link described in the thesis (Ch. 12, Ch. 17,
 Ch. 28). The Pi carries the flight controller's MAVLink to the ground station
 over LTE/VPN.
 
+> **Step-by-step deployment** (wiring, power, flashing, parameters, verification,
+> camera): see [`DEPLOYMENT_TUTORIAL.md`](DEPLOYMENT_TUTORIAL.md).
+
 ## What this is, and what it is not
 
 **Is:** a Raspberry Pi Zero 2W running `mavlink-routerd`, reading MAVLink from
