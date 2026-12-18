@@ -120,7 +120,8 @@ On the Pi it appears as:
 | `/dev/ttyUSB0` | modem data | PPP / ECM if used |
 | `/dev/ttyUSB1` | modem diagnostics | not used |
 | `/dev/ttyUSB2` | **AT command port** | `AT+CSQ`, `AT+CGDCONT`, SIM check |
-| `usb0` | RNDIS Ethernet (here 192.168.0.100) | network path for MAVLink over LTE |
+| `usb0` | RNDIS Ethernet (here 192.168.0.100) | **no gateway on this firmware — unusable as a path** |
+| `ppp0` | **PPP over `/dev/ttyUSB2`** | **the working LTE path; bring it up with `pi/lte_ppp_setup.sh`** |
 
 Two cautions learned on this aircraft's bench, both real:
 
