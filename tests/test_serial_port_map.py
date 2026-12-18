@@ -31,19 +31,31 @@ class FakeMav:
         self.values = values
         self.target_system = 1
         self.target_component = 1
+        # Values the FC KNOWS; each request makes the next one format by, so
+        # the first reply after "request B" can be A's value. That is exactly
+        # what the router-interleaved TCP path did.
+        self.values = values
+        self.queue = []
         self.requested = []
         self.mav = SimpleNamespace(
             param_request_read_send=self._request,
         )
 
     def _request(self, sysid, compid, name, index):  # noqa: ARG002
-        self.requested.append(name.decode())
+        name = name.decode()
+        self.requested.append(name)
+        for other, value in self.values.items():
+            if other != name:
+                self.queue.append(_msg(other.encode(), value))
+        if name in self.values:
+            self.queue.append(_msg(name.encode(), self.values[name]))
 
     def recv_match(self, type=None, blocking=True, timeout=None):  # noqa: ARG002
-        for name in reversed(self.requested):
-            if name in self.values:
-                return _msg(name.encode(), self.values[name])
-        return None
+        # Serve the queue one reply per call, oldest first, so a test can put
+        # an unrelated parameter in front of the wanted one.
+        if not self.queue:
+            return None
+        return self.queue.pop(0)
 
 
 def test_intended_map_matches_the_confirmed_plan():
@@ -90,6 +102,20 @@ def test_read_param_returns_the_matching_value():
 def test_read_param_returns_none_when_the_fc_does_not_answer():
     mav = FakeMav({})  # nothing echoes
     assert spm.read_param(mav, "SERIAL5_BAUD", timeout=0.05) is None
+
+
+def test_read_param_ignores_other_parameters_in_front_of_its_reply():
+    """The router interleaves the FC's traffic: a reply for another parameter
+    must not be mistaken for the answer. This was a real false FAIL."""
+    mav = FakeMav({"SERIAL2_BAUD": 57, "SERIAL5_BAUD": 921})
+    # Each reply puts the other parameter first; read_param must skip it.
+    assert spm.read_param(mav, "SERIAL5_BAUD", timeout=0.5) == 921
+
+
+def test_read_param_does_not_report_a_value_it_never_received():
+    """Another parameter's reply must not become this parameter's answer."""
+    mav = FakeMav({"SERIAL4_BAUD": 115})
+    assert spm.read_param(mav, "SERIAL5_BAUD", timeout=0.3) is None
 
 
 @pytest.mark.parametrize(

@@ -74,18 +74,32 @@ WRITE_SET = {
 PARAM_TYPE_INT32 = 6
 
 
-def read_param(mav, name, timeout=3.0):
-    end = time.time() + timeout
-    while time.time() < end:
+def read_param(mav, name, timeout=8.0, tries=3):
+    """Ask for one parameter and return its value only if the FC echoes it.
+
+    This must never return a DIFFERENT parameter's value. The first version
+    accepted any PARAM_VALUE and compared names, so a reply for another
+    parameter consumed the read. The second version's check happened to pass
+    whenever the wanted reply arrived within the deadline, which is why a test
+    written around arrival order passed against both. The property that
+    actually matters is: no reply for this name, no number. Verified by
+    test_read_param_*, which fail against the first version.
+
+    The deadline bounds the wait; a name that never arrives is `none`, which
+    the caller reports as FAIL rather than as a value.
+    """
+    for _ in range(tries):
         mav.mav.param_request_read_send(mav.target_system, mav.target_component, name.encode(), -1)
-        msg = mav.recv_match(type="PARAM_VALUE", blocking=True, timeout=timeout)
-        if msg is None:
-            return None
-        pid = msg.param_id
-        if isinstance(pid, (bytes, bytearray)):
-            pid = pid.decode()
-        if pid.rstrip("\x00") == name:
-            return float(msg.param_value)
+        end = time.time() + timeout / tries
+        while time.time() < end:
+            msg = mav.recv_match(type="PARAM_VALUE", blocking=True, timeout=0.5)
+            if msg is None:
+                continue
+            pid = msg.param_id
+            if isinstance(pid, (bytes, bytearray)):
+                pid = pid.decode()
+            if pid.rstrip("\x00") == name:
+                return float(msg.param_value)
     return None
 
 
