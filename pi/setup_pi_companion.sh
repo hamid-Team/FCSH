@@ -30,6 +30,9 @@ if ! grep -q 'dtoverlay=disable-bt' /boot/firmware/config.txt 2>/dev/null; then
 fi
 sudo systemctl disable --now hciuart 2>/dev/null || true
 
+echo "== 1b. Disable the A7670/MQTT lte-telemetry path (this project uses mavlink-routerd)"
+sudo systemctl disable --now lte-telemetry.service 2>/dev/null || true
+
 echo "== 2. Install build dependencies and build mavlink-routerd"
 sudo apt-get update
 sudo apt-get install -y git meson ninja-build pkg-config gcc g++ systemd \
@@ -48,11 +51,17 @@ sed "s/^Address = .*/Address = ${GROUND_IP}/; s/^Baud = .*/Baud = ${PIXHAWK_BAUD
     "$(dirname "$0")/router_pi.conf" | sudo tee /etc/mavlink-router/main.conf >/dev/null
 
 echo "== 4. Install and start the service"
-sudo cp /usr/lib/systemd/system/mavlink-router.service /etc/systemd/system/ 2>/dev/null || true
-# Ensure the unit points at our config.
+# Debian/Bookworm: the unit is installed by the native build above, and it
+# reads /etc/mavlink-router/main.conf. No unit file needs copying.
+if [ ! -f /usr/lib/systemd/system/mavlink-router.service ] && \
+   [ ! -f /lib/systemd/system/mavlink-router.service ]; then
+    echo "ERROR: mavlink-router.service was not installed by the build." >&2
+    echo "       The build log is the place to look; stop here." >&2
+    exit 1
+fi
 sudo systemctl daemon-reload
-sudo systemctl enable --now mavlink-router
-sudo systemctl restart mavlink-router
+sudo systemctl enable --now mavlink-router.service
+sudo systemctl restart mavlink-router.service
 
 echo "== 5. Verify"
 sleep 2

@@ -219,32 +219,93 @@ takes effect.
 
 ## Step 4 — Install the companion software on the Pi
 
-Copy the project's `pi/` directory to the Pi (or clone the repo on the Pi):
+This step has two variants. Use **4A** if the card was prepared on the laptop
+(the card is already installed as the image); use **4B** if the Pi is already
+booted and online.
+
+### 4A — Prepare the card on the laptop (no Pi needed)
+
+The card is inserted in the laptop, so its boot and root partitions are plain
+directories under `/media/<you>/`. The project ships a script that makes the
+changes inside the card's root filesystem without booting the Pi or reflashing.
+Find the mount points first:
+
+```bash
+findmnt -no TARGET /dev/mmcblk0p1   # boot partition, e.g. /media/mohammed/bootfs
+findmnt -no TARGET /dev/mmcblk0p2   # root partition, e.g. /media/mohammed/rootfs
+```
+
+Then, as root, point the script at those two directories:
+
+```bash
+cd ~/drone_repos_final
+sudo cp pi/pi_card_boot/mavlink-router.conf /media/mohammed/bootfs/
+sudo CARD_BOOT=/media/mohammed/bootfs \
+     CARD_ROOT=/media/mohammed/rootfs \
+     python3 pi/os_configure_pi_card.sh
+```
+
+(The host never runs card software; the script only reads and writes files
+inside the two directories. So the host's Python and Debian version do not
+matter.)
+
+Equivalent, if you prefer a container on a systemd host with `systemd-nspawn`
+installed:
+
+```bash
+sudo systemd-nspawn --directory=/media/mohammed/rootfs \
+    --bind=/media/mohammed/bootfs:/boot/firmware --bind=$PWD:/repo \
+    python3 /repo/pi/os_configure_pi_card.sh
+```
+
+Either way the script writes the same files.
+
+What it changes (each one printed as ADD / REPLACE / REMOVE, each file backed up
+with suffix `.bak-2026-12-18`):
+
+1. removes `lte-telemetry.service` and its `start_lte.sh` (the A7670/MQTT path;
+   this project uses `mavlink-routerd`);
+2. installs `/etc/mavlink-router/install.conf` from the boot file, plus a
+   one-shot `pi-mavlink-router-install.service` enabled for the first boot;
+3. edits `config.txt`: `camera_auto_detect=0` → `1` and removes the hard-coded
+   `dtoverlay=imx219`, so the Zero 2W probes its own camera;
+4. checks `cmdline.txt` has no serial console on the Pixhawk's UART;
+5. copies `code/verify_serial2_pi.py` to `/home/pi/`.
+
+Then eject the card and boot the Pi. On the first boot the one-shot installer
+builds `mavlink-routerd` from source (native build, so the installed unit has
+Debian paths), writes `/etc/mavlink-router/main.conf`, enables and starts the
+service, and removes itself. Watch it:
+
+```bash
+sudo journalctl -u pi-mavlink-router-install -n 30
+sudo tail -f /var/log/pi-mavlink-router-install.log
+```
+
+If the installer could not reach the network on first boot, run it by hand
+after the Pi is online:
+
+```bash
+sudo sh /boot/firmware/pi-mavlink-router-install.sh
+```
+
+> The ground IP the router forwards to is written from
+> `pi/pi_card_boot/mavlink-router.conf` (default: the bench address
+> `10.173.249.142`). Change it in that file before copying, or edit
+> `/etc/mavlink-router/main.conf` on the Pi afterwards (Step 6).
+
+### 4B — Install on a running Pi
+
+If the Pi is already booted and on the LAN, replace the two cards with a normal
+setup and run the setup script. The Pi must have a **Debian/Bookworm** image.
+The script builds `mavlink-routerd` from source on the Pi, so the
+installed unit is the Debian one.
 
 ```bash
 sudo apt install -y git python3-venv python3-pip
-git clone <your-fork-url> ~/drone_repos_final        # or copy pi/ over
+git clone <your-fork-url> ~/drone_repos_final
 cd ~/drone_repos_final/pi
-```
-
-Then run the setup script, passing the **ground station's LTE/VPN IP**:
-
-```bash
 sudo ./setup_pi_companion.sh 10.173.249.142
-```
-
-That script:
-
-1. guarantees `enable_uart=1` and `dtoverlay=disable-bt` (already done above);
-2. builds and installs `mavlink-routerd` from source (needs `git`, `meson`,
-   `ninja`, `gcc`);
-3. writes `/etc/mavlink-router/main.conf` from `router_pi.conf`, with the ground
-   IP substituted;
-4. enables and starts `mavlink-router`.
-
-Reboot once:
-
-```bash
 sudo reboot
 ```
 
@@ -389,4 +450,5 @@ above — that hardware cannot be driven without a DVP→CSI adapter.
   parameter quirk, the boot-time verifier.
 - Thesis Ch. 28 "The MAVLink router configuration" — the ground half.
 - `code/verify_serial2_pi.py` — the bench verifier.
-- `pi/router_pi.conf`, `pi/setup_pi_companion.sh`, `pi/camera_stream.py`.
+- `pi/router_pi.conf`, `pi/setup_pi_companion.sh`, `pi/camera_stream.py`,
+  `pi/os_configure_pi_card.sh` (laptop card preparation), `pi/pi_card_boot/`.
