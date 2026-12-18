@@ -41,34 +41,31 @@ MAVLINK_BAUD = int(os.environ.get("MAVLINK_BAUD", 921600))
 CLOUD_HOST = os.environ.get("CLOUD_GCS", "")
 CLOUD_PORT = int(os.environ.get("CLOUD_GCS_PORT", 14550))
 LOCAL_PORT = int(os.environ.get("LOCAL_GCS_PORT", 14551))
-LTE_BIND_IP = os.environ.get("LTE_BIND_IP", "192.168.0.100")
+# Bind to the LTE interface address if given; empty string binds all interfaces
+# (the OS then routes by destination, which is correct for a single dongle).
+LTE_BIND_IP = os.environ.get("LTE_BIND_IP", "")
 
 HEARTBEAT_TIMEOUT_S = float(os.environ.get("HEARTBEAT_TIMEOUT_S", 20))
 PICO_SYSID = 250  # the Pico MRAC node; not the autopilot
 PI_SYSID = 251  # this bridge
 
 
-def pi_to_cloud(mav):
-    if not CLOUD_HOST:
-        print("[!] CLOUD_GCS not set - cloud forwarder disabled")
-        return
-    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    try:
-        sock.bind((LTE_BIND_IP, 0))
-    except OSError:
-        sock.bind(("", 0))
+def forward(mav, cloud_sock, local_sock):
+    """Single reader thread that fans each message out to both destinations.
+
+    A pymavlink connection has exactly one reader. The previous version ran
+    two threads that both called recv_match() on the same connection, so they
+    raced and each stole roughly half the messages -- neither forwarder
+    received everything. One reader, sending to both sockets, is correct.
+    """
     while True:
         msg = mav.recv_match(blocking=True)
-        if msg:
-            sock.sendto(msg.get_msgbuf(), (CLOUD_HOST, CLOUD_PORT))
-
-
-def pi_to_local(mav):
-    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    while True:
-        msg = mav.recv_match(blocking=True)
-        if msg:
-            sock.sendto(msg.get_msgbuf(), ("127.0.0.1", LOCAL_PORT))
+        if msg is None:
+            continue
+        buf = msg.get_msgbuf()
+        if cloud_sock is not None:
+            cloud_sock.sendto(buf, (CLOUD_HOST, CLOUD_PORT))
+        local_sock.sendto(buf, ("127.0.0.1", LOCAL_PORT))
 
 
 def wait_for_autopilot(mav, timeout_s):
@@ -112,18 +109,26 @@ def main():
 
     sysid = hb.get_srcSystem()
     print(
-        f"[+] Heartbeat from sysid {sysid} "
-        f"(type {hb.type}, autopilot {hb.autopilot}) - link is up"
+        f"[+] Heartbeat from sysid {sysid} (type {hb.type}, autopilot {hb.autopilot}) - link is up"
     )
 
     # Tell the autopilot who we are so it streams to a known target.
     mav.target_system = sysid
     mav.target_component = hb.get_srcComponent()
 
-    t1 = threading.Thread(target=pi_to_cloud, args=(mav,), daemon=True)
-    t2 = threading.Thread(target=pi_to_local, args=(mav,), daemon=True)
-    t1.start()
-    t2.start()
+    # One reader, two destinations (see forward()). Bind once per socket.
+    local_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    cloud_sock = None
+    if CLOUD_HOST:
+        cloud_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            cloud_sock.bind((LTE_BIND_IP, 0))
+        except OSError:
+            cloud_sock.bind(("", 0))
+    else:
+        print("[!] CLOUD_GCS not set - cloud forwarder disabled")
+
+    threading.Thread(target=forward, args=(mav, cloud_sock, local_sock), daemon=True).start()
     print("[*] Bridge running. Ctrl+C to stop.")
 
     try:
