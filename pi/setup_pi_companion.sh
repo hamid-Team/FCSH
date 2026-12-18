@@ -2,7 +2,7 @@
 # setup_pi_companion.sh -- turn a Raspberry Pi Zero 2W into the onboard MAVLink
 # companion described in the thesis (Ch. 12, Ch. 17) and Ch. 28.
 #
-#   Pi UART (GPIO14/15, /dev/serial0)  <-crossed TX/RX->  Pixhawk SERIAL2 @921600
+#   Pi UART (GPIO14/15, /dev/serial0)  <-crossed TX/RX->  Pixhawk SERIAL5 @921600 (SERIAL 4/5 connector)
 #   Pi runs mavlink-routerd, reading the UART and forwarding MAVLink to the
 #   ground station over the LTE/VPN interface (pi/router_pi.conf).
 #
@@ -66,7 +66,7 @@ sudo systemctl restart mavlink-router.service
 echo "== 5. Verify"
 sleep 2
 systemctl is-active mavlink-router && echo "   router active"
-echo "   UART:    /dev/serial0 @ ${PIXHAWK_BAUD} (crossed TX/RX, common GND to Pixhawk SERIAL2)"
+echo "   UART:    /dev/serial0 @ ${PIXHAWK_BAUD} (crossed TX/RX, common GND to Pixhawk SERIAL 4/5)"
 echo "   forward: MAVLink -> ${GROUND_IP}:14550 over LTE/VPN"
 echo "   check on the ground station: it should see MAVLink from the Pi"
 echo

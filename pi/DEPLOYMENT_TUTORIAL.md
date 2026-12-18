@@ -56,45 +56,51 @@ and Pixhawk GND are electrically the same node (beep test).
 
 ---
 
-## Wiring: Pi ↔ Pixhawk UART
+## Wiring: Pi ↔ Pixhawk UART (SERIAL 4/5 connector, firmware SERIAL5)
 
-Use the Pixhawk's **SERIAL2** port (this is the project's companion-computer
-port; `SERIAL2_PROTOCOL = 2` = MAVLink, `SERIAL2_BAUD = 921` = 921600 baud). The
-Pixhawk's SERIAL2 pins are:
+The aircraft's port map was fixed on 2026-12-18:
 
-| Pixhawk 2.4.8 pin (SERIAL2) | Signal                                                           |
-| --------------------------- | ---------------------------------------------------------------- |
-| 1 (top)                     | **TX**                                                           |
-| 2                           | **RX**                                                           |
-| 3                           | **CTS** (leave unconnected)                                      |
-| 4                           | **RTS** (leave unconnected)                                      |
-| 5                           | **GND**                                                          |
-| 6                           | **+5 V** (leave unconnected — do **not** power the Pi from here) |
+| Connector | Firmware port | Carries | Setting |
+|---|---|---|---|
+| TELEM 1 | `SERIAL1` | TF-Luna lidar | rangefinder |
+| TELEM 2 | `SERIAL2` | SiK 100 mW radio | MAVLink2 @ **57** (57600) |
+| GPS | `SERIAL3` | GPS | GPS |
+| SERIAL 4/5 | `SERIAL4` | Pico 2W | MAVLink2 @ **115** (115200) |
+| SERIAL 4/5 | `SERIAL5` | **Pi Zero 2W** | MAVLink2 @ **921** (921600) |
+| SERIAL 6 | `SERIAL6` | spare | disabled |
 
-Pi Zero 2W 40-pin header:
+**SERIAL4 and SERIAL5 share one physical connector** ("SERIAL 4/5"). There is
+no separate SERIAL5 socket: the Pi and the Pico both land on that connector,
+each on its own pin set. That is why the Pi is moved here rather than to a
+nonexistent port.
 
-| Pi pin | GPIO   | Signal  |
-| ------ | ------ | ------- |
-| 8      | GPIO14 | **TXD** |
-| 10     | GPIO15 | **RXD** |
-| 6      | GND    | **GND** |
+The connector pins (same layout as TELEM 2, keyed, pin 1 square):
 
-**Cross the data lines:**
+| Pixhawk 2.4.8 pin (SERIAL 4/5) | Signal |
+|---|---|
+| 1 (top) | **TX** |
+| 2 | **RX** |
+| 3 | **CTS** (leave unconnected) |
+| 4 | **RTS** (leave unconnected) |
+| 5 | **GND** |
+| 6 | **+5 V** (leave unconnected — do **not** power the Pi from here) |
 
-| Pi                   | →   | Pixhawk SERIAL2 |
-| -------------------- | --- | --------------- |
-| GPIO14 (pin 8, TXD)  | →   | RX (pin 2)      |
-| GPIO15 (pin 10, RXD) | ←   | TX (pin 1)      |
-| GND (pin 6)          | ↔   | GND (pin 5)     |
+**Cross the data lines** (`GPIO14→pin 2`, `GPIO15←pin 1`, `GND↔pin 5`):
+
+| Pi | → | Pixhawk SERIAL 4/5 |
+|---|---|---|
+| GPIO14 (pin 8, TXD) | → | RX (pin 2) |
+| GPIO15 (pin 10, RXD) | ← | TX (pin 1) |
+| GND (pin 6) | ↔ | GND (pin 5) |
 
 Notes:
 
 - Do **not** connect the Pixhawk's +5 V to the Pi. The Pi has its own supply.
-- Leave CTS/RTS unconnected. Do **not** set hardware flow control on either
-  side; ArduPilot SERIAL2 defaults to none, which matches `mavlink-routerd`'s
-  behavior.
-- The Pi is 3.3 V logic and the Pixhawk 2.4.8 SERIAL2 is 3.3 V logic. They are
-  directly compatible; no level shifter is needed. (Still: common GND first.)
+- Leave CTS/RTS unconnected. ArduPilot `SERIAL5` defaults to no flow control,
+  which matches `mavlink-routerd`.
+- 3.3 V logic on both sides; no level shifter. Common GND first.
+- The device name on the Pi does not change: `/dev/serial0` is the Pi's own
+  PL011 UART, whatever is on the other end of the wire.
 
 ---
 
@@ -188,32 +194,51 @@ Expected: `/dev/serial0` is a symlink to `/dev/ttyAMA0`. If it points to
 
 ---
 
-## Step 3 — Set the Pixhawk SERIAL2 parameters (do this from the laptop, not the Pi)
+## Step 3 — Set the Pixhawk parameters, in the right order
 
-Use **MAVProxy** or **Mission Planner** from the laptop via the SiK radio (the
-running ground link to the Pixhawk). Do **not** try to set these through the Pi
-before the Pi link works.
+Do this from the laptop, over the current radio link. The script
+`code/serial_port_map.py` writes the map and then **reads every value back**;
+`PARAM_SET` must be INT32 because this firmware silently ignores REAL32 writes
+(thesis Ch. 17). Run it from the repo with the SiK on the laptop's USB:
 
-In MAVProxy (on the laptop), or Mission Planner's Full Parameter List:
+```bash
+.venv/bin/python code/serial_port_map.py            # read only: show today's map
+.venv/bin/python code/serial_port_map.py --apply    # write, then read back
+```
+
+It sets:
 
 ```
-SERIAL2_PROTOCOL = 2      # MAVLink2
-SERIAL2_BAUD     = 921    # 921600 baud — must match the Pi
+SERIAL2_PROTOCOL = 2      # TELEM 2: MAVLink2 (SiK)
+SERIAL2_BAUD     = 57     # TELEM 2: 57600 baud (SiK)
+SERIAL4_PROTOCOL = 2      # SERIAL 4/5: MAVLink2 (Pico)
+SERIAL4_BAUD     = 115    # SERIAL 4/5: 115200 baud (Pico)
+SERIAL5_PROTOCOL = 2      # SERIAL 4/5: MAVLink2 (Pi)
+SERIAL5_BAUD     = 921    # SERIAL 4/5: 921600 baud (Pi)
 ```
 
-> **Important quirk from the project (thesis Ch. 17):** on this firmware a
-> parameter write is only honoured as **INT32**. If you write `SERIAL2_BAUD` as
-> a REAL32, the write is accepted silently and ignored. MAVProxy and Mission
-> Planner send the right type automatically, but **always read the value back**
-> to confirm:
->
-> ```
-> param show SERIAL2_BAUD     # must print 921, not 57600 or 57
-> param show SERIAL2_PROTOCOL # must print 2
-> ```
+`SERIAL3` (GPS) is printed but never written: it works, and a wrong GPS value
+would break it.
 
-Reboot the Pixhawk (`reboot` in MAVProxy, or power-cycle it) so the new baud
-takes effect.
+**The migration order matters.** The SiK radio is on the laptop's USB today and
+its other end is not on the Pixhawk at all.
+
+1. Run `--apply`. It writes `SERIAL2 = 57` while the **Pi** still sits on TELEM
+   2; the radio is not on that port yet, so no live link is lost mid-write.
+2. Unplug the Pi from **TELEM 2** and plug the **SiK** into TELEM 2.
+3. Plug the Pi into the **SERIAL 4/5** connector (SERIAL5 is already set).
+4. Reconnect the laptop to the aircraft **through the SiK**, and run the script
+   again without `--apply`. It must print `ALL AS INTENDED`; anything else is a
+   failure to fix before wiring is trusted.
+5. On the Pi, run the verifier (Step 5). That is the link proof.
+
+Boot-time confirmation, in MAVProxy over the SiK:
+
+```
+param show SERIAL2_BAUD       # 57
+param show SERIAL5_PROTOCOL   # 2
+param show SERIAL5_BAUD       # 921
+```
 
 ---
 
@@ -343,7 +368,7 @@ It checks four things and exits 0 only if all pass:
    are parsed.
 
 If it reports **SKIP / "no heartbeat"**, the link is **not** verified — check
-the TX/RX crossing, the common GND, and `SERIAL2_BAUD`.
+the TX/RX crossing, the common GND, and `SERIAL5_BAUD`.
 
 After it passes, restart the router:
 
@@ -434,7 +459,7 @@ above — that hardware cannot be driven without a DVP→CSI adapter.
 | --------------------------------- | ----------------------------------- | -------------------------------------------------- |
 | `/dev/serial0` points at `ttyS0`  | `disable-bt` overlay missing        | `cat /boot/firmware/config.txt`                    |
 | Verifier: no heartbeat            | TX/RX not crossed, or no common GND | multimeter; swap TX/RX                             |
-| Heartbeat at wrong rate / garbage | baud mismatch                       | `SERIAL2_BAUD` on FC = 921; Pi `--baud 921600`     |
+| Heartbeat at wrong rate / garbage | baud mismatch                       | `SERIAL5_BAUD` on FC = 921; Pi `--baud 921600`     |
 | "resource busy" on UART           | `mavlink-router` still running      | `sudo systemctl stop mavlink-router` during verify |
 | Router runs, GCS sees nothing     | wrong ground IP in `main.conf`      | Step 6; check routing on the Pi                    |
 | Camera "did not open"             | bare BK-7670 (parallel)             | use CSI camera, or DVP→CSI adapter                 |
@@ -446,7 +471,8 @@ above — that hardware cannot be driven without a DVP→CSI adapter.
 
 - Thesis Ch. 12 "The Raspberry Pi Zero 2W companion computer" — UART choice,
   `ttyS0` vs `ttyAMA0`, c11, c12.
-- Thesis Ch. 17 "The Pi Zero serial link" — `SERIAL2_BAUD=921`, the INT32
+- Thesis Ch. 17 "The Pi Zero serial link" — `SERIAL2_BAUD=921` (the value that
+  chapter measured; the port moved to SERIAL5 on 2026-12-18, same baud), the INT32
   parameter quirk, the boot-time verifier.
 - Thesis Ch. 28 "The MAVLink router configuration" — the ground half.
 - `code/verify_serial2_pi.py` — the bench verifier.

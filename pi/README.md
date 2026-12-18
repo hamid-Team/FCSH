@@ -27,15 +27,18 @@ link. It is not part of the MAVLink connection.
 
 ## Wiring
 
-| Pi Zero 2W           | Pixhawk SERIAL2 |
-| -------------------- | --------------- |
-| GPIO14 (TXD, pin 8)  | RX              |
-| GPIO15 (RXD, pin 10) | TX              |
-| GND (pin 6)          | GND             |
+| Pi Zero 2W           | Pixhawk SERIAL 4/5 |
+| -------------------- | ------------------ |
+| GPIO14 (TXD, pin 8)  | RX                 |
+| GPIO15 (RXD, pin 10) | TX                 |
+| GND (pin 6)          | GND                |
 
 TX and RX are **crossed**. `/dev/serial0` is the PL011 alias (requires
 `enable_uart=1` and `dtoverlay=disable-bt`, which the setup script sets). The
-Pixhawk `SERIAL2_BAUD` must match (921 = 921600).
+Pixhawk `SERIAL5_BAUD` must match (921 = 921600). The SERIAL 4/5 connector
+carries both SERIAL4 (Pico, 115) and SERIAL5 (this Pi, 921); it is the only
+connector with a SERIAL5. The port map as a whole is written and verified by
+`code/serial_port_map.py`.
 
 ## Install
 
