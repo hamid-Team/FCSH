@@ -92,7 +92,11 @@ def main():
 
     sysid = hb.get_srcSystem()
     compid = hb.get_srcComponent()
-    m.mavlink.srcSystem = PI_SYSID
+    # A pymavlink connection exposes the protocol object as `mav`, not
+    # `mavlink`; the old attribute name raised AttributeError the first time
+    # this ran against a real port. The source system is set so that frames we
+    # send are attributed to the Pi (251), not to the autopilot.
+    m.mav.srcSystem = PI_SYSID
     m.target_system = sysid
     m.target_component = compid
 

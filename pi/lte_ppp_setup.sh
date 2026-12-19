@@ -64,34 +64,57 @@ done
 
 /usr/sbin/pppd call a7670
 
-# Wait for the interface to carry an address (not just to appear), then route
-# ONLY the ground station through it. `ip -br addr show ppp0` exits 0 even
-# when the device is absent, so test for the address itself.
+# Wait for the interface to carry an address (not just to appear).
+# `ip -br addr show ppp0` exits 0 even when the device is absent, so test for
+# the address itself.
 i=0
-PEER_IP=""
+ADDR=""
 while [ $i -lt 45 ]; do
-    PEER_IP=$(ip route show dev ppp0 2>/dev/null | awk '/proto kernel/ {print $1; exit}')
-    [ -n "$PEER_IP" ] && break
+    ADDR=$(ip -4 -br addr show ppp0 2>/dev/null | awk '{for (j=3; j<=NF; j++) if ($j ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/) {print $j; exit}}')
+    [ -n "$ADDR" ] && break
     sleep 1; i=$((i+1))
 done
-if [ -z "$PEER_IP" ]; then
-    echo "FAIL: ppp0 has no peer address after 45 s." >&2
-    echo "  pppd may still be dialling; check: sudo journalctl -u pppd -n 20" >&2
-    echo "  or: sudo tail -20 /var/log/syslog | grep -i pppd" >&2
+if [ -z "$ADDR" ]; then
+    echo "FAIL: ppp0 has no address after 45 s." >&2
+    echo "  pppd may still be dialling; check: sudo journalctl --since -5min | grep pppd" >&2
     exit 1
 fi
 
-PEER_IP=$(ip route show dev ppp0 | awk '/proto kernel/ {print $1; exit}')
-ip route replace "$GROUND_IP" via "$PEER_IP" dev ppp0
 echo "ppp0 up:"
 ip -4 -br addr show ppp0
-echo "route to ground station:"
-ip route get "$GROUND_IP"
 
-# KNOWN GAP (2026-12-18): the ground station address used by the thesis
-# (10.173.249.142) is a ZeroTier address. The route above sends it out of
-# ppp0, but the ZeroTier tunnel does not re-form over LTE on its own here, so
-# ping to that address returns nothing. The LTE path itself is proven:
-#   curl --interface ppp0 https://api.ipify.org  -> 200 (public 24.114.99.112)
-# Closing that gap means letting ZeroTier use ppp0 for its own traffic, which
-# is a VPN configuration change, not a router change.
+# DO NOT pin the ground station address to ppp0.
+#
+# This script used to run
+#     ip route replace $GROUND_IP via <peer> dev ppp0
+# on the theory that the ground route should leave through the cellular
+# interface. That was wrong, and it is what kept the link down: the ground
+# station address is a ZeroTier address, and ZeroTier carries its own UDP path
+# between peers. Forcing the address to one interface fights the overlay's own
+# routing, so every ping through ppp0 failed while the overlay was healthy.
+#
+# Measured 2026-12-19, with the pin in place and then removed:
+#     ping -I ppp0       10.173.249.142 -> 0/3         (pinned to ppp0)
+#     ping -I ztxoodryfo 10.173.249.142 -> 3/3, 41 ms  (overlay's own path)
+#     ping               10.173.249.142 -> 3/3, 23 ms  (pin removed)
+#
+# Any pin left by an older run is removed here, so re-running repairs a machine.
+if ip route show exact "$GROUND_IP" 2>/dev/null | grep -q "dev ppp0"; then
+    ip route del "$GROUND_IP" dev ppp0 2>/dev/null || true
+    echo "removed a stale route that pinned $GROUND_IP to ppp0"
+fi
+
+echo "route to ground station (ZeroTier decides the path):"
+ip route get "$GROUND_IP" 2>/dev/null || true
+
+# The model: LTE provides the bearer, ZeroTier chooses the path. What this
+# script must guarantee is that the bearer exists AND carries traffic.
+printf 'bearer check (curl over ppp0): '
+code=$(curl -s -o /dev/null -w "%{http_code}" --interface ppp0 -m 10 \
+       https://api.ipify.org 2>/dev/null)
+echo "${code:-timeout}"
+if [ "${code:-000}" != "200" ]; then
+    echo "WARNING: ppp0 did not reach the internet (HTTP ${code:-timeout})." >&2
+    echo "         The interface is up but carrying nothing; the supervisor" >&2
+    echo "         will report LOST. Do not describe the link as working." >&2
+fi
