@@ -135,6 +135,12 @@ class MavWorker(QtCore.QThread):
     mission_done = QtCore.pyqtSignal(str)  # result text
     # Per-second aggregates for the deep-dive tab: measured, not simulated.
     telemetry = QtCore.pyqtSignal(dict)
+    # The live pymavlink connection, handed to panels that need to send.
+    linked = QtCore.pyqtSignal(object)
+    # lat/lon/alt for panels that need a position, at the update rate.
+    position = QtCore.pyqtSignal(dict)
+    # GPS fix type from GPS_RAW_INT (0-3+), kept separate from the position.
+    deepdive_fix = QtCore.pyqtSignal(int)
 
     def __init__(self, conn, baud):
         super().__init__()
@@ -173,6 +179,7 @@ class MavWorker(QtCore.QThread):
             self.status.emit("no heartbeat on %s" % self.conn)
             return
         self.status.emit("LINK OK  sys=%d" % hb.get_srcSystem())
+        self.linked.emit(self.master)
         for s in (1, 2, 6, 10, 24, 30):
             try:
                 self.master.mav.request_data_stream_send(
@@ -243,6 +250,10 @@ class MavWorker(QtCore.QThread):
                 elif t == "GPS_RAW_INT":
                     snap["fix"] = msg.fix_type
                     snap["sats"] = msg.satellites_visible
+                    # The fix type comes from this message, not from the
+                    # position message, so it is handed over separately.
+                    if self.deepdive_fix is not None:
+                        self.deepdive_fix.emit(int(msg.fix_type))
                 elif t == "RANGEFINDER":
                     snap["rng"] = msg.distance
                 elif t == "SCALED_PRESSURE":
@@ -250,6 +261,14 @@ class MavWorker(QtCore.QThread):
                 elif t == "GLOBAL_POSITION_INT":
                     snap["lat"] = msg.lat / 1e7
                     snap["lon"] = msg.lon / 1e7
+                    self.position.emit(
+                        {
+                            "lat": snap["lat"],
+                            "lon": snap["lon"],
+                            "alt": msg.alt / 1000.0,
+                            "fix": snap.get("fix", 0),
+                        }
+                    )
                 elif t == "RC_CHANNELS":
                     snap["rc"] = [
                         msg.chan1_raw,
@@ -715,7 +734,11 @@ class ModernGCS(QtWidgets.QMainWindow):
         if HAVE_DEEPDIVE:
             self.deepdive = DeepDiveTab()
             self.worker.telemetry.connect(self.deepdive.set_telemetry)
+            self.worker.position.connect(self.deepdive.set_position)
+            self.worker.deepdive_fix.connect(self.deepdive.set_fix)
+            self.worker.linked.connect(self.deepdive.set_master)
             self._tabs.addTab(self.deepdive, "Deep dive")
+            self.worker.linked.connect(self._link_badge)
         self.worker.start()
 
     def _build(self):
@@ -1124,6 +1147,14 @@ window.setVeh=function(lat,lon){ if(!lat)return; if(window.veh)map.removeLayer(w
     # ---- slots
     def out(self, s):
         self.log.appendPlainText(time.strftime("%H:%M:%S  ") + s)
+
+    def _link_badge(self, master):
+        """Mark the Deep-dive tab when the MAVLink link exists and can send."""
+        if getattr(self, "deepdive", None) is None:
+            return
+        idx = self._tabs.indexOf(self.deepdive)
+        if idx >= 0:
+            self._tabs.setTabText(idx, f"Deep dive [{master.target_system}]")
 
     def on_status(self, s):
         self.link_lbl.setText(s)

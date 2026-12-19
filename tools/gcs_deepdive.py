@@ -22,6 +22,13 @@ import os
 import subprocess
 import time
 
+try:
+    from lte_command import LinkGuard, SendRefused, send_mode, send_setpoint
+
+    HAVE_CMD = True
+except Exception:
+    HAVE_CMD = False
+
 from PyQt5 import QtCore, QtGui, QtWidgets
 
 # MAVLink message classes, by what they are for. Grouping by purpose is what
@@ -101,6 +108,21 @@ def human_bps(bps):
     return f"{bps:.0f} bit/s"
 
 
+TCP_STATE = {
+    "01": "ESTABLISHED",
+    "02": "SYN_SENT",
+    "03": "SYN_RECV",
+    "04": "FIN_WAIT1",
+    "05": "FIN_WAIT2",
+    "06": "TIME_WAIT",
+    "07": "CLOSE",
+    "08": "CLOSE_WAIT",
+    "09": "LAST_ACK",
+    "0A": "LISTEN",
+    "0B": "CLOSING",
+}
+
+
 def tcp_udp_rows():
     """Live TCP/UDP sockets from /proc, filtered to the MAVLink ports.
 
@@ -124,7 +146,9 @@ def tcp_udp_rows():
                                 "proto": proto.upper(),
                                 "lport": lport,
                                 "rport": rport,
-                                "state": p[3],
+                                # /proc/net/udp's last column is not a TCP state;
+                                # printing it raw ("07") reads as a fault.
+                                "state": TCP_STATE.get(p[3], p[3]) if proto == "tcp" else "-",
                             }
                         )
         except OSError:
@@ -183,13 +207,113 @@ def lte_snapshot():
         return {}, "supervisor output was not JSON"
 
 
+def measure_rtt(remote, ground_ip=None, count=5):
+    """Round trip to the ground station over the LTE interface, in ms.
+
+    Runs `ping -I ppp0` on the Pi over ssh and parses the summary. Returns
+    (rtt_ms, error). Uses the same ssh path as the supervisor so there is one
+    way of reaching the Pi, not two.
+
+    The target defaults to LTE_RTT_TARGET when set, else the ground station. The
+    ground station is a VPN address and does not answer until the tunnel runs
+    over LTE, so measuring the *bearer* needs a target that is reachable on the
+    carrier path; measuring the *ground path* is a different question and is
+    reported separately rather than conflated.
+    """
+    ground_ip = ground_ip or os.environ.get("LTE_RTT_TARGET", "10.173.249.142")
+    if not remote:
+        return None, "no LTE_SUPERVISOR_REMOTE: cannot measure the LTE link"
+    cmd = [
+        "ssh",
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "ConnectTimeout=4",
+        remote,
+        "ping",
+        "-I",
+        "ppp0",
+        "-c",
+        str(count),
+        "-W",
+        "2",
+        ground_ip,
+    ]
+    try:
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError) as e:
+        return None, f"{e.__class__.__name__}: {e}"
+    for line in res.stdout.splitlines():
+        if "min/avg/max" in line and "=" in line:
+            with contextlib.suppress(ValueError, IndexError):
+                return float(line.split("=")[1].split("/")[1].strip()), ""
+    return None, "no RTT in ping output (link down?)"
+
+
+def route_on_pi(ground_ip=None):
+    """`ip route get <ground>` as the AIRCRAFT host sees it.
+
+    The panel usually runs on the ground station, where the ground address is
+    local (`dev lo`) and the answer says nothing about the aircraft. This asks
+    the Pi over the same ssh channel the supervisor uses, so the line describes
+    the aircraft's routing rather than the ground host's.
+
+    Returns (text, error). A local panel with no remote configured returns an
+    error saying so, rather than a line that looks meaningful and is not.
+    """
+    ground_ip = ground_ip or os.environ.get("LTE_RTT_TARGET", "10.173.249.142")
+    if not LTE_SUPERVISOR_REMOTE:
+        return "", "no LTE_SUPERVISOR_REMOTE: cannot see the aircraft's routing"
+    cmd = [
+        "ssh",
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "ConnectTimeout=4",
+        LTE_SUPERVISOR_REMOTE,
+        "ip",
+        "-4",
+        "route",
+        "get",
+        ground_ip,
+    ]
+    try:
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=8)
+    except (OSError, subprocess.SubprocessError) as e:
+        return "", f"{e.__class__.__name__}: {e}"
+    for line in res.stdout.splitlines():
+        if line.strip():
+            return line.strip(), ""
+    return "", "no route from the aircraft to the ground host"
+
+
 def at_snapshot(port="/dev/ttyUSB2"):
-    """Ask the modem for its serving-cell state, if this host owns the port."""
+    """Ask the modem for its serving-cell state.
+
+    Uses the same local/remote choice as the supervisor: when the GCS reads the
+    Pi over ssh, at_query must run there too. Deriving it only from the local
+    supervisor path made the cell row say UNAVAILABLE on a working link.
+    """
     helper = os.path.join(os.path.dirname(LTE_SUPERVISOR), "at_query.py")
-    if not os.path.exists(helper):
+    if LTE_SUPERVISOR_REMOTE:
+        cmd = [
+            "ssh",
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=4",
+            LTE_SUPERVISOR_REMOTE,
+            "sudo",
+            "python3",
+            helper,
+            port,
+        ]
+    elif os.path.exists(helper):
+        cmd = ["sudo", "python3", helper, port]
+    else:
         return {}, f"at_query not found at {helper}"
     try:
-        res = subprocess.run(["python3", helper, port], capture_output=True, text=True, timeout=25)
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=25)
     except (OSError, subprocess.SubprocessError) as e:
         return {}, f"{e.__class__.__name__}: {e}"
     cell = {}
@@ -237,6 +361,8 @@ class DeepDiveTab(QtWidgets.QWidget):
         self._rates = {}
         self._bps = 0.0
         self._params = {}
+        self._master = None  # set by the cockpit when a link exists
+        self._pos = {}  # lat/lon/alt from GLOBAL_POSITION_INT
 
         top = QtWidgets.QVBoxLayout(self)
         title = QtWidgets.QLabel("Deep dive -- protocol, network, security")
@@ -303,6 +429,38 @@ class DeepDiveTab(QtWidgets.QWidget):
         self.lte_detail.setMaximumHeight(120)
         ll.addWidget(self.lte_detail, 1, 0, 1, 2)
         grid.addWidget(lte, 2, 0, 1, 2)
+
+        # ---- LTE command channel (setpoints only, guarded)
+        cmd_box = QtWidgets.QGroupBox(
+            "LTE command -- setpoint only, never stick input (2.5 ms loop vs LTE RTT)"
+        )
+        cl = QtWidgets.QGridLayout(cmd_box)
+        self.rtt_label = QtWidgets.QLabel("RTT: no sample")
+        cl.addWidget(self.rtt_label, 0, 0, 1, 3)
+        self.cmd_mode = QtWidgets.QComboBox()
+        self.cmd_mode.addItems(["GUIDED", "LOITER", "RTL", "LAND"])
+        cl.addWidget(QtWidgets.QLabel("mode"), 1, 0)
+        cl.addWidget(self.cmd_mode, 1, 1)
+        self.send_mode_btn = QtWidgets.QPushButton("Request mode")
+        self.send_mode_btn.setEnabled(HAVE_CMD)
+        self.send_mode_btn.clicked.connect(self.do_send_mode)
+        cl.addWidget(self.send_mode_btn, 1, 2)
+        self.sp_label = QtWidgets.QLabel("setpoint: none")
+        cl.addWidget(self.sp_label, 2, 0, 1, 3)
+        self.send_sp_btn = QtWidgets.QPushButton("Send setpoint to current position")
+        self.send_sp_btn.setEnabled(HAVE_CMD)
+        self.send_sp_btn.setToolTip(
+            "Sends the aircraft's own current GPS position with a +1 m altitude: "
+            "a held setpoint, not a movement command."
+        )
+        self.send_sp_btn.clicked.connect(self.do_send_setpoint)
+        cl.addWidget(self.send_sp_btn, 3, 0, 1, 3)
+        self.cmd_log = QtWidgets.QPlainTextEdit()
+        self.cmd_log.setReadOnly(True)
+        self.cmd_log.setMaximumHeight(90)
+        cl.addWidget(self.cmd_log, 4, 0, 1, 3)
+        grid.addWidget(cmd_box, 3, 0, 1, 2)
+        self.guard = LinkGuard() if HAVE_CMD else None
         self._lte_timer = QtCore.QTimer(self)
         self._lte_timer.timeout.connect(self.refresh_lte)
         self._lte_timer.start(5000)
@@ -319,6 +477,43 @@ class DeepDiveTab(QtWidgets.QWidget):
         self._refresh_net()
 
     # ---- inputs from the live link -------------------------------------
+    def set_fix(self, fix):
+        """GPS fix type, kept separately from position.
+
+        Defect fixed: the fix count was read from the same dict as the position,
+        and that dict is only populated by GLOBAL_POSITION_INT, which does not
+        carry it. The label therefore always said "(fix 0)" even on a 3D fix,
+        and a setpoint could be sent on a position with no fix at all.
+        """
+        self._fix = int(fix or 0)
+        self._refresh_setpoint_label()
+
+    def set_position(self, pos):
+        """Latest position, for the setpoint button and its label."""
+        self._pos = pos or {}
+        self._refresh_setpoint_label()
+
+    def _refresh_setpoint_label(self):
+        lat, lon = self._pos.get("lat"), self._pos.get("lon")
+        alt = self._pos.get("alt")
+        fix = getattr(self, "_fix", 0)
+        if not (lat and lon):
+            self.sp_label.setText("setpoint: none -- waiting for a GPS position")
+            return
+        # 3 = 3D fix. A setpoint on anything less is refused, not labelled.
+        if fix < 3:
+            self.sp_label.setText(
+                f"setpoint: BLOCKED -- GPS fix {fix} (need 3), position {lat:.7f}, {lon:.7f}"
+            )
+            return
+        self.sp_label.setText(
+            f"setpoint: ready at {lat:.7f}, {lon:.7f}, {((alt or 0) + 1):.1f} m (fix {fix})"
+        )
+
+    def set_master(self, master):
+        """The live pymavlink connection, handed over once the link is up."""
+        self._master = master
+
     def set_telemetry(self, agg):
         self._last = time.time()
         self._rates = agg.get("rates", {})
@@ -390,7 +585,60 @@ class DeepDiveTab(QtWidgets.QWidget):
             "security": {name: self._params.get(name) for name, _ok, _why in SECURITY_PARAMS},
             "lte": getattr(self, "_lte", {}),
             "serving_cell": getattr(self, "_cell", {}),
+            "rtt": (self.guard.rtt_stats() if HAVE_CMD and self.guard else None),
+            "commands": self.command_history(),
         }
+
+    @staticmethod
+    def _lte_lines(snap, cell, cerr):
+        """The LTE section's text, built from a supervisor snapshot.
+
+        Extracted so the rendering can be tested without a display, and so each
+        line says UNAVAILABLE for its own reason instead of printing a zero.
+        """
+        ppp = snap.get("ppp", {})
+        wifi = snap.get("wifi", {})
+        route = snap.get("route", {})
+        if ppp.get("addressed"):
+            ppp_line = (
+                f"ppp0   address {ppp.get('ip')}   rx {ppp.get('rx', 0)} B   "
+                f"tx {ppp.get('tx', 0)} B"
+            )
+        else:
+            ppp_line = "ppp0   UNAVAILABLE: interface absent or has no address"
+        if wifi.get("addressed"):
+            wifi_line = f"wlan0  address {wifi.get('ip')}"
+        else:
+            wifi_line = f"wlan0  UNAVAILABLE: no address for {wifi.get('name', 'wlan0')}"
+        route_txt = (route.get("text") or "").splitlines()[0] if route.get("text") else ""
+        if " dev lo " in f" {route_txt} " or route_txt.startswith("local "):
+            # The ground address resolved to the loopback: this lookup was made
+            # on the ground host, not the aircraft, and answers nothing.
+            route_txt = ""
+            route.setdefault("error", "ground address is local to this host")
+        # The lookup runs on the host that runs the panel. On the ground
+        # station this describes the ground host, not the aircraft, so the
+        # label says which question it answers.
+        route_line = (
+            f"route from aircraft to ground host: {route_txt}"
+            if route_txt
+            else f"route from aircraft: UNAVAILABLE ({route.get('error') or 'lookup failed'})"
+        )
+        lines = [ppp_line, wifi_line, route_line]
+        if cell:
+            lines.append(
+                "serving cell: band {band}  cell {cell_id}  pcid {pcid}  "
+                "RSRP {rsrp} dBm  RSRQ {rsrq} dB".format(
+                    band=cell.get("band", "-"),
+                    cell_id=cell.get("cell_id", "-"),
+                    pcid=cell.get("pcid", "-"),
+                    rsrp=cell.get("rsrp", "-"),
+                    rsrq=cell.get("rsrq", "-"),
+                )
+            )
+        else:
+            lines.append(f"serving cell: UNAVAILABLE ({cerr or 'no serving-cell reply'})")
+        return lines
 
     def refresh_lte(self):
         """Update the LTE section from the supervisor, once per tick."""
@@ -406,31 +654,92 @@ class DeepDiveTab(QtWidgets.QWidget):
         colour = {"HEALTHY": "#1e8449", "LOST": "#c0392b", "NO_PATH": "#a04000"}.get(st, "#555")
         self.lte_state.setText(f"state: {st}  ({snap.get('why', '')})")
         self.lte_state.setStyleSheet(f"color:{colour}")
-        ppp = snap.get("ppp", {})
-        wifi = snap.get("wifi", {})
-        route = snap.get("route", {})
         cell, cerr = at_snapshot()
         self._cell = cell
-        lines = [
-            f"ppp0   address {ppp.get('ip') or '-'}   "
-            f"rx {ppp.get('rx', 0)} B   tx {ppp.get('tx', 0)} B",
-            f"wlan0  address {wifi.get('ip') or '-'}",
-            f"ground route: {route.get('text', '-').splitlines()[0] if route.get('text') else '-'}",
-        ]
-        if cell:
-            lines.append(
-                "serving cell: band {band}  cell {cell_id}  pcid {pcid}  "
-                "RSRP {rsrp} dBm  RSRQ {rsrq} dB".format(
-                    band=cell.get("band", "-"),
-                    cell_id=cell.get("cell_id", "-"),
-                    pcid=cell.get("pcid", "-"),
-                    rsrp=cell.get("rsrp", "-"),
-                    rsrq=cell.get("rsrq", "-"),
-                )
-            )
-        else:
-            lines.append(f"serving cell: UNAVAILABLE ({cerr})")
+        # Ask the aircraft host, not this one. When both run on the Pi the
+        # local answer is already right; when the panel is on the ground
+        # station it is not, and this replaces it.
+        if LTE_SUPERVISOR_REMOTE:
+            route_txt, rerr = route_on_pi()
+            snap = dict(snap)
+            snap["route"] = {"text": route_txt, "error": rerr}
+        lines = self._lte_lines(snap, cell, cerr)
         self.lte_detail.setPlainText("\n".join(lines))
+        self._sample_rtt(snap)
+
+    def _sample_rtt(self, snap):
+        """Add one RTT sample from the live link, and show the guard's view."""
+        if not HAVE_CMD:
+            self.rtt_label.setText("RTT: guard unavailable (tools/lte_command.py)")
+            return
+        remote = LTE_SUPERVISOR_REMOTE
+        if snap.get("state") != "HEALTHY":
+            self.rtt_label.setText("RTT: not measured, LTE not HEALTHY")
+            return
+        ms, err = measure_rtt(remote)
+        if ms is None:
+            self.rtt_label.setText(f"RTT: UNAVAILABLE ({err})")
+            return
+        self.guard.add_sample(ms)
+        st = self.guard.rtt_stats()
+        allowed, why = self.guard.check("mode")
+        self.rtt_label.setText(
+            f"RTT {ms:.0f} ms  mean {st['mean']:.0f}  max {st['max']:.0f}  "
+            f"jitter {st['jitter']:.0f}  n={st['n']}  -> "
+            f"{'COMMANDS ALLOWED' if allowed else 'COMMANDS BLOCKED'}"
+        )
+        self.rtt_label.setStyleSheet("color:#1e8449" if allowed else "color:#c0392b")
+        if not allowed:
+            self.rtt_label.setToolTip(why)
+
+    def _log_cmd(self, line):
+        self.cmd_log.appendPlainText(line)
+
+    def command_history(self):
+        """The guard's per-command record, for the export and the log."""
+        if not (HAVE_CMD and self.guard):
+            return []
+        return list(self.guard.history)
+
+    def do_send_mode(self):
+        if not (HAVE_CMD and self._master):
+            self._log_cmd("REFUSED: no MAVLink connection in this panel")
+            return
+        name = self.cmd_mode.currentText()
+        try:
+            self.guard.send("mode", lambda: send_mode(self._master, name))
+            self._log_cmd(f"SENT mode {name}")
+        except SendRefused as e:
+            self._log_cmd(f"REFUSED mode {name}: {e}")
+        except Exception as e:
+            self._log_cmd(f"FAILED mode {name}: {e.__class__.__name__}: {e}")
+
+    def do_send_setpoint(self):
+        """Hold the aircraft where it is: its own position, +1 m altitude."""
+        if not (HAVE_CMD and self._master):
+            self._log_cmd("REFUSED: no MAVLink connection in this panel")
+            return
+        lat = self._pos.get("lat")
+        lon = self._pos.get("lon")
+        alt = self._pos.get("alt")
+        if lat is None or lon is None or not lat or not lon:
+            self._log_cmd("REFUSED: no GPS position yet")
+            return
+        if getattr(self, "_fix", 0) < 3:
+            self._log_cmd(
+                f"REFUSED: GPS fix {self._fix} is below 3; a setpoint on an "
+                "unfixed position could command the aircraft to a wrong place"
+            )
+            return
+        try:
+            self.guard.send(
+                "setpoint", lambda: send_setpoint(self._master, lat, lon, (alt or 0) + 1.0)
+            )
+            self._log_cmd(f"SENT setpoint {lat:.7f}, {lon:.7f}, {(alt or 0) + 1:.1f} m")
+        except SendRefused as e:
+            self._log_cmd(f"REFUSED setpoint: {e}")
+        except Exception as e:
+            self._log_cmd(f"FAILED setpoint: {e.__class__.__name__}: {e}")
 
     def export_json(self):
         import json
