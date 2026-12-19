@@ -287,6 +287,87 @@ def route_on_pi(ground_ip=None):
     return "", "no route from the aircraft to the ground host"
 
 
+LINK_CSV = "/var/log/lte_link.csv"
+
+
+def link_history(limit=720):
+    """Recent link-history rows, from the aircraft host.
+
+    The logger writes one CSV row per sample on the Pi. Reading it here is what
+    turns "the link is 38 ms now" into "the link degraded before it dropped".
+    Returns (rows, error); rows are dicts with numeric fields already parsed.
+    """
+    if LTE_SUPERVISOR_REMOTE:
+        cmd = [
+            "ssh",
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=4",
+            LTE_SUPERVISOR_REMOTE,
+            "sudo",
+            "tail",
+            "-n",
+            str(limit),
+            LINK_CSV,
+        ]
+    elif os.path.exists(LINK_CSV):
+        cmd = ["tail", "-n", str(limit), LINK_CSV]
+    else:
+        return [], f"no link history at {LINK_CSV}"
+    try:
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError) as e:
+        return [], f"{e.__class__.__name__}: {e}"
+    if not res.stdout.strip():
+        return [], "link history is empty (is link_logger.py running?)"
+    rows = []
+    for line in res.stdout.strip().splitlines():
+        parts = line.split(",")
+        if len(parts) < 10 or parts[0] == "t":
+            continue
+        rows.append(
+            {
+                "t": parts[0],
+                "state": parts[1],
+                "ppp_ip": parts[2],
+                "rtt": _num(parts[3]),
+                "jitter": _num(parts[4]),
+                "rsrp": _num(parts[5]),
+                "band": parts[7],
+                "rate": _num(parts[9]),
+            }
+        )
+    return rows, ""
+
+
+def _num(s):
+    try:
+        return float(s)
+    except (TypeError, ValueError):
+        return None
+
+
+def history_summary(rows):
+    """Describe a link history: state counts, RTT spread, RSRP spread."""
+    if not rows:
+        return {"n": 0}
+    states = {}
+    for r in rows:
+        states[r["state"]] = states.get(r["state"], 0) + 1
+    rtts = sorted(r["rtt"] for r in rows if r["rtt"] is not None)
+    rsrps = [r["rsrp"] for r in rows if r["rsrp"] is not None]
+    out = {"n": len(rows), "states": states, "first": rows[0]["t"], "last": rows[-1]["t"]}
+    if rtts:
+        out["rtt_mean"] = sum(rtts) / len(rtts)
+        out["rtt_p95"] = rtts[min(len(rtts) - 1, int(len(rtts) * 0.95))]
+        out["rtt_max"] = rtts[-1]
+    if rsrps:
+        out["rsrp_mean"] = sum(rsrps) / len(rsrps)
+        out["rsrp_min"] = min(rsrps)
+    return out
+
+
 def at_snapshot(port="/dev/ttyUSB2"):
     """Ask the modem for its serving-cell state.
 
@@ -587,6 +668,7 @@ class DeepDiveTab(QtWidgets.QWidget):
             "serving_cell": getattr(self, "_cell", {}),
             "rtt": (self.guard.rtt_stats() if HAVE_CMD and self.guard else None),
             "commands": self.command_history(),
+            "link_history_summary": history_summary(getattr(self, "_history", [])),
         }
 
     @staticmethod
@@ -625,6 +707,16 @@ class DeepDiveTab(QtWidgets.QWidget):
             else f"route from aircraft: UNAVAILABLE ({route.get('error') or 'lookup failed'})"
         )
         lines = [ppp_line, wifi_line, route_line]
+        hist = snap.get("history")
+        if hist:
+            st = ", ".join(f"{k} {v}" for k, v in sorted(hist.get("states", {}).items()))
+            spread = ""
+            if "rtt_p95" in hist:
+                spread = (
+                    f"  RTT mean {hist['rtt_mean']:.0f} p95 {hist['rtt_p95']:.0f} "
+                    f"max {hist['rtt_max']:.0f} ms"
+                )
+            lines.append(f"history: {hist['n']} samples ({st}){spread}")
         if cell:
             lines.append(
                 "serving cell: band {band}  cell {cell_id}  pcid {pcid}  "
@@ -663,6 +755,11 @@ class DeepDiveTab(QtWidgets.QWidget):
             route_txt, rerr = route_on_pi()
             snap = dict(snap)
             snap["route"] = {"text": route_txt, "error": rerr}
+        rows, herr = link_history(200)
+        self._history = rows
+        if rows:
+            snap = dict(snap)
+            snap["history"] = history_summary(rows)
         lines = self._lte_lines(snap, cell, cerr)
         self.lte_detail.setPlainText("\n".join(lines))
         self._sample_rtt(snap)

@@ -1,0 +1,20 @@
+# udev rule: bring the LTE modem back when it appears or is removed.
+#
+# The A7670 on this airframe drops off USB. The supervisor it calls does two
+# different things depending on what it finds: it switches a module that
+# enumerated as storage into serial mode, and it redials PPP when the ports
+# return. Both are safe to run more than once; running it on removal is what
+# lets the recovery happen immediately rather than at the next timer tick.
+#
+# Install (on the Pi):
+#   sudo cp pi/99-a7670-recover.rules /etc/udev/rules.d/
+#   sudo udevadm control --reload-rules
+#
+# The flock prevents a burst of events (a module can re-enumerate several
+# times in one second) from starting several supervisors at once.
+
+ACTION=="add", SUBSYSTEM=="usb", ATTRS{idVendor}=="1e0e", \
+  RUN+="/usr/bin/flock -n /tmp/a7670.lock /usr/bin/python3 /home/pi/FCSH/pi/modem_supervisor.py --recover"
+
+ACTION=="remove", SUBSYSTEM=="usb", ATTRS{idVendor}=="1e0e", \
+  RUN+="/usr/bin/flock -n /tmp/a7670.lock /usr/bin/sh -c 'sleep 3; /usr/bin/python3 /home/pi/FCSH/pi/modem_supervisor.py --recover'"
