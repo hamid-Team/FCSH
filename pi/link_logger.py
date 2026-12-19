@@ -94,7 +94,9 @@ def cell_and_band():
             except ValueError:
                 continue
             return c
-    return ""
+    # No parsed cell: return an empty dict, not an empty string, so the
+    # caller's .get() works. (Returning "" crashed the first real sample.)
+    return {}
 
 
 def throughput(iface="ppp0"):
@@ -127,6 +129,8 @@ def sample(with_rate=False):
     state = "OK" if _route_ip("ppp0") else "NO_PATH"
     mean, jit = rtt() if state == "OK" else ("", "")
     c = cell_and_band() if os.path.exists("/dev/ttyUSB2") else {}
+    if not isinstance(c, dict):
+        c = {}
     return {
         "t": time.strftime("%Y-%m-%dT%H:%M:%S"),
         "state": state,

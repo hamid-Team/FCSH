@@ -76,6 +76,23 @@ def test_empty_field_means_not_measured_not_zero():
     assert parts[5] == ""  # rsrp_dbm empty, not "0"
 
 
+def test_sample_survives_a_modem_that_does_not_answer(monkeypatch):
+    """The first live sample on the Pi crashed here; the laptop test missed it."""
+    monkeypatch.setattr(link_logger, "_route_ip", lambda iface: "")
+    monkeypatch.setattr(link_logger.os.path, "exists", lambda p: True)
+    monkeypatch.setattr(link_logger, "cell_and_band", lambda: "")
+    row = link_logger.sample()
+    assert row["state"] == "NO_PATH"
+    assert row["rsrp_dbm"] == ""
+
+
+def test_cell_and_band_returns_a_dict_when_the_modem_is_quiet(monkeypatch):
+    monkeypatch.setattr(
+        link_logger, "run", lambda *a, **k: link_logger.subprocess.CompletedProcess(a, 1, "", "")
+    )
+    assert link_logger.cell_and_band() == {}
+
+
 def test_summary_reports_spread_not_a_single_value(tmp_path):
     p = tmp_path / "link.csv"
     with open(p, "w", newline="") as f:
