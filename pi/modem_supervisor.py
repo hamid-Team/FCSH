@@ -84,6 +84,12 @@ def at_answers():
         return False
     try:
         a = termios.tcgetattr(fd)
+    except termios.error:
+        # Not a terminal (a plain file, or the port vanished between open and
+        # configure). That is "cannot ask the modem", not a crash.
+        os.close(fd)
+        return False
+    try:
         a[0] = 0
         a[1] = 0
         a[2] = termios.CREAD | termios.CLOCAL | termios.CS8
@@ -93,7 +99,19 @@ def at_answers():
         a[6][termios.VTIME] = 10
         termios.tcsetattr(fd, termios.TCSANOW, a)
         termios.tcflush(fd, termios.TCIOFLUSH)
-        os.write(fd, b"AT\r")
+        # The port is opened O_NONBLOCK so that read() can time out. Writing on
+        # an O_NONBLOCK fd can raise BlockingIOError when the modem's buffer is
+        # full, so the write is retried briefly instead of crashing the check.
+        payload = b"AT\r"
+        deadline = time.time() + 1.0
+        while payload:
+            try:
+                n = os.write(fd, payload)
+                payload = payload[n:]
+            except BlockingIOError:
+                if time.time() > deadline:
+                    return False
+                time.sleep(0.05)
         out = b""
         end = time.time() + 2.0
         while time.time() < end:

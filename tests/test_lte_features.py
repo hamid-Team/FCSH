@@ -66,6 +66,31 @@ def test_healthy_modem_does_nothing():
     assert "nothing to do" in detail
 
 
+def test_at_answers_survives_a_full_write_buffer(monkeypatch, tmp_path):
+    """os.write on an O_NONBLOCK fd raised BlockingIOError on the real Pi."""
+    import os
+    import pty
+
+    # A real pseudo-terminal: termios needs a tty, not a plain file.
+    master, slave = pty.openpty()
+    monkeypatch.setattr(ms, "AT_PORT", os.ttyname(slave))
+    calls = {"n": 0}
+
+    def flaky_write(fd, payload):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise BlockingIOError(11, "busy")
+        return len(payload)
+
+    monkeypatch.setattr(ms.os, "write", flaky_write)
+    # No reader, so no "OK"; the point is that it returns False, not raises.
+    try:
+        assert ms.at_answers() is False
+    finally:
+        os.close(master)
+        os.close(slave)
+
+
 # ---------------------------------------------------------------- history
 def test_empty_field_means_not_measured_not_zero():
     """A quiet modem must not be recorded as RSRP 0 dBm."""
