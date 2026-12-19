@@ -287,8 +287,312 @@ through the working TCP feed rather than through a configured
 routing principle, which the measurements above establish.
 \end{note}
 
-\section{An in-house ground station}\label{sec:gcs}
+\section{The cellular bearer: from modem to a routed interface}
+\label{sec:pi-lte}
 
+The routing above moves MAVLink between a host and a network. It says nothing
+about the network itself. This section records the other half: bringing a
+cellular modem up on the companion computer and making it a usable egress for
+one destination, on the aircraft, with the states read from the modem rather
+than assumed. It is the first time in this project that a cellular bearer has
+been established by measurement rather than by argument.
+
+\subsection{The device, named correctly}
+
+The device carried as ``BK-7670'' is an AND Technologies breakout of a
+\emph{SIMCom A7670} category-1 LTE module. It is not a camera, and it is not a
+parallel sensor: the earlier chapters that described it as one were wrong, and
+the correction is recorded at the end of this section. What matters here is its
+architecture, which is ordinary for a category-1 modem:
+
+\begin{itemize}[itemsep=2pt]
+  \item a baseband and RF front end that attach to the operator network, hold a
+        packet-data protocol (PDP) context, and are addressed by the operator;
+  \item three USB serial interfaces exposed through the Linux \texttt{option}
+        driver: two data/diagnostic ports and one AT interpreter;
+  \item a vendor-supplied \emph{RNDIS} Ethernet function, which in principle
+        presents the modem as a network card to the host.
+\end{itemize}
+
+The last item is the one a designer is tempted to rely on, because it needs no
+dialling. It is also the one that failed here, and for an instructive reason.
+
+\subsection{Theory: what ``attached'' has to mean before IP can flow}
+
+Three independent layers have to succeed, and a modem can report success at one
+while failing the next. They are worth naming separately because the failure
+signatures are different:
+
+\begin{enumerate}[itemsep=3pt]
+  \item \textbf{Registration} is the radio's attachment to a cell. A module can
+        be registered for circuit-switched service and still refuse packet
+        service, so registration alone proves only that the antenna sees a
+        network.
+  \item \textbf{PDP activation} is the creation of a packet bearer towards an
+        access point name, and it is what assigns the address the operator will
+        route to. A context can be \emph{defined} without being
+        \emph{active}; the distinction is exactly the difference between
+        ``there is an address configured'' and ``there is an address''.
+  \item \textbf{Link-layer transport} is how the host reaches that address. Over
+        a serial modem it is usually PPP: the host runs \texttt{pppd}, the
+        modem answers a dial and negotiates Internet Protocol Control Protocol,
+        and the operator's address is placed on a point-to-point interface.
+\end{enumerate}
+
+Category-1 modems are not always able to combine the third step with RNDIS: the
+RNDIS function is a firmware option, and where it is present it is configured by
+a vendor AT command. Where that command does not exist on a given build, the
+Ethernet interface enumerates, receives a private address from the modem, and
+has \emph{no gateway}, so it forwards nothing while looking healthy in an
+interface listing. This is the trap that cost time on this aircraft, and its
+measured signature is in \S\ref{sec:pi-lte-traps}.
+
+\subsection{The modem's own state, read rather than assumed}
+
+Before any host-side work, the modem was asked directly for its state over the
+AT interpreter. Every line below is a reply, not an expectation:
+
+\begin{lstlisting}[style=sh, caption={AT interrogation of the A7670 on \texttt{/dev/ttyUSB2}. Replies abbreviated only where marked.}]
+AT            -> OK
+ATI           -> SIMCOM INCORPORATED
+                 Model: A7670SA-LASA   Revision: V1.11.2
+                 IMEI: 869412076718086
+AT+CPIN?      -> +CPIN: READY
+AT+CSQ        -> +CSQ: 19,99
+AT+CGATT?     -> +CGATT: 1
+AT+CGPADDR=1  -> +CGPADDR: 1,10.177.205.82
+AT+CEREG?     -> +CEREG: 0,1
+AT+CGACT?     -> +CGACT: 1,1        (+CGACT: 2,0 for every other context)
+AT+COPS?      -> +COPS: 0,2,"302720",7
+AT+CGDCONT?   -> +CGDCONT: 1,"IP","ltemobile.apn","10.177.205.82",0,0,,,, ...
+
+AT+HTTPACTION=0 -> OK
+                 +HTTPACTION: 0,200,13
+\end{lstlisting}
+
+Read against the three layers of the previous subsection, each line answers one
+of them, and the last line is the decisive one:
+
+\begin{itemize}[itemsep=2pt]
+  \item \texttt{+CPIN: READY} and \texttt{+CSQ: 19,99} show a subscriber
+        identity module that is present, unlocked, and seeing a usable signal;
+        the second field of \texttt{CSQ} is the channel error rate, and 99
+        there means ``not known'', which is normal before an active
+        connection.
+  \item \texttt{+CEREG: 0,1} is registration with the packet-switched domain on
+        the EPS network, and \texttt{+COPS: ... ,7} reports radio access
+        technology 7, which is LTE. The network code \texttt{302720} is the
+        operator the subscriber is attached to.
+  \item \texttt{+CGATT: 1} means the module is attached for packet service, and
+        \texttt{+CGACT: 1,1} means context 1 is \emph{active}, not merely
+        defined. \texttt{+CGPADDR} then reports the address the operator bound
+        to it: \texttt{10.177.205.82}.
+  \item \texttt{AT+HTTPACTION=0} is not a host test at all. It makes the
+        \emph{module} perform an HTTP GET over its own stack. The reply
+        \texttt{0,200,13} is method~0, status~200, thirteen bytes of body. In
+        one line it proves the whole cellular path --- radio, bearer, routing,
+        network address translation, and a server on the public internet ---
+        working inside the modem, with the host computer entirely uninvolved.
+\end{itemize}
+
+That last test is worth keeping as a habit. It separates ``the modem is broken''
+from ``the host's interface is misconfigured'' without ambiguity, and it is the
+first thing to run when a cellular interface appears up but carries nothing.
+
+\subsection{Transport choice: PPP, because this build has no RNDIS control}
+
+The RNDIS function enumerated as \texttt{usb0} with the address
+\texttt{192.168.0.100}, and the kernel reported it \texttt{LOWER\_UP}. It
+carried nothing:
+\begin{lstlisting}[style=sh, caption={RNDIS enumerated and unusable.}]
+$ ip route show dev usb0
+192.168.0.0/24 proto kernel scope link src 192.168.0.100 metric 100
+$ ping -I usb0 -c2 8.8.8.8     -> 0 received, 100% packet loss
+$ curl --interface usb0 ...    -> 000
+\end{lstlisting}
+There is no default route and no gateway on that interface, so there is no next
+hop. The vendor command that would bind the RNDIS data path does not exist on
+this firmware:
+
+\begin{lstlisting}[style=sh]
+AT+USBNET?    -> ERROR      AT+USBNET=?  -> ERROR
+AT+GTRNDIS?   -> ERROR      AT+USBMODE?  -> ERROR
+\end{lstlisting}
+
+With the Ethernet path unavailable, the serial path was used, which is the
+standard method for these modules. The dial is a short chat script and a peer
+file; the mechanism is the same PPP that a dial-up terminal used:
+
+\begin{lstlisting}[style=sh, caption={\texttt{/etc/ppp/a7670-chat}. \texttt{ATZ} is deliberately absent: this firmware answers it with \texttt{ERROR}.}]
+ABORT 'BUSY'
+ABORT 'NO ANSWER'
+ABORT 'ERROR'
+ABORT 'NO CARRIER'
+'' AT
+OK ATE0
+OK 'AT+CGDCONT=1,"IP","ltemobile.apn"'
+OK ATD*99#
+CONNECT ''
+\end{lstlisting}
+
+The commands carry the standard meanings: \texttt{ATE0} turns off command
+echo, \texttt{AT+CGDCONT} defines context 1 with its access point name, and
+\texttt{ATD*99\#} is the universal request to enter data mode. \texttt{CONNECT}
+is the modem handing the port to PPP.
+
+The peer file is where the routing decision lives:
+
+\begin{lstlisting}[style=sh, caption={\texttt{/etc/ppp/peers/a7670}. \texttt{defaultroute} and \texttt{replacedefaultroute} are absent on purpose.}]
+/dev/ttyUSB2 115200
+noauth
+noipdefault
+usepeerdns
+persist
+maxfail 0
+holdoff 10
+connect '/usr/sbin/chat -v -s -S -f /etc/ppp/a7670-chat'
+\end{lstlisting}
+
+\texttt{noauth} is correct because the operator authenticates the subscriber by
+the module's identity, not by a password the host supplies;
+\texttt{usepeerdns} takes the operator's resolvers; \texttt{persist} with
+\texttt{maxfail 0} re-dials forever rather than giving up, which is what a
+link on a moving aircraft needs. The absence of \texttt{defaultroute} is a
+deliberate safety choice explained in \S\ref{sec:pi-lte-traps}.
+
+\subsection{Measured result}
+
+The negotiation is visible, and it is worth reading because it shows the
+operator assigning the address rather than the host assuming it:
+
+\begin{lstlisting}[style=sh, caption={Negotiation excerpt from \texttt{pppd} with \texttt{debug}.}]
+send (ATD*99#^M)   expect (CONNECT)   -- got it
+sent [LCP ConfReq <asyncmap 0x0> <magic 0x921bedf0>]
+rcvd [LCP ConfReq <auth pap> <magic 0x23ca672a>]
+rcvd [LCP ConfAck <magic 0x921bedf0>]
+sent [IPCP ConfReq <addr 0.0.0.0> <ms-dns1 0.0.0.0> <ms-dns2 0.0.0.0>]
+rcvd [IPCP ConfRej <compress VJ 0f 01>]
+sent [IPCP ConfReq id=0x2 <addr 0.0.0.0> <ms-dns1 0.0.0.0> <ms-dns2 0.0.0.0>]
+rcvd [IPCP ConfNak id=0x2 <addr 10.177.205.82> <ms-dns1 64.71.255.254> <ms-dns2 64.71.255.253>]
+local  IP address 10.177.205.82
+remote IP address 10.64.64.64
+\end{lstlisting}
+
+Two details are technical rather than incidental. The host opens by proposing
+address \texttt{0.0.0.0}, which is the PPP convention for ``I have no address,
+give me one'', and the modem answers with a \emph{negative acknowledgement}
+carrying the address it has decided on. And the modem rejects the host's
+proposal to use Van Jacobson header compression, so the link settles on
+uncompressed IP. Both are ordinary, and both are visible only because the
+negotiation was logged.
+
+The interface that results, and what the host can do through it, was measured
+directly:
+
+\begin{lstlisting}[style=sh, caption={The bearer as a routed interface.}]
+$ ip -4 -br addr show ppp0
+ppp0   UNKNOWN   10.177.205.82 peer 10.64.64.64/32
+$ curl -s --interface ppp0 https://api.ipify.org
+24.114.97.213
+$ ip route
+default via 10.0.0.1 dev wlan0 proto dhcp src 10.0.0.161 metric 100
+$ ip route get 10.173.249.142
+10.173.249.142 via 10.64.64.64 dev ppp0 src 10.177.205.82
+\end{lstlisting}
+
+The first line is the point-to-point interface holding the operator's address.
+The second shows an HTTP request leaving by that interface and returning 200,
+with a \emph{carrier} address as the public identity --- not the local network's.
+The third and fourth lines together are the design: Wi-Fi remains the default
+route, so ordinary traffic is unaffected, and only the ground station's
+address is sent out of the cellular interface. This is the routing statement
+Chapter~\ref{ch:theory-link} asks for in principle: a cellular link carries one
+destination, deliberately, and nothing else is allowed to drift onto it.
+
+\subsection{The three faults found, and what each teaches}
+\label{sec:pi-lte-traps}
+
+Everything above took three attempts, and the failures are more instructive
+than the success.
+
+\paragraph{A dead interface that looked alive.} The RNDIS
+interface reported \texttt{LOWER\_UP} and held an address while forwarding
+nothing, because it had no gateway. An interface being \emph{up} is a
+link-layer fact, and it says nothing about whether there is a next hop. The
+lesson is to test with traffic through the specific interface, not with an
+address listing:
+
+\begin{lstlisting}[style=sh]
+ping -I usb0 -c2 8.8.8.8      # names the interface; 0 received is the answer
+\end{lstlisting}
+
+\paragraph{A modem that took over the default route.} The peer file was first
+written with \texttt{defaultroute}, which installs a default route on
+\texttt{ppp0}. Every name lookup on the computer then went to resolvers reached
+over the cellular link, and when those stalled, \emph{every} lookup on the
+machine failed --- the symptom looked like broken networking, not like a routing
+mistake. The same fault had already occurred with the RNDIS interface, whose
+metric outranked Wi-Fi's. A cellular interface must not become the default on a
+computer that has another working path; it should carry a route to the
+destination it exists for. The same rule applies to the metric: a modem profile
+with a lower metric than Wi-Fi wins every comparison, and its
+\texttt{ipv4.never-default yes} setting exists to prevent exactly that.
+
+\paragraph{A modem that stops answering.} After a session of roughly
+thirty-four minutes, the AT interpreter stopped replying on all three serial
+ports while the module remained enumerated on the bus. The module had hung, and
+no host-side command recovered it: a USB authorisation toggle detached the
+\texttt{option} driver and removed the ports entirely, after which a power cycle
+was the only recovery. Two lessons: log the connection duration, because a
+long-lived session before a hang is a signature worth recognising; and recover a
+hung USB peripheral by power-cycling it, never by de-authorising it, because the
+de-authorisation can leave the driver unbound and \emph{more} broken than before.
+
+\paragraph{Two routine scripting faults, recorded for completeness.} A
+replacement session started before the previous \texttt{pppd} had released the
+port, and the new instance logged \texttt{Device ttyUSB2 is locked by pid 3200}
+and exited; the script now waits for the process to disappear. A wait loop that
+tested for the interface's \emph{existence} rather than for an assigned address
+then ran a route command with an empty next hop, producing
+\texttt{inet address is expected rather than ""}; it now waits for the peer
+address itself. Both are the same class of error this thesis documents
+elsewhere: a success condition that can be satisfied without the thing being
+true.
+
+\subsection{What this establishes, and what it does not}
+
+Established by measurement: a category-1 modem can be brought from powered to a
+routed cellular interface on the companion computer, with the operator assigning
+the address, with the resulting interface carrying HTTP to the public internet,
+and with that interface carrying one configured destination while the computer's
+default path remains elsewhere. The modem's own HTTP action proves the path
+independently of the host.
+
+Not established: that the \emph{thesis's} remote ground endpoint is reachable
+over this path. The address exercised in the routing line is a virtual
+private network address, and the overlay tunnel does not re-form over the
+cellular interface on its own, so a packet sent to it leaves the aircraft and
+does not arrive. The cellular transport is proven; the overlay riding it is a
+configuration task that remains open, and it is recorded as open rather than
+described as working.
+
+\begin{corrected}[title={Corrected earlier statement; number c32: the BK-7670 declared a camera}]
+This thesis, and the working notes behind it, described the BK-7670 as an
+OV7670-class parallel camera, and the description was carried into a deployment
+guide, a video script's comments, and an explanation of why a camera
+``could not'' attach to the companion's camera port. All of it was wrong. The
+BK-7670 is an AND Technologies breakout of the SIMCom A7670 category-1 LTE
+modem, identified from the module itself as \texttt{A7670SA-LASA}, firmware
+\texttt{V1.11.2}, and it is the device that carried the cellular bearer in this
+section. The camera in this project is a separate CSI sensor. The error is
+recorded rather than deleted because the pattern is the reusable lesson: a
+plausible reading of an unfamiliar part number was confirmed by repetition
+rather than by evidence, and only the device's own identity response settled
+it. The check that would have prevented it --- reading \texttt{ATI}, or simply
+\texttt{lsusb} --- takes seconds.
+\end{corrected}
+
+\section{An in-house ground station}\label{sec:gcs}
 A general-purpose GCS such as QGroundControl is the right tool for flying and
 for examining the aircraft as a whole, and it is what connected to the routing
 layer in \S\ref{sec:mla}. Two open-source MAVLink GUIs were examined as possible
