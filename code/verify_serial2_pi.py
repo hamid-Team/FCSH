@@ -40,6 +40,28 @@ SERIAL_PARAM = "SERIAL5_BAUD"
 PI_SYSID = 251  # distinct from Pixhawk (1) and Pico (250)
 
 
+def _holder(dev):
+    """Name the process holding `dev`, or None.
+
+    Uses `fuser`, which is in psmisc and present on Raspberry Pi OS. If fuser
+    is missing this returns None and the port is opened anyway; a missing tool
+    must not turn a real check into a refusal.
+    """
+    import subprocess
+
+    real = glob.glob(dev)
+    target = real[0] if real else dev
+    try:
+        out = subprocess.run(
+            ["fuser", target], capture_output=True, text=True, timeout=3
+        ).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if not out:
+        return None
+    return "pid " + out.replace(" ", ", pid ")
+
+
 def find_uart():
     """Pick the Pi's primary UART, preferring the stable /dev/serial0 link."""
     for p in ("/dev/serial0", "/dev/ttyAMA0", "/dev/ttyS0"):
@@ -67,6 +89,20 @@ def main():
     if not dev:
         sys.exit("No UART device found. Expected /dev/serial0 or /dev/ttyAMA0.")
 
+    # A serial port has exactly one reader. If mavlink-router holds it, the
+    # second reader gets "device reports readiness to read but returned no
+    # data" -- an exception that reads like a hardware fault but is only port
+    # contention. Refuse early and say what to do, rather than crash.
+    holder = _holder(dev)
+    if holder:
+        print(f"REFUSED: {dev} is held by {holder}.")
+        print("  A serial port has one reader. Stop the router, run this, then")
+        print("  start it again:")
+        print("    sudo systemctl stop mavlink-router")
+        print(f"    sudo python3 {sys.argv[0]} {dev} --baud {args.baud}")
+        print("    sudo systemctl start mavlink-router")
+        return 2
+
     print(f"device : {dev}")
     print(f"baud   : {args.baud}")
 
@@ -80,7 +116,12 @@ def main():
         return ok
 
     m = mavutil.mavlink_connection(
-        dev, baud=args.baud, dialect="ardupilotmega", source_system=PI_SYSID
+        dev,
+        baud=args.baud,
+        dialect="ardupilotmega",
+        source_system=PI_SYSID,
+        # A second opener must fail cleanly rather than race the first.
+        autoreconnect=False,
     )
 
     # ---- 1. receive a heartbeat ------------------------------------------
