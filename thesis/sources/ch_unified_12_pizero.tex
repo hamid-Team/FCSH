@@ -559,22 +559,85 @@ address itself. Both are the same class of error this thesis documents
 elsewhere: a success condition that can be satisfied without the thing being
 true.
 
+\subsection{End-to-end: the aircraft's telemetry on the ground station}
+
+The bearer and the overlay were exercised together, with the aircraft itself as
+the traffic source. The flight controller was connected to the companion's UART,
+the router read it, the modem carried the traffic, and ZeroTier delivered it to
+the ground host. A listener on the ground host received
+
+\begin{center}
+\num{3487} MAVLink messages in \SI{12}{\second},\quad none unparsable,
+\end{center}
+
+including \texttt{AHRS}, \texttt{BATTERY\_STATUS}, \texttt{TERRAIN\_REPORT} and
+\texttt{VIBRATION}, from the aircraft's own system identifier. This is the claim
+Chapter~\ref{ch:theory-link} makes in principle -- a cellular link carrying the
+telemetry of a real aircraft to a distant ground station -- now measured on this
+airframe, not argued.
+
+\paragraph{One fault worth recording, because it was self-inflicted.} The setup
+script had routed the ground station's address out of the cellular interface
+explicitly:
+
+\begin{lstlisting}[style=sh, caption={The route that kept the link down.}]
+ip route replace 10.173.249.142 via <ppp peer> dev ppp0
+\end{lstlisting}
+
+The reasoning was that the ground route should use the cellular path. It was
+wrong. The ground address belongs to the overlay network, and the overlay
+carries its own transport between peers; pinning its address to one interface
+fights the overlay's own path selection. The measurement was unambiguous:
+
+\begin{lstlisting}[style=sh, caption={Same address, three tests, minutes apart.}]
+ping -I ppp0       10.173.249.142  -> 0/3          (route pinned to ppp0)
+ping -I ztxoodryfo 10.173.249.142  -> 3/3, 41 ms   (overlay's own path)
+ping               10.173.249.142  -> 3/3, 23 ms   (pin removed)
+\end{lstlisting}
+
+The correct model is the one this section now states: \textbf{the cellular
+interface provides the bearer; the overlay chooses the path}. A deployment that
+confuses the two produces a link that is up, carrying HTTP to the internet, and
+yet delivering nothing to the ground station -- which is exactly what happened
+here for several hours.
+
 \subsection{What this establishes, and what it does not}
 
-Established by measurement: a category-1 modem can be brought from powered to a
-routed cellular interface on the companion computer, with the operator assigning
-the address, with the resulting interface carrying HTTP to the public internet,
-and with that interface carrying one configured destination while the computer's
-default path remains elsewhere. The modem's own HTTP action proves the path
-independently of the host.
+Established by measurement: a category-1 modem brought from powered to a routed
+cellular interface on the companion; the operator assigning the address; the
+interface carrying HTTP to the public internet with a carrier address as its
+public identity; the overlay reaching the ground host over that interface; and
+the \emph{aircraft's own telemetry} arriving at the ground station, \num{3487}
+messages in \SI{12}{\second} with none unparsable.
 
-Not established: that the \emph{thesis's} remote ground endpoint is reachable
-over this path. The address exercised in the routing line is a virtual
-private network address, and the overlay tunnel does not re-form over the
-cellular interface on its own, so a packet sent to it leaves the aircraft and
-does not arrive. The cellular transport is proven; the overlay riding it is a
-configuration task that remains open, and it is recorded as open rather than
-described as working.
+Not established, and recorded as open rather than described as working:
+
+\begin{itemize}[itemsep=2pt]
+  \item \textbf{Commanding the aircraft over this link.} The flight controller
+        reads the companion's port but does not act on requests sent to it,
+        because that port is documented in the ArduPilot sources as the
+        \emph{extra UART, usually the RTOS debug console}. It streams, and it
+        does not serve requests. Commands would need the telemetry port that
+        currently carries the radio.
+  \item \textbf{Loss-policy behaviour in flight.} The supervisor that watches
+        the bearer was written and its refusal logic tested, but no flight has
+        used it.
+  \item \textbf{Video.} The camera was not detected; the section on the modem
+        says why, and it is a hardware item.
+\end{itemize}
+
+\begin{finding}[title={A floating pin still returns bytes}]
+During the wiring work, three distinct byte patterns appeared on the UART and
+each was briefly mistaken for something it was not. Valid MAVLink begins
+\texttt{fe} (version 1) or \texttt{fd} (version 2). A \emph{disconnected} input
+returns a steady stream of \texttt{80 00 80 \dots}: the receiver sampling its own
+pull-up and nearby coupling. A port held by another process returns nothing at
+all, because a serial port has exactly one reader. So ``bytes arrived'' is not
+evidence of a connection, and ``no bytes'' is not evidence of a broken wire.
+The only sound test is whether the bytes decode. The corollary is that a
+verifier should refuse when the port is held, rather than raise an error that
+reads like a hardware fault.
+\end{finding}
 
 \begin{corrected}[title={Corrected earlier statement; number c32: the BK-7670 declared a camera}]
 This thesis, and the working notes behind it, described the BK-7670 as an
