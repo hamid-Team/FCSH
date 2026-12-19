@@ -25,11 +25,20 @@ usepeerdns
 persist
 maxfail 0
 holdoff 10
+lcp-echo-failure 10
+lcp-echo-interval 6
 connect '/usr/sbin/chat -v -s -S -f /etc/ppp/a7670-chat'
 PEER
 # NOTE: no defaultroute / replacedefaultroute. With them, ppp0 becomes the
 # default route and, when the carrier DNS is slow, every lookup on the Pi
 # breaks (this happened with usb0 earlier the same day).
+#
+# lcp-echo-failure 10 / interval 6 is the dead-link detector taken from
+# uavpal/disco4g (read, not copied: that project has no licence). It asks:
+# after 10 unanswered echo requests 6 s apart, about 60 s of silence, pppd
+# tears the link down and, with persist, redials. Without it a bearer that
+# has gone quiet still looks connected, which is exactly the failure mode
+# this project measured on the modem itself.
 
 cat > /etc/ppp/a7670-chat <<CHAT
 ABORT 'BUSY'

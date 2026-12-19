@@ -24,17 +24,9 @@ import time
 DEV = sys.argv[1] if len(sys.argv) > 1 else "/dev/ttyUSB2"
 BAUD = termios.B115200
 
-CHECKS = [
-    ("AT", "modem answers"),
-    ("ATI", "module identity"),
-    ("AT+CPIN?", "SIM present and unlocked"),
-    ("AT+CSQ", "signal (99,99 = no signal)"),
-    ("AT+CREG?", "network registration"),
-    ("AT+CGDCONT?", "PDP context / LTE address"),
-]
-
 
 def ask(fd, cmd, wait=2.0):
+    """Send one AT command and collect the reply for `wait` seconds."""
     os.write(fd, (cmd + "\r").encode())
     out = b""
     end = time.time() + wait
@@ -44,6 +36,63 @@ def ask(fd, cmd, wait=2.0):
             out += chunk
             end = time.time() + 0.4
     return out.decode(errors="replace").strip()
+
+
+CHECKS = [
+    ("AT", "modem answers"),
+    ("ATI", "module identity"),
+    ("AT+CPIN?", "SIM present and unlocked"),
+    ("AT+CSQ", "signal (99,99 = no signal)"),
+    ("AT+CREG?", "network registration"),
+    ("AT+CEREG?", "LTE registration (0,1 = home, 0,5 = roaming)"),
+    ("AT+CGATT?", "attached for packet service (1 = yes)"),
+    ("AT+CGACT?", "PDP context active (1,1 = yes)"),
+    ('AT+QENG="servingcell"', "serving cell: band, cell id, RSRP/RSSI"),
+    ("AT+CGDCONT?", "PDP context / LTE address"),
+    ("AT+COPS?", "operator and access technology"),
+]
+
+
+def parse_servingcell(reply):
+    """Turn +QENG="servingcell" into a dict.
+
+    The SIMCom LTE layout is
+
+        +QENG:"servingcell","<state>","<rat>","<duplex>",<mcc>,<mnc>,
+              "<cell id>",<pcid>,<earfcn>,<band>,<ul bw>,<dl bw>,
+              <tac>,<rsrp>,<rsrq>,<rssi>,<sinr>,...
+
+    Older firmware may start with the state instead of the literal
+    "servingcell". The parser locates the RAT token (LTE/WCDMA/GSM) instead of
+    assuming an index, then reads the remaining fields *relative to it*, and
+    returns {} rather than a guess when the reply is absent or short.
+    """
+    line = next((ln for ln in reply.splitlines() if ln.startswith("+QENG:")), "")
+    if not line:
+        return {}
+    parts = [p.strip().strip('"') for p in line.split(":", 1)[1].split(",")]
+    rat_i = next((i for i, p in enumerate(parts) if p.upper() in ("LTE", "WCDMA", "GSM")), None)
+    if rat_i is None or rat_i + 6 >= len(parts):
+        return {}
+
+    def at(off):
+        j = rat_i + off
+        v = parts[j] if j < len(parts) else ""
+        return v if v not in ("", "-") else None
+
+    out = {"state": parts[rat_i - 1] if rat_i > 0 else None, "rat": parts[rat_i]}
+    out["duplex"] = at(1)
+    out["mcc"] = at(2)
+    out["mnc"] = at(3)
+    out["cell_id"] = at(4)
+    out["pcid"] = at(5)
+    out["earfcn"] = at(6)
+    out["band"] = at(7)
+    out["rsrp"] = at(11)
+    out["rsrq"] = at(12)
+    out["rssi"] = at(13)
+    out["sinr"] = at(14)
+    return {k: v for k, v in out.items() if v is not None}
 
 
 def main():
@@ -64,7 +113,11 @@ def main():
         for cmd, why in CHECKS:
             reply = ask(fd, cmd)
             first = " | ".join(x.strip() for x in reply.splitlines() if x.strip())
-            print(f"  {cmd:12s} -> {(first or '<no reply>')[:110]}   [{why}]")
+            print(f"  {cmd:22s} -> {(first or '<no reply>')[:110]}   [{why}]")
+            if "QENG" in cmd:
+                cell = parse_servingcell(reply)
+                if cell:
+                    print("      parsed serving cell:", cell)
     finally:
         os.close(fd)
 

@@ -68,6 +68,13 @@ except Exception:
     HAVE_CV = False
 
 try:
+    from gcs_deepdive import DeepDiveTab
+
+    HAVE_DEEPDIVE = True
+except Exception:
+    HAVE_DEEPDIVE = False
+
+try:
     import pygame
 
     HAVE_JOY = True
@@ -126,6 +133,8 @@ class MavWorker(QtCore.QThread):
     text_msg = QtCore.pyqtSignal(int, str)  # (severity, text)
     mission_ready = QtCore.pyqtSignal(list)  # list of dict items
     mission_done = QtCore.pyqtSignal(str)  # result text
+    # Per-second aggregates for the deep-dive tab: measured, not simulated.
+    telemetry = QtCore.pyqtSignal(dict)
 
     def __init__(self, conn, baud):
         super().__init__()
@@ -136,6 +145,12 @@ class MavWorker(QtCore.QThread):
         self._ul_req = None  # list of item dicts to upload
         self.master = None
         self._fetch_req = False
+        # message accounting: type -> count, reset each emission window
+        self._mcount = {}
+        self._bytes = 0
+        self._bad = 0
+        self._t0 = None
+        self._tlast = 0.0
 
     def stop(self):
         self._run = False
@@ -258,10 +273,37 @@ class MavWorker(QtCore.QThread):
                 items = self._ul_req
                 self._ul_req = None
                 self._do_mission_upload(items)
+            # Account for what actually arrived, per type, for the deep-dive tab.
+            if msg is not None:
+                t = msg.get_type()
+                self._mcount[t] = self._mcount.get(t, 0) + 1
+                try:
+                    self._bytes += len(msg.get_msgbuf())
+                except Exception:
+                    pass
             now = time.time()
+            if self._t0 is None:
+                self._t0 = now
             if now - last >= 0.1:
                 self.updated.emit(dict(snap))
                 last = now
+            if now - self._tlast >= 1.0:
+                span = now - self._t0
+                if span > 0:
+                    agg = {
+                        "rates": {k: v / span for k, v in self._mcount.items()},
+                        "bps": self._bytes * 8.0 / span,
+                        "types": len(self._mcount),
+                        "total": sum(self._mcount.values()),
+                        "conn": self.conn,
+                        "sysid": getattr(self.master, "target_system", None),
+                        "link": getattr(self.master, "address", str(self.conn)),
+                    }
+                    self.telemetry.emit(agg)
+                self._mcount = {}
+                self._bytes = 0
+                self._t0 = now
+                self._tlast = now
             time.sleep(0.004)
         try:
             self.master.close()
@@ -667,6 +709,13 @@ class ModernGCS(QtWidgets.QMainWindow):
         self._h = {"t": [], "roll": [], "pitch": [], "volt": [], "alt": []}
         self._last_map = 0.0
         self._build()
+        # The deep-dive tab is fed by the same worker that drives the cockpit,
+        # so it reports the link being read rather than a second connection.
+        self.deepdive = None
+        if HAVE_DEEPDIVE:
+            self.deepdive = DeepDiveTab()
+            self.worker.telemetry.connect(self.deepdive.set_telemetry)
+            self._tabs.addTab(self.deepdive, "Deep dive")
         self.worker.start()
 
     def _build(self):
@@ -676,7 +725,11 @@ class ModernGCS(QtWidgets.QMainWindow):
         scroll.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAsNeeded)
         scroll.setVerticalScrollBarPolicy(QtCore.Qt.ScrollBarAsNeeded)
         scroll.setWidget(cw)
-        self.setCentralWidget(scroll)
+        # The cockpit becomes the first tab; extra panels are added after
+        # _build returns. Wrapping it changes no layout inside the cockpit.
+        self._tabs = QtWidgets.QTabWidget()
+        self._tabs.addTab(scroll, "Cockpit")
+        self.setCentralWidget(self._tabs)
         root = QtWidgets.QHBoxLayout(cw)
         root.setContentsMargins(10, 10, 10, 10)
         root.setSpacing(10)
@@ -1345,6 +1398,9 @@ window.setVeh=function(lat,lon){ if(!lat)return; if(window.veh)map.removeLayer(w
             self.out("no parameters (not connected?)")
             return
         self.out("%d parameters loaded" % len(params))
+        # The deep-dive security view uses the same download, not a second one.
+        if getattr(self, "deepdive", None) is not None:
+            self.deepdive.set_params(params)
         ParamWindow(params, self.worker, self).exec_()
 
     def motor_test(self):
