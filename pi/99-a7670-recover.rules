@@ -1,18 +1,38 @@
-# udev rule: bring the LTE modem back when it appears or is removed.
+# udev rule: keep the A7670 LTE modem awake, and bring it back if it drops.
 #
-# The A7670 on this airframe drops off USB. The supervisor it calls does two
-# different things depending on what it finds: it switches a module that
-# enumerated as storage into serial mode, and it redials PPP when the ports
-# return. Both are safe to run more than once; running it on removal is what
-# lets the recovery happen immediately rather than at the next timer tick.
+# Two separate faults have been seen on this airframe, and they need different
+# mechanisms:
+#
+# 1. THE AT INTERPRETER HANGS. Observed three times: after a 34-minute PPP
+#    session, after a USB de-authorise attempt, and overnight while idle
+#    (found at the first dial the next morning). In that state the module is
+#    still enumerated and /dev/ttyUSB2 exists, but `AT` gets no reply, so
+#    chat's connect script fails and PPP never starts. The usual cause for this
+#    family is USB autosuspend: the port is suspended after ~2 s idle and the
+#    AT interpreter does not resume. The remedy is to disable autosuspend for
+#    this device only.
+#
+# 2. THE MODEM DISAPPEARS FROM USB. Then the ports vanish and PPP cannot run.
+#    The supervisor below switches a module that enumerated as storage into
+#    serial mode and redials PPP when the ports return.
 #
 # Install (on the Pi):
 #   sudo cp pi/99-a7670-recover.rules /etc/udev/rules.d/
 #   sudo udevadm control --reload-rules
+#   sudo udevadm trigger --subsystem-match=usb
 #
-# The flock prevents a burst of events (a module can re-enumerate several
-# times in one second) from starting several supervisors at once.
+# The flock prevents a burst of events (a module can re-enumerate several times
+# in one second) from starting several supervisors at once.
 
+# ---- prevent the hang: no autosuspend on this device
+ACTION=="add", SUBSYSTEM=="usb", ATTRS{idVendor}=="1e0e", \
+  ATTR{power/control}="on"
+ACTION=="add", SUBSYSTEM=="usb", ATTRS{idVendor}=="1e0e", \
+  ATTR{power/autosuspend}="-1"
+ACTION=="add", SUBSYSTEM=="usb", ATTRS{idVendor}=="1e0e", \
+  ATTR{power/autosuspend_delay_ms}="-1000"
+
+# ---- recover: run the supervisor when the device appears or is removed
 ACTION=="add", SUBSYSTEM=="usb", ATTRS{idVendor}=="1e0e", \
   RUN+="/usr/bin/flock -n /tmp/a7670.lock /usr/bin/python3 /home/pi/FCSH/pi/modem_supervisor.py --recover"
 

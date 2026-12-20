@@ -137,6 +137,83 @@ def ppp_up():
     )
 
 
+USB_DEV = "/sys/bus/usb/devices/1-1"
+
+
+def autosuspend_state():
+    """Report the port's power settings, which decide whether it will hang.
+
+    Returns (ok, detail). ok is False when the device is allowed to suspend,
+    because on this module a suspended port does not resume its AT interpreter:
+    observed three times, each ending in `Connect script failed`.
+    """
+    import glob
+
+    dev = USB_DEV if os.path.isdir(USB_DEV) else ""
+    if not dev:
+        for cand in glob.glob("/sys/bus/usb/devices/*/idVendor"):
+            try:
+                with open(cand) as f:
+                    if f.read().strip() == VENDOR:
+                        dev = os.path.dirname(cand)
+                        break
+            except OSError:
+                continue
+    if not dev:
+        return False, "device not on the bus; nothing to configure"
+
+    def read(rel):
+        try:
+            with open(os.path.join(dev, rel)) as f:
+                return f.read().strip()
+        except OSError:
+            return None
+
+    control = read("power/control")
+    delay = read("power/autosuspend_delay_ms")
+    susp = read("power/autosuspend")
+    suspend_delay = -1
+    for v in (delay, susp):
+        try:
+            if v is not None and int(v) > suspend_delay:
+                suspend_delay = int(v)
+        except ValueError:
+            pass
+    ok = control == "on" and suspend_delay <= 0
+    return ok, f"control={control} autosuspend_delay_ms={delay} autosuspend={susp}"
+
+
+def fix_autosuspend():
+    """Turn autosuspend off for this device. Least action; idempotent."""
+    ok, _ = autosuspend_state()
+    if ok:
+        return True, "already on, autosuspend disabled"
+    import glob
+
+    dev = USB_DEV
+    if not os.path.isdir(dev):
+        for cand in glob.glob("/sys/bus/usb/devices/*/idVendor"):
+            try:
+                with open(cand) as f:
+                    if f.read().strip() == VENDOR:
+                        dev = os.path.dirname(cand)
+                        break
+            except OSError:
+                continue
+    written = []
+    for rel, val in (("power/control", "on"),
+                     ("power/autosuspend", "-1"),
+                     ("power/autosuspend_delay_ms", "-1000")):
+        try:
+            with open(os.path.join(dev, rel), "w") as f:
+                f.write(val)
+            written.append(rel)
+        except OSError:
+            pass
+    ok, detail = autosuspend_state()
+    return ok, f"wrote {written}; now {detail}"
+
+
 def assess():
     if not usb_present():
         return "MODEM_ABSENT", "modem not on the USB bus"
@@ -182,19 +259,38 @@ def recover(state):
     return True, "nothing to do"
 
 
+def diagnose():
+    """Full report: modem state plus the power settings that cause the hang."""
+    state, why = assess()
+    ok, susp = autosuspend_state()
+    return {"state": state, "why": why, "autosuspend_ok": ok, "autosuspend": susp}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true", help="read state, do not act")
     ap.add_argument("--recover", action="store_true", help="act if needed (default)")
     ap.add_argument("--watch", action="store_true", help="loop every --interval s")
+    ap.add_argument("--fix-autosuspend", action="store_true",
+                    help="only disable USB autosuspend, then report")
     ap.add_argument("--interval", type=float, default=20.0)
     a = ap.parse_args()
 
+    if a.fix_autosuspend:
+        ok, detail = fix_autosuspend()
+        log(f"autosuspend {'OK' if ok else 'FAILED'}: {detail}")
+        return 0 if ok else 1
+
     def once():
         state, why = assess()
-        log(f"state {state}: {why}")
+        ok_susp, susp = autosuspend_state()
+        log(f"state {state}: {why} | autosuspend {'disabled' if ok_susp else 'ENABLED: ' + susp}")
         if a.check:
-            return 0 if state == "MODEM_OK" else 1
+            # A sleeping port is a pending hang even when AT still answers.
+            return 0 if (state == "MODEM_OK" and ok_susp) else 1
+        if not ok_susp:
+            fixed, detail = fix_autosuspend()
+            log(f"autosuspend {'fixed' if fixed else 'NOT fixed'}: {detail}")
         ok, detail = recover(state)
         log(f"recovery {'OK' if ok else 'FAILED'}: {detail}")
         return 0 if ok else 1
