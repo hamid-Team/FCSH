@@ -84,7 +84,7 @@ def cell_and_band():
     helper = os.path.join(os.path.dirname(os.path.abspath(__file__)), "at_query.py")
     if not os.path.exists(helper):
         return ""
-    res = run(["python3", helper, "/dev/ttyUSB2"], timeout=30)
+    res = run(["python3", helper], timeout=40)  # at_query discovers its own port
     import json
 
     for line in res.stdout.splitlines():
@@ -128,7 +128,7 @@ def throughput(iface="ppp0"):
 def sample(with_rate=False):
     state = "OK" if _route_ip("ppp0") else "NO_PATH"
     mean, jit = rtt() if state == "OK" else ("", "")
-    c = cell_and_band() if os.path.exists("/dev/ttyUSB2") else {}
+    c = cell_and_band() if os.path.exists("/dev/ttyUSB0") else {}
     if not isinstance(c, dict):
         c = {}
     return {

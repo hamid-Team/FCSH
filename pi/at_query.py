@@ -21,7 +21,25 @@ import sys
 import termios
 import time
 
-DEV = sys.argv[1] if len(sys.argv) > 1 else "/dev/ttyUSB2"
+
+def _default_dev():
+    """Discover the AT port rather than assuming ttyUSB2 (see find_at_port.py)."""
+    import subprocess
+
+    here = os.path.dirname(os.path.abspath(__file__))
+    try:
+        out = subprocess.run(
+            ["python3", os.path.join(here, "find_at_port.py"), "--quiet"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        ).stdout.strip()
+        return out or "/dev/ttyUSB2"
+    except (OSError, subprocess.SubprocessError):
+        return "/dev/ttyUSB2"
+
+
+DEV = sys.argv[1] if len(sys.argv) > 1 else _default_dev()
 BAUD = termios.B115200
 
 

@@ -16,9 +16,27 @@ set -e
 GROUND_IP="${1:-10.173.249.142}"
 APN="${APN:-ltemobile.apn}"
 
+# The AT port is NOT always /dev/ttyUSB2. The A7670's interfaces are assigned in
+# an order that changes between enumerations (one boot put AT on ttyUSB2, the
+# next put a PPP data session there and AT on ttyUSB1). Hard-coding the port is
+# what produced days of "Connect script failed" from a healthy modem, so the
+# port is discovered by asking each one for its identity.
+AT_DEV="${AT_DEV:-}"
+if [ -z "$AT_DEV" ]; then
+    AT_DEV=$(python3 "$(dirname "$0")/find_at_port.py" --quiet 2>/dev/null || true)
+fi
+if [ -z "$AT_DEV" ]; then
+    echo "FAIL: no AT port answered among /dev/ttyUSB0..3." >&2
+    echo "  The modem may need a power cycle, or another process holds it:" >&2
+    echo "    sudo fuser -v /dev/ttyUSB*" >&2
+    echo "  Diagnose with: sudo python3 $0/../find_at_port.py" >&2
+    exit 1
+fi
+echo "AT port: $AT_DEV"
+
 mkdir -p /etc/ppp/peers
 cat > /etc/ppp/peers/a7670 <<PEER
-/dev/ttyUSB2 115200
+$AT_DEV 115200
 noauth
 noipdefault
 usepeerdns
