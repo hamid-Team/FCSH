@@ -368,6 +368,52 @@ def history_summary(rows):
     return out
 
 
+CELL_CACHE = "/var/lib/lte_cell.json"
+
+
+def cached_cell():
+    """Radio state captured at dial time, with its age.
+
+    Once pppd owns the modem's UART no AT query can run (one reader per port),
+    so the serving cell cannot be read live while the bearer is up. The dial
+    script records it immediately before starting pppd; this reads that record
+    and reports how old it is, rather than showing UNAVAILABLE or a stale value
+    as if it were current.
+    """
+    if LTE_SUPERVISOR_REMOTE:
+        cmd = [
+            "ssh",
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=4",
+            LTE_SUPERVISOR_REMOTE,
+            "sudo",
+            "cat",
+            CELL_CACHE,
+        ]
+    elif os.path.exists(CELL_CACHE):
+        cmd = ["cat", CELL_CACHE]
+    else:
+        return {}, "no radio state recorded (run pi/lte_ppp_uart.sh)"
+    try:
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=8)
+    except (OSError, subprocess.SubprocessError) as e:
+        return {}, f"{e.__class__.__name__}: {e}"
+    try:
+        cell = json.loads(res.stdout)
+    except ValueError:
+        return {}, "recorded radio state is not readable"
+    age = None
+    with contextlib.suppress(ValueError):
+        import datetime
+
+        ts = datetime.datetime.strptime(cell.get("t", ""), "%Y-%m-%dT%H:%M:%S")
+        age = (datetime.datetime.now() - ts).total_seconds()
+    cell["_age_s"] = age
+    return cell, ""
+
+
 def at_snapshot(port="/dev/ttyUSB2"):
     """Ask the modem for its serving-cell state.
 
@@ -730,16 +776,24 @@ class DeepDiveTab(QtWidgets.QWidget):
                 )
             lines.append(f"history: {hist['n']} samples ({st}){spread}")
         if cell:
-            lines.append(
-                "serving cell: band {band}  cell {cell_id}  pcid {pcid}  "
-                "RSRP {rsrp} dBm  RSRQ {rsrq} dB".format(
-                    band=cell.get("band", "-"),
-                    cell_id=cell.get("cell_id", "-"),
-                    pcid=cell.get("pcid", "-"),
-                    rsrp=cell.get("rsrp", "-"),
-                    rsrq=cell.get("rsrq", "-"),
-                )
-            )
+            age = cell.get("_age_s")
+            when = f"  (recorded {age:.0f} s ago, at dial)" if age is not None else "  (at dial)"
+            bits = []
+            if cell.get("rat"):
+                bits.append(f"RAT {cell['rat']}")
+            if cell.get("operator"):
+                bits.append(f"operator {cell['operator']}")
+            if cell.get("csq_rssi"):
+                bits.append(f"CSQ {cell['csq_rssi']}/31")
+            if cell.get("creg"):
+                bits.append(f"CREG {cell['creg']}")
+            if cell.get("band"):
+                bits.append(f"band {cell['band']}")
+            if cell.get("rsrp"):
+                bits.append(f"RSRP {cell['rsrp']} dBm")
+            if not cell.get("band") and not cell.get("rsrp"):
+                bits.append("band/RSRP: AT+QENG unsupported on this firmware")
+            lines.append("radio (at dial): " + "  ".join(bits) + when)
         else:
             lines.append(f"serving cell: UNAVAILABLE ({cerr or 'no serving-cell reply'})")
         return lines
@@ -759,7 +813,9 @@ class DeepDiveTab(QtWidgets.QWidget):
         self.lte_state.setText(f"state: {st}  ({snap.get('why', '')})")
         self.lte_state.setStyleSheet(f"color:{colour}")
         cell, cerr = at_snapshot()
-        self._cell = cell
+        if not cell:
+            # The bearer owns the port: fall back to the recorded state.
+            cell, cerr = cached_cell()
         # Ask the aircraft host, not this one. When both run on the Pi the
         # local answer is already right; when the panel is on the ground
         # station it is not, and this replaces it.

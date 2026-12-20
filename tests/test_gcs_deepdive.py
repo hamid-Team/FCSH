@@ -151,6 +151,23 @@ def test_route_line_names_the_ground_host_and_says_when_unknown(app):
     assert "route from aircraft: UNAVAILABLE" in joined
 
 
+def test_recorded_cell_is_labelled_with_its_age(app):
+    """PPP owns the UART, so radio state is captured at dial and must show its age."""
+    w = panel(app)
+    snap = {"state": "HEALTHY", "why": "ok", "ppp": {}, "wifi": {}, "route": {}}
+    cell = {
+        "band": "20",
+        "cell_id": "1A2B3C4D",
+        "pcid": "123",
+        "rsrp": "-92",
+        "rsrq": "-11",
+        "_age_s": 42.0,
+    }
+    joined = "\n".join(w._lte_lines(snap, cell, ""))
+    assert "recorded 42 s ago" in joined
+    assert "RSRP -92 dBm" in joined
+
+
 def test_cell_unavailable_carries_its_reason(app):
     w = panel(app)
     snap = {"state": "HEALTHY", "why": "ok", "ppp": {}, "wifi": {}, "route": {}}
