@@ -75,6 +75,13 @@ except Exception:
     HAVE_DEEPDIVE = False
 
 try:
+    from gcs_lte_control import LteControlTab
+
+    HAVE_LTE_CTRL = True
+except Exception:
+    HAVE_LTE_CTRL = False
+
+try:
     import pygame
 
     HAVE_JOY = True
@@ -767,6 +774,7 @@ class ModernGCS(QtWidgets.QMainWindow):
         self._watch.timeout.connect(self._check_stale)
         self._watch.start(500)
         self.deepdive = None
+        self.lte_ctrl = None
         if HAVE_DEEPDIVE:
             self.deepdive = DeepDiveTab()
             self.worker.telemetry.connect(self.deepdive.set_telemetry)
@@ -775,6 +783,13 @@ class ModernGCS(QtWidgets.QMainWindow):
             self.worker.linked.connect(self.deepdive.set_master)
             self._tabs.addTab(self.deepdive, "Deep dive")
             self.worker.linked.connect(self._link_badge)
+            if HAVE_LTE_CTRL:
+                # The parameter guard is shared with the Deep-dive tab, so there
+                # is one RTT measurement and one policy for commands over LTE.
+                self.lte_ctrl = LteControlTab(guard=getattr(self.deepdive, "guard", None))
+                self.worker.linked.connect(self.lte_ctrl.set_master)
+                self.worker.params_ready.connect(self.lte_ctrl.set_params)
+                self._tabs.addTab(self.lte_ctrl, "LTE control")
         self.worker.start()
 
     def _build(self):
