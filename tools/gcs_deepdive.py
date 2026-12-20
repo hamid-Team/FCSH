@@ -643,7 +643,19 @@ class DeepDiveTab(QtWidgets.QWidget):
                 rows.append((name, "absent", "UNAVAILABLE on this firmware"))
                 continue
             v = self._params[name]
-            verdict = "OK" if ok(v) else "CHECK"
+            # A parameter can be present with a null value (the aircraft may
+            # not expose it on this firmware). Comparing None raises, so the
+            # absence is reported as UNAVAILABLE instead of crashing the table;
+            # this was found by feeding the panel a real aircraft.
+            if v is None:
+                rows.append((name, "null", "UNAVAILABLE -- the aircraft returned no value"))
+                continue
+            try:
+                good = bool(ok(v))
+            except (TypeError, ValueError):
+                rows.append((name, f"{v!r}", "UNAVAILABLE -- value not comparable"))
+                continue
+            verdict = "OK" if good else "CHECK"
             rows.append((name, f"{v:g}", f"{verdict} -- {why}"))
         self.sec_table.setRowCount(len(rows))
         for r, (name, value, verdict) in enumerate(rows):

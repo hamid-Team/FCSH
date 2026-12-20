@@ -101,6 +101,15 @@ def test_absent_ppp0_is_not_reported_as_zero_bytes(app):
     assert "UNAVAILABLE: interface absent" in joined
 
 
+def test_null_parameter_does_not_crash_the_security_table(app):
+    """A real aircraft returned a null parameter and the table raised TypeError."""
+    w = panel(app)
+    w.set_params({"FS_THR_ENABLE": 0, "GCS_FENCE_ENABLE": None, "ARMING_CHECK": 1})
+    assert w.sec_table.rowCount() > 0
+    texts = [w.sec_table.item(r, 2).text() for r in range(w.sec_table.rowCount())]
+    assert any("UNAVAILABLE" in t for t in texts)
+
+
 def test_loopback_route_is_never_reported_as_the_aircraft_route(app):
     """Defect: the ground station's own 'dev lo' line appeared as the route."""
     w = panel(app)
