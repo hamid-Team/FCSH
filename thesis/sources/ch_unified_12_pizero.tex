@@ -538,15 +538,68 @@ destination it exists for. The same rule applies to the metric: a modem profile
 with a lower metric than Wi-Fi wins every comparison, and its
 \texttt{ipv4.never-default yes} setting exists to prevent exactly that.
 
-\paragraph{A modem that stops answering.} After a session of roughly
-thirty-four minutes, the AT interpreter stopped replying on all three serial
-ports while the module remained enumerated on the bus. The module had hung, and
-no host-side command recovered it: a USB authorisation toggle detached the
-\texttt{option} driver and removed the ports entirely, after which a power cycle
-was the only recovery. Two lessons: log the connection duration, because a
-long-lived session before a hang is a signature worth recognising; and recover a
-hung USB peripheral by power-cycling it, never by de-authorising it, because the
-de-authorisation can leave the driver unbound and \emph{more} broken than before.
+\paragraph{A modem that appeared to hang, and what it really was.} The AT
+interpreter stopped replying for long periods while the module remained
+enumerated on the bus, and this was first read as a hung firmware. It was not.
+Two separate faults produced that appearance, and both are recorded below because
+each cost more time than the other faults in this chapter.
+
+\paragraph{First: the module was under-powered.} The breakout board's header is
+documented to require \SIrange{5}{10}{\volt} at \SI{2}{\ampere}; the module was
+being fed from the companion's USB port, which supplies \SI{500}{\milli\ampere}.
+At that current it registered with the operator and obtained a carrier address,
+then could not hold the session. The observable consequence was a self-inflicted
+re-dial loop: the address changed on every check
+(\texttt{10.177.188.184}, then \texttt{10.184.32.154}, then
+\texttt{10.189.62.21}), the host's dial \texttt{ATD*99\#} returned
+\texttt{ERROR} because a call was always in progress, deactivating the context
+was immediately undone by the module itself
+(\texttt{+CGEV: ME PDN ACT}), and the AT port moved between
+\texttt{ttyUSB} enumerations. Fed from an external \SI{5}{\volt},
+\SI{2}{\ampere} supply on the board's header, with the board's own 3.3 V TTL
+UART connected to a USB-serial adapter, the same module answered immediately,
+reported \texttt{+CSQ: 22}, and accepted the dial:
+
+\begin{lstlisting}[style=sh, caption={The command that failed for two days, answered after the supply was corrected.}]
+ATD*99#
+CONNECT 115200
+\end{lstlisting}
+
+\paragraph{Second: a modem in data mode ignores commands.} Even with adequate
+power, \texttt{pppd} still reported \texttt{Connect script failed}, because the
+module had been left in PPP data mode by an earlier attempt and a modem in that
+state does not interpret AT commands at all. The escape is the one a dial-up
+modem has always used:
+
+\begin{lstlisting}[style=sh]
++++                       # 1 s guard either side
+ATH
++PPPD: DISCONNECTED
+AT
+OK                        # back in command mode; now pppd may own the port
+\end{lstlisting}
+
+Both faults share a lesson with the rest of this chapter: the failure looked
+like a dead device, and the evidence that resolved it came from asking the
+hardware for its own state rather than from the host's view of a device node.
+
+\begin{corrected}[title={Corrected earlier statement; number c33: the modem declared hung, and recovered by de-authorising its USB}]
+The notebook, and an earlier draft of this section, reported that the modem had
+hung and that a USB de-authorisation detached the \texttt{option} driver,
+requiring a power cycle. The second half is true --- de-authorising the USB
+device did detach the driver and made the state worse. The diagnosis is wrong.
+The module had not hung. It was \emph{under-powered} at \SI{500}{\milli\ampere}
+from the companion's USB port where its header requires \SI{2}{\ampere}, and
+after any earlier dial it was \emph{in PPP data mode}, in which it ignores AT
+commands by design. Once fed from an external \SI{5}{\volt}, \SI{2}{\ampere}
+supply and escaped from data mode, the same module produced
+\texttt{CONNECT 115200} on the first attempt, brought \texttt{ppp0} up at
+\texttt{10.187.146.177}, answered \texttt{curl --interface ppp0} with an HTTP
+200, and reported a round trip of \SIlist{39.5;43.3;49.7}{\milli\second}. The
+conclusion to carry forward is not that the modem is unreliable but that its
+supply must meet the documented figure, and that a serial modem left in data
+mode will look dead to every AT-based diagnostic.
+\end{corrected}
 
 \paragraph{Two routine scripting faults, recorded for completeness.} A
 replacement session started before the previous \texttt{pppd} had released the
@@ -562,7 +615,13 @@ true.
 \subsection{End-to-end: the aircraft's telemetry on the ground station}
 
 The bearer and the overlay were exercised together, with the aircraft itself as
-the traffic source. The flight controller was connected to the companion's UART,
+the traffic source. After the supply fault recorded above was corrected, the
+bearer was re-established over the board's own UART and measured again:
+	exttt{ppp0} at 	exttt{10.187.146.177}, an HTTP 200 through that interface,
+public address 	exttt{24.114.93.181}, and a round trip of
+\SIlist{39.5;43.3;49.7}{\milli\second} (jitter \SI{3.5}{\milli\second}) ---
+which reproduces, on this hardware, the \SI{34.7}{\milli\second} figure this
+thesis uses to argue that LTE cannot carry the control loop. The flight controller was connected to the companion's UART,
 the router read it, the modem carried the traffic, and ZeroTier delivered it to
 the ground host. A listener on the ground host received
 
