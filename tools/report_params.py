@@ -2,7 +2,14 @@
 """Dump every parameter from the aircraft over the SiK link and flag any that
 differ from the expected-value table below.
 
-Run:  python3 tools/report_params.py [--port /dev/ttyUSB0] [--baud 57600]
+Run:  python3 tools/report_params.py                     # through the router
+      python3 tools/report_params.py --port /dev/ttyUSB0  # direct, router stopped
+
+A serial port has exactly one reader. mavlink-routerd already holds
+/dev/ttyUSB0, so opening it here raised "device reports readiness but returned
+no data" -- an exception that reads like a hardware fault. The default is now
+the router's TCP endpoint, which is the same stream and needs no privileges on
+the port. The direct option remains for when the router is stopped.
 Prints one line per checked parameter, then the live health panel.
 """
 
@@ -16,10 +23,16 @@ from pymavlink import mavutil
 EXPECTED = {
     "FRAME_CLASS": (1, "Quad"),
     "FRAME_TYPE": (1, "X"),
+    # Quad-X output map as MEASURED on this aircraft (physical motor tests,
+    # NOTES/OPEN_WORK.md 2026-12-16): 1->FR, 2->RL, 3->FL, 4->RR, which is
+    # SERVO1..4 = 33/36/34/35. This table previously listed 33/34/35/36, the
+    # ordering that had been wrongly assumed (1 FR, 2 RR, 3 RL, 4 FL) and that
+    # produced a false alarm during the flip investigation. The aircraft was
+    # right and this table was wrong; it now matches the measurement.
     "SERVO1_FUNCTION": (33, "Motor1 FR"),
-    "SERVO2_FUNCTION": (34, "Motor2 RR"),
-    "SERVO3_FUNCTION": (35, "Motor3 RL"),
-    "SERVO4_FUNCTION": (36, "Motor4 FL"),
+    "SERVO2_FUNCTION": (36, "Motor2 RL"),
+    "SERVO3_FUNCTION": (34, "Motor3 FL"),
+    "SERVO4_FUNCTION": (35, "Motor4 RR"),
     "MOT_SPIN_ARM": (0.10, "idle"),
     "MOT_SPIN_MIN": (0.12, "min"),
     "MOT_THST_EXPO": (0.65, "default"),
@@ -46,13 +59,19 @@ WATCH = ["MOT_THST_HOVER", "FS_THR_ENABLE", "FS_THR_VALUE", "SERIAL2_PROTOCOL"]
 
 
 def connect(port, baud):
-    m = mavutil.mavlink_connection(port, baud=baud)
+    # baud is meaningless over TCP; passing it is harmless but confusing, so it
+    # is only used for a serial port.
+    if port.startswith(("tcp:", "udp:", "udpin:", "udpout:")):
+        m = mavutil.mavlink_connection(port)
+    else:
+        m = mavutil.mavlink_connection(port, baud=baud)
     end = time.time() + 30
     while time.time() < end:
         x = m.recv_match(type="HEARTBEAT", blocking=True, timeout=3)
         if x and x.type == 2:
             return m
-    raise SystemExit("NO LINK on %s" % port)
+    where = "the router (is mavlink-routerd running?)" if port.startswith("tcp:") else port
+    raise SystemExit(f"NO LINK on {where}: no autopilot heartbeat for 30 s")
 
 
 def dump_params(m, wanted):
@@ -87,7 +106,11 @@ def dump_params(m, wanted):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--port", default="/dev/ttyUSB0")
+    ap.add_argument(
+        "--port", default="tcp:127.0.0.1:5760",
+        help="tcp:127.0.0.1:5760 through mavlink-routerd (default), or a "
+             "serial device when the router is stopped",
+    )
     ap.add_argument("--baud", type=int, default=57600)
     args = ap.parse_args()
 
