@@ -304,6 +304,7 @@ class MavWorker(QtCore.QThread):
             if self._t0 is None:
                 self._t0 = now
             if now - last >= 0.1:
+                snap["t_last"] = now       # the GUI's staleness clock
                 self.updated.emit(dict(snap))
                 last = now
             if now - self._tlast >= 1.0:
@@ -700,6 +701,27 @@ class Gauge(QtWidgets.QGroupBox):
         self.setFixedHeight(84)
         self.setSizePolicy(QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Fixed)
 
+    def mark_stale(self, age_seconds):
+        """Show that the number is historic, not current.
+
+        A frozen value presented as live is the most dangerous GUI defect: a
+        pilot reads 101 m and 13 sats from a link that died ten seconds ago.
+        The value is kept (it is the last known state) but struck through and
+        suffixed with its age, so it cannot be mistaken for present tense.
+        """
+        txt = self.val.text()
+        if not txt.endswith(")") and "stale" not in txt:
+            self._live_text = txt
+        base = getattr(self, "_live_text", txt)
+        self.val.setText(f"{base}  (stale {age_seconds:.0f}s)")
+        self.val.setStyleSheet("color:#c0392b;")
+
+    def mark_live(self):
+        """Restore the normal colour after an update."""
+        if getattr(self, "_live_text", None):
+            self.val.setText(self._live_text)
+        self.val.setStyleSheet("")
+
     def set(self, text):
         self.val.setText(text)
 
@@ -730,6 +752,14 @@ class ModernGCS(QtWidgets.QMainWindow):
         self._build()
         # The deep-dive tab is fed by the same worker that drives the cockpit,
         # so it reports the link being read rather than a second connection.
+        # Staleness watchdog: a QTimer, independent of the worker, so a thread
+        # that stops without saying so is still noticed. STALE_AFTER_S is the
+        # point where displayed values stop being described as current.
+        self._t_last = time.time()
+        self._stale = False
+        self._watch = QtCore.QTimer(self)
+        self._watch.timeout.connect(self._check_stale)
+        self._watch.start(500)
         self.deepdive = None
         if HAVE_DEEPDIVE:
             self.deepdive = DeepDiveTab()
@@ -1148,6 +1178,66 @@ window.setVeh=function(lat,lon){ if(!lat)return; if(window.veh)map.removeLayer(w
     def out(self, s):
         self.log.appendPlainText(time.strftime("%H:%M:%S  ") + s)
 
+    def _check_stale(self):
+        age = time.time() - getattr(self, "_t_last", 0.0)
+        self._set_stale(age > self.STALE_AFTER_S, age)
+
+    def _set_stale(self, stale, age=0.0):
+        """Mark every data display stale or live. Idempotent."""
+        if stale == getattr(self, "_stale", None):
+            return  # no change; nothing to redraw
+        self._stale = stale
+        if stale:
+            self.link_lbl.setText(f"STALE -- no data for {age:.1f} s")
+            self.link_lbl.setStyleSheet("color:#c0392b;font-weight:bold")
+            for g in ("g_batt", "g_gps", "g_rng", "g_baro", "g_alt", "g_spd", "g_thr", "g_rc"):
+                w = getattr(self, g, None)
+                if w is not None and hasattr(w, "mark_stale"):
+                    w.mark_stale(age)
+            # The attitude instruments have no text, so an overlay says it.
+            # IMPORTANT: their enabled state is NOT used, because QFI sets it
+            # False in its constructor by design (read-only display); reusing it
+            # would make "stale" indistinguishable from "normal".
+            self._show_stale_overlay(age)
+            self._out_stale = True
+        else:
+            # Restore the status text too. Clearing only the colour left the
+            # word STALE on screen after data returned: the values were live
+            # again but the banner still said the link was dead.
+            self.link_lbl.setStyleSheet("")
+            self.link_lbl.setText(getattr(self, "_last_status", "LINK OK"))
+            for g in ("g_batt", "g_gps", "g_rng", "g_baro", "g_alt", "g_spd", "g_thr", "g_rc"):
+                w = getattr(self, g, None)
+                if w is not None and hasattr(w, "mark_live"):
+                    w.mark_live()
+            self._hide_stale_overlay()
+            if getattr(self, "_out_stale", False):
+                self.out("link recovered: data current again")
+                self._out_stale = False
+
+    def _show_stale_overlay(self, age):
+        """A red STALE banner over the attitude instruments."""
+        ov = getattr(self, "_stale_overlay", None)
+        if ov is None:
+            ov = QtWidgets.QLabel("STALE", self)
+            ov.setAlignment(QtCore.Qt.AlignCenter)
+            ov.setStyleSheet(
+                "background:rgba(192,57,43,200); color:white; font-size:22px;"
+                "font-weight:bold; border:2px solid #c0392b;"
+            )
+            ov.setAttribute(QtCore.Qt.WA_TransparentForMouseEvents)
+            self._stale_overlay = ov
+        if getattr(self, "adi", None) is not None:
+            ov.setGeometry(self.adi.geometry().adjusted(0, 0, 0, 0))
+        ov.setText(f"STALE  {age:.0f}s")
+        ov.raise_()
+        ov.show()
+
+    def _hide_stale_overlay(self):
+        ov = getattr(self, "_stale_overlay", None)
+        if ov is not None:
+            ov.hide()
+
     def _link_badge(self, master):
         """Mark the Deep-dive tab when the MAVLink link exists and can send."""
         if getattr(self, "deepdive", None) is None:
@@ -1157,11 +1247,20 @@ window.setVeh=function(lat,lon){ if(!lat)return; if(window.veh)map.removeLayer(w
             self._tabs.setTabText(idx, f"Deep dive [{master.target_system}]")
 
     def on_status(self, s):
-        self.link_lbl.setText(s)
+        # While the link is stale, the status line belongs to the watchdog;
+        # an old "LINK OK" arriving late must not overwrite it.
+        self._last_status = s
+        if not getattr(self, "_stale", False):
+            self.link_lbl.setText(s)
         self.out(s)
+
+    STALE_AFTER_S = 2.0
 
     def on_update(self, s):
         self._last_snap = s
+        self._t_last = s.get("t_last") or time.time()
+        if self._stale:
+            self._set_stale(False)
         # SIM attitude override (UI verification only; does not touch the aircraft)
         if getattr(self, "sim_chk", None) is not None and self.sim_chk.isChecked():
             self._sim_t += 0.1
