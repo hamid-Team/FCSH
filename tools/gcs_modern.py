@@ -141,6 +141,11 @@ class MavWorker(QtCore.QThread):
     position = QtCore.pyqtSignal(dict)
     # GPS fix type from GPS_RAW_INT (0-3+), kept separate from the position.
     deepdive_fix = QtCore.pyqtSignal(int)
+    # Text produced off the GUI thread (e.g. a tool's stdout) must cross a
+    # signal, not call self.out() directly: appending to a QPlainTextEdit from
+    # a QThread raises "Cannot queue arguments of type 'QTextBlock'" and can
+    # segfault, which is exactly what happened when a tool finished.
+    log_line = QtCore.pyqtSignal(str)
 
     def __init__(self, conn, baud):
         super().__init__()
@@ -746,6 +751,7 @@ class ModernGCS(QtWidgets.QMainWindow):
         self.worker.text_msg.connect(self.on_text)
         self.worker.mission_ready.connect(self._on_mission)
         self.worker.mission_done.connect(self.out)
+        self.worker.log_line.connect(self.out)
         self._mission_items = []
         self._h = {"t": [], "roll": [], "pitch": [], "volt": [], "alt": []}
         self._last_map = 0.0
@@ -1420,9 +1426,13 @@ window.setVeh=function(lat,lon){ if(!lat)return; if(window.veh)map.removeLayer(w
             return
 
         def drain():
-            for line in p.stdout:
-                self.out(line.rstrip())
-            self.out("%s finished" % name)
+            # Runs in a plain thread: emit, never touch a widget here.
+            try:
+                for line in p.stdout:
+                    self.worker.log_line.emit(line.rstrip())
+                self.worker.log_line.emit(f"{name} finished")
+            except Exception as e:  # the subprocess may die mid-line
+                self.worker.log_line.emit(f"{name}: {e.__class__.__name__}")
 
         threading.Thread(target=drain, daemon=True).start()
 
