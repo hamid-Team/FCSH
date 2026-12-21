@@ -288,6 +288,44 @@ correct when both hold, and on a radio whose failsafe and idle outputs are
 \SI{1}{\micro\second} apart, neither can.
 \end{corrected}
 
+\begin{finding}[title={With the transmitter off, the receiver keeps sending frozen frames}]
+The radio failsafe was enabled and then tested, with the aircraft disarmed. The
+transmitter was switched off for \SI{45}{\second}; the receiver continued to
+deliver \texttt{RC\_CHANNELS} at about \SI{2.3}{\hertz} with every stick at its
+rest value and \texttt{rssi} reading zero. The flight controller therefore
+reported the receiver \emph{healthy} throughout and never entered the failsafe
+path, although the throttle was reading \SI{1000}{\micro\second} against a
+threshold of \SI{1050}{\micro\second} --- every condition for the failsafe was
+met except the one the receiver controls.
+
+No parameter can create a radio failsafe on this receiver, because the flight
+controller is never told that the link has gone. The remedy is a receiver that
+reports loss: SBUS with its failsafe flag, or a receiver whose failsafe output
+differs from its stick-rest value. The finding is stated here rather than buried
+because an enabled failsafe that cannot fire is more dangerous than a disabled
+one: the parameter list then says the aircraft is protected.
+\end{finding}
+
+\begin{corrected}[title={Corrected earlier statement; number c37: \texttt{FS\_THR\_ENABLE} is 0, and enabling it protects the aircraft}]
+This chapter recorded the parameter as:
+
+\begin{lstlisting}[style=cout]
+FS_THR_ENABLE     = 0     # was 1
+FS_THR_VALUE      = 1050  # left at c5's value; irrelevant while disabled
+\end{lstlisting}
+
+and c27 argued that no threshold could satisfy both constraints on this radio.
+Two things are now corrected. First, the parameter is **1**: it was written as
+\texttt{INT32} and read back as 1, and the threshold of \SI{1050}{\micro\second}
+does sit above the stick minimum of \SI{1002}{\micro\second} measured on the
+aircraft, so the arithmetic objection that motivated c27 no longer applies.
+Second, and more important, **enabling it changes nothing on this aircraft**: the
+receiver does not report loss, so the failsafe never fires (finding above). The
+parameter is left at 1 because it is correct and would take effect with a
+receiver that reports loss, but it confers no protection today and must not be
+read as if it did.
+\end{corrected}
+
 \begin{corrected}[title={Corrected earlier statement; number c27: \texttt{FS\_THR\_ENABLE} was set to 0, and that removes a safety check}]
 c26 shows that no \texttt{FS\_THR\_VALUE} satisfies both constraints on this
 radio: a threshold must be below \SI{989}{\micro\second} to be accepted and
