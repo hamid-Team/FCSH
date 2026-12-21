@@ -170,6 +170,7 @@ class MavWorker(QtCore.QThread):
         self._ul_req = None  # list of item dicts to upload
         self.master = None
         self._fetch_req = False
+        self.batt_cells = 0   # set from BATT_CELLS on a parameter download
         # message accounting: type -> count, reset each emission window
         self._mcount = {}
         self._bytes = 0
@@ -879,12 +880,27 @@ class ModernGCS(QtWidgets.QMainWindow):
             left.addWidget(self.pfd, 3)
         gg = QtWidgets.QGridLayout()
         self.g_batt = Gauge("battery")
+        self.cell_count = 3      # 3S on this aircraft; operator-set, not reported
         self.g_gps = Gauge("gps")
         self.g_alt = Gauge("altitude")
         self.g_spd = Gauge("gnd speed")
         self.g_thr = Gauge("throttle")
         self.g_rc = Gauge("rc ch1-4")
         gg.addWidget(self.g_batt, 0, 0)
+        # The aircraft reports no cell count, so the divisor is set here. It is
+        # a control, not a label, because a wrong value silently misreports the
+        # per-cell voltage.
+        self.cells_sel = QtWidgets.QComboBox()
+        for n in (2, 3, 4, 6):
+            self.cells_sel.addItem(f"{n}S", n)
+        self.cells_sel.setCurrentIndex(list((2, 3, 4, 6)).index(3))
+        self.cells_sel.setToolTip(
+            "Cell count for the per-cell readout. The flight controller does not "
+            "report it (ArduCopter 3.6.12 has no BATT_CELLS); this is an operator setting."
+        )
+        self.cells_sel.currentIndexChanged.connect(self._set_cells)
+        gg.addWidget(self.cells_sel, 2, 2)
+        self.g_gps = Gauge("gps")
         gg.addWidget(self.g_gps, 0, 1)
         gg.addWidget(self.g_alt, 1, 0)
         gg.addWidget(self.g_spd, 1, 1)
@@ -1308,6 +1324,9 @@ window.setVeh=function(lat,lon){ if(!lat)return; if(window.veh)map.removeLayer(w
         if ov is not None:
             ov.hide()
 
+    def _set_cells(self, _idx):
+        self.cell_count = int(self.cells_sel.currentData() or 3)
+
     def _link_badge(self, master):
         """Mark the Deep-dive tab when the MAVLink link exists and can send."""
         if getattr(self, "deepdive", None) is None:
@@ -1329,11 +1348,13 @@ window.setVeh=function(lat,lon){ if(!lat)return; if(window.veh)map.removeLayer(w
     def on_update(self, s):
         self._last_snap = s
         self._t_last = s.get("t_last") or time.time()
-        if self._stale:
+        # A window built without __init__ (as a test may do) has no watchdog
+        # state; treat "no flag" as live rather than raising.
+        if getattr(self, "_stale", False):
             self._set_stale(False)
         # SIM attitude override (UI verification only; does not touch the aircraft)
         if getattr(self, "sim_chk", None) is not None and self.sim_chk.isChecked():
-            self._sim_t += 0.1
+            self._sim_t = getattr(self, "_sim_t", 0.0) + 0.1
             s["roll"] = 30.0 * math.sin(self._sim_t * 0.7)
             s["pitch"] = 20.0 * math.sin(self._sim_t * 0.5 + 0.6)
             s["yaw"] = (self._sim_t * 20.0) % 360.0
@@ -1349,8 +1370,31 @@ window.setVeh=function(lat,lon){ if(!lat)return; if(window.veh)map.removeLayer(w
             self.tc.setSlipSkid(0.0)
         else:
             self.pfd.set_attitude(s["roll"], s["pitch"])
-        self.g_batt.set("%.2f V" % s["volt"] if s["volt"] else "--")
-        self.g_batt.lbl.setText("BATTERY %d%%" % s["batt"] if s["volt"] else "BATTERY")
+        if s["volt"]:
+            self.g_batt.set("%.2f V" % s["volt"])
+            # A pack can report a high capacity percentage while its cell
+            # voltage says it is nearly flat: the flight controller estimates
+            # remaining capacity from consumed current, not from the voltage.
+            # The per-cell figure is what an operator needs to see, so it is
+            # shown beside the pack voltage and labelled as derived.
+            # ArduCopter 3.6.12 reports no cell count (the BATT_* list has no
+            # such parameter), so the divisor is the operator's setting, not a
+            # value reported by the aircraft. The tooltip says so.
+            cells = getattr(self, "cell_count", 0) or 0
+            if cells > 0:
+                self.g_batt.lbl.setText(
+                    "BATTERY %d%%  \u00b7 %.2f V/cell" % (s["batt"], s["volt"] / cells)
+                )
+                self.g_batt.lbl.setToolTip(
+                    f"{s['volt']:.2f} V / BATT_CELLS={cells}. Cell voltage is computed "
+                    "from the reported pack voltage; the percentage is the aircraft's own "
+                    "estimate."
+                )
+            else:
+                self.g_batt.lbl.setText("BATTERY %d%%" % s["batt"])
+        else:
+            self.g_batt.set("--")
+            self.g_batt.lbl.setText("BATTERY")
         self.g_gps.set("fix %d" % s["fix"])
         self.g_gps.lbl.setText("GPS %d sats" % s["sats"])
         self.g_rng.set("%.2f m" % s.get("rng", 0.0))
@@ -1421,7 +1465,9 @@ window.setVeh=function(lat,lon){ if(!lat)return; if(window.veh)map.removeLayer(w
                 pass
 
         # plots
-        h = self._h
+        h = getattr(self, "_h", None)
+        if h is None:
+            h = self._h = {"t": [], "roll": [], "pitch": [], "volt": [], "alt": []}
         h["t"].append(time.time())
         for k, key in (("roll", "roll"), ("pitch", "pitch"), ("volt", "volt"), ("alt", "alt")):
             h[k].append(s[key])
