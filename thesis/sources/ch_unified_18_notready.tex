@@ -79,14 +79,34 @@ Chapter~\ref{ch:dynamics} -- would be more realistic and would probably reduce
 the control demand further. It remains unresolved.
 \end{note}
 
-\section{4. The Pi Zero link is configured but not proved}
+\section{4. The Pi Zero link is proved in one direction only}
 
-\texttt{SERIAL2\_BAUD} has been moved to 921 and read back. The bridge and a
-both-direction verification tool are installed on the Pi, and a boot-time check
-will report the verdict in the journal. What has \emph{not} happened is a single
-demonstrated end-to-end exchange. Three faults were found and fixed
-(Chapter~\ref{ch:pizerolink}). Power-cycling the Pixhawk is required before the
-new baud takes effect, and the Pico must be restarted afterwards.
+This section once recorded that the companion link had never completed a single
+end-to-end exchange. It has since been demonstrated repeatedly: with the flight
+controller's stream reaching the companion, the router fanning it out, and the
+telemetry arriving at the ground station over the cellular link --- in one
+measured run, \num{3487} MAVLink messages in \SI{12}{\second} with none
+unparsable. Receiving is settled.
+
+Two things are not, and both are recorded here rather than smoothed over.
+
+\paragraph{The command direction does not take effect.} The companion's frames
+reach the flight controller --- a sent parameter request produces a reply --- but
+the reply is not the one requested, which means the port is not serving requests
+for this host. The board's hardware definition explains it: \texttt{SERIAL5} is
+the extra UART, \emph{usually the RTOS debug console}. It streams and it does not
+answer requests. Commanding the aircraft therefore needs the telemetry port that
+carries the radio, which is a wiring decision that has not been made.
+
+\paragraph{The firmware floods the link with text.} The flight controller emits
+its diagnostic panel as \texttt{STATUSTEXT}, measured at sixteen to eighty-three
+messages per second depending on the build running. On a cellular link with a
+\SI{50}{\milli\second} round trip this has a measured cost: a full parameter
+download of 831 values did \emph{not} complete, delivering 814 in
+\SI{150}{\second}, because the text crowded out \texttt{PARAM\_VALUE}. A patch that
+emits the same numbers as \texttt{NAMED\_VALUE\_FLOAT} at \SI{1}{\hertz} is
+written and recorded with the project, but it is not flashed, because this
+aircraft's USB port does not enumerate and firmware cannot be uploaded to it.
 
 \begin{note}[title={What the link must answer before it is used for actuation}]
 The link as built carries telemetry and parameter traffic. Before it is trusted

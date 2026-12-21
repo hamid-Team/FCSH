@@ -549,3 +549,24 @@ configuration does not contain. The appendix now separates what was measured
 from what was merely recorded, and keeps the June files only as a comparison
 under an explicit label.
 \end{corrected}
+
+\chapter{The command guard and the parameter policy, in full}\label{app:guard}
+
+The ground-station chapter (\S\ref{ch:gcssrc}) describes these two modules and
+their rules. They are reproduced here rather than in that chapter because they
+are long, and because they are the parts a reader of the interface sections is
+least likely to need in the middle of the argument: \texttt{lte\_command.py}
+decides whether a command may be sent over the cellular link, and
+\texttt{param\_policy.py} decides which parameters may be written over it and
+insists on a read-back before a write is reported as done.
+
+Both are policy, not transport. Neither knows how the bytes reach the aircraft;
+both are what stops the interface from sending something it should not.
+
+\lstinputlisting[style=py, caption={\texttt{tools/lte\_command.py}: the guard
+that refuses a command when the measured round trip does not permit it, and the
+two senders it permits (a mode request and a position setpoint).}]{tools/lte_command.py}
+
+\lstinputlisting[style=py, caption={\texttt{tools/param\_policy.py}: the write
+whitelist, the forbidden families, and the read-back that decides whether a write
+took effect.}]{tools/param_policy.py}

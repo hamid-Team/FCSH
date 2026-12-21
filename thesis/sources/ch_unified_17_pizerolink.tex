@@ -46,14 +46,54 @@ port table above.}
 \midrule
 \texttt{SERIAL0} & \texttt{uartA} & USB console & console, always \\
 \texttt{SERIAL1} & \texttt{uartC} & TELEM 1     & telemetry radio or rangefinder \\
-\textbf{\texttt{SERIAL2}} & \textbf{\texttt{uartD}} & \textbf{TELEM 2} & \textbf{Pi Zero 2W} \\
+\texttt{SERIAL2} & \texttt{uartD} & TELEM 2     & SiK radio (see c35) \\
 \texttt{SERIAL3} & \texttt{uartB} & GPS 1       & primary GPS \\
 \texttt{SERIAL4} & \texttt{uartE} & SERIAL 4/5  & Pico 2W \\
-\texttt{SERIAL5} & \texttt{uartF} & SERIAL 4/5  & spare (disabled) \\
+\texttt{SERIAL5} & \texttt{uartF} & SERIAL 4/5  & \textbf{Pi Zero 2W} (see c35) \\
 \texttt{SERIAL6} & \texttt{uartG} & SERIAL 6    & spare \\
 \bottomrule
 \end{tabular}
 \end{table}
+
+\begin{corrected}[title={Corrected earlier statement; number c35: the Pi on SERIAL2, and what the serial map is now}]
+This table, and the chapters that follow it, place the companion computer on
+\textbf{SERIAL2} (TELEM 2). That was true when the link was measured. The aircraft
+has since been reassigned, and the map now run --- written and read back by
+\texttt{code/serial\_port\_map.py}, which verifies each value rather than
+assuming it --- is:
+
+\begin{center}
+\footnotesize
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Port} & \textbf{Connector} & \textbf{Device} & \textbf{Setting} \\
+\midrule
+\texttt{SERIAL1} & TELEM 1     & TF-Luna rangefinder & protocol 9 \\
+\texttt{SERIAL2} & TELEM 2     & SiK telemetry radio & MAVLink 2 at 57 \\
+\texttt{SERIAL3} & GPS 1       & GPS                 & protocol 5 \\
+\texttt{SERIAL4} & SERIAL 4/5  & Pico 2W             & MAVLink 2 at 115 \\
+\texttt{SERIAL5} & SERIAL 4/5  & \textbf{Pi Zero 2W} & MAVLink 2 at 921 \\
+\texttt{SERIAL6} & SERIAL 6    & spare               & disabled \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Two consequences the earlier text did not anticipate. First, \texttt{SERIAL4} and
+\texttt{SERIAL5} are different UARTs on \emph{one physical connector}: the
+ArduPilot source for this board maps \texttt{SERIAL4} to UART8 (pins PE0/PE1) and
+\texttt{SERIAL5} to UART7 (PE7/PE8). Changing the parameter therefore does not
+move a wire; it changes which UART transmits on the pins the wire is already on.
+Second, the rates are independent: \texttt{SERIAL4} at 115 and \texttt{SERIAL5}
+at 921 were measured concurrently, so the shared connector does not force a
+common baud.
+
+\texttt{SERIAL5} also turns out not to be a general-purpose telemetry port. The
+board's hardware definition comments it as the \emph{extra UART, usually the RTOS
+debug console}: it streams, and the flight controller answers a parameter request
+sent to it, but it does not serve requests as a normal telemetry port does. The
+measurement narrative below therefore remains the record of the SERIAL2 link as it
+was, and the companion link as flown is the one on \texttt{SERIAL5}.
+\end{corrected}
 
 The internal UART letters are \emph{not} in alphabetical order with the port
 numbers, so only the number is stable, and only the number appears in the
@@ -94,6 +134,73 @@ used. Data wires are \textbf{crossed}.}
 The three wiring rules of Chapter~\ref{ch:pico} apply unchanged: do not connect
 $+5$\,V, do connect ground, and never insert a \SI{5}{V} TTL adapter into a
 \SI{3.3}{V} UART.
+
+\section{The SERIAL 4/5 connector, and why its pin numbers do not transfer}
+
+The companion link now runs on \texttt{SERIAL5}, on the physical connector
+labelled SERIAL 4/5 (c35). That connector cost more time than any other part of
+this work, and the reason is worth recording: its pin numbering is not the pin
+numbering of TELEM 2, and applying one to the other produces a link that looks
+wired and carries nothing.
+
+\paragraph{What was found by experiment, not by table.} The wiring that works on
+this aircraft is
+
+\begin{center}
+\footnotesize
+\begin{tabular}{@{}clll@{}}
+\toprule
+\textbf{FC pin} & \textbf{Signal} & \textbf{To} & \textbf{Note} \\
+\midrule
+2 & --- & not used & \\
+3 & TX (FC out) & Pi pin 10, GPIO15 (RXD) & data to the companion \\
+4 & RX (FC in)  & Pi pin 8, GPIO14 (TXD)  & data from the companion \\
+6 & GND         & Pi pin 6                & required \\
+1 & $+5$\,V     & ---                     & leave open \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+This is \emph{not} the table of Table~\ref{tab:pins2}. Three configurations were
+tried before this one; each failed in a different way, and the ways are
+diagnostic:
+
+\begin{table}[htbp]
+\centering
+\caption{What each mis-wiring looks like on the companion's UART.}
+\label{tab:uartfaults}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.34\linewidth}>{\raggedright\arraybackslash}p{0.60\linewidth}@{}}
+\toprule
+\textbf{Observation} & \textbf{Meaning} \\
+\midrule
+bytes begin \texttt{fe} or \texttt{fd} & valid MAVLink: correct pins and rate \\
+\emph{no bytes at all} & the port is held by another reader, or the wire is on a pin that does not transmit \\
+a steady \texttt{80 00 80 \dots} & the input is floating: it samples its own pull-up and nearby coupling, so \emph{bytes arriving is not evidence of a connection} \\
+the companion receives its own transmission & the two data wires are not crossed \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{The measurement that ends the argument.} With the flight controller
+powered and only a meter available: pin~1 to ground reads about \SI{5}{\volt}
+(it is power, and must stay open), and the transmitting pin reads about
+\SI{3.3}{\volt} and is visibly unstable. With the power off, continuity between
+that pin and the companion's \texttt{GPIO15} confirms the wire. Every one of the
+hours spent on this connector would have been saved by that one reading.
+
+\paragraph{A caution about the shared connector.} \texttt{SERIAL4} and
+\texttt{SERIAL5} are different UARTs on this one connector (c35). If two devices
+are attached, both may drive the same line, and the symptom is the same silence.
+The Pico on \texttt{SERIAL4} should be disconnected while the companion's link
+on \texttt{SERIAL5} is being proved.
+
+\paragraph{The console, and the port's real purpose.} Once received at
+\texttt{SERIAL5}, the flight controller answers a parameter request --- so the
+wire is good in both directions --- but it does not serve it. The board's
+hardware definition names that UART the extra UART, \emph{usually the RTOS debug
+console}. The link is therefore proven for telemetry in one direction, and
+commanding the aircraft needs the telemetry port that carries the radio.
 
 \section{The link was reported working. It was not.}
 
