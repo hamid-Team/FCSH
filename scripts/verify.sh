@@ -122,6 +122,21 @@ else
     skip "python3 not installed"
 fi
 
+# Every module the tests import must be in the repository: a test that is not
+# committed has never run in CI. Also catches tracked .py files left empty by an
+# interrupted checkout.
+if command -v python3 >/dev/null 2>&1; then
+    if python3 scripts/check_tracked_imports.py >/tmp/tracked_imports.txt 2>&1; then
+        pass "tests import only tracked modules, and no tracked .py is empty"
+    else
+        while IFS= read -r line; do echo "      $line"; done < /tmp/tracked_imports.txt
+        fail "tests import an untracked module, or a tracked .py is empty"
+    fi
+    rm -f /tmp/tracked_imports.txt
+else
+    skip "python3 not installed"
+fi
+
 echo
 if [ "$fail" -eq 0 ]; then
     echo "All checks passed."

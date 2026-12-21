@@ -63,7 +63,7 @@ all-docs: docs thesis
 # `coverage` is in here because CI enforces fail_under and `make test` does
 # not: six pushes failed on the coverage gate while `make test` was green,
 # which is a local blind spot rather than a CI quirk.
-check: check-build check-errata check-repo coverage
+check: check-build check-errata check-repo check-tracked coverage
 	@echo "== all gates passed"
 
 ## docs-then-thesis: build the companions, then the thesis last
@@ -79,6 +79,12 @@ check-errata:
 
 check-repo:
 	@bash scripts/verify.sh | tail -1
+
+## check-tracked: no test may import a module git does not track
+# A module missing from the repository means its tests never ran in CI; that
+# happened with tools/lte_command.py and its fifteen tests on 2026-12-21.
+check-tracked:
+	@python3 scripts/check_tracked_imports.py
 
 ## test: the unit suite, then the hardware-free smoke tests
 # Uses the virtualenv if one exists (see docs/BUILD.md), else system python.
