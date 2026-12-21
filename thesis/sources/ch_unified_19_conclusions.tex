@@ -394,15 +394,133 @@ attach is unrecoverable. Ch.~\ref{ch:hw:links}. \\
 
 \chapter{The LTE stack, as configured}\label{app:lte}
 
-The files below are reproduced from the June documents with line noise,
-hyphenation and wrapped output undone; the values are unaltered. They are the
-configuration that produced the results in
-Section~\ref{sec:hw:lte:built}. Nothing here was re-run for this thesis, so
-treat them as a record of one working state, not as a verified build.
+This chapter exists so that the cellular link described in
+Chapter~\ref{ch:pi} and analysed in Chapter~\ref{ch:theory-link} can be
+reconstructed. It records the configuration that was actually running, states
+which parts were measured and which were only recorded, and keeps the earlier
+June configuration for comparison, because the difference between the two is
+itself a finding.
 
-\section*{A7670 PPP peers file, \texttt{/etc/ppp/peers/a7670}}
+\section*{Status of every item}
+
+\begin{table}[htbp]
+\centering
+\caption{What is verified, what is recorded, and what is not used.}
+\label{tab:ltestatus}
+\small
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.42\linewidth}>{\raggedright\arraybackslash}p{0.30\linewidth}@{}}
+\toprule
+\textbf{Item} & \textbf{What it is} & \textbf{Status} \\
+\midrule
+A7670 module & SIMCom A7670SA-LASA, firmware V1.11.2, on an AND Technologies board & identified by \texttt{ATI} \\
+Supply & header VCC \SIrange{5}{10}{\volt} at \SI{2}{\ampere} & \textbf{measured: the cause of the original failure} \\
+UART & board header TXD/RXD, 3.3 V TTL, to a USB-serial adapter & verified, \texttt{AT} answers \\
+PPP & \texttt{pppd} over that UART & verified: \texttt{ppp0} up, HTTP 200 \\
+Overlay & ZeroTier, node \texttt{10.173.249.212} & verified, ground host reachable \\
+Router & \texttt{mavlink-routerd} on the companion & verified, 3\,487 messages in 12~s \\
+Peer file & below & running configuration \\
+srsRAN / Open5GS & eNodeB and core from the June documents & \textbf{not used in this work} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section*{PPP peer and chat script, as actually run}
+
+The peer file deliberately omits \texttt{defaultroute} and
+\texttt{replacedefaultroute}. With them the cellular interface becomes the
+default route and, when the carrier's resolvers stall, \emph{every} name lookup
+on the companion fails; this was measured and is recorded in
+Chapter~\ref{ch:pi}. The interface carries one route to the ground host, and the
+overlay chooses the path.
+
+\begin{lstlisting}[style=sh, caption={\texttt{/etc/ppp/peers/a7670-uart}.}]
+/dev/ttyUSB0 115200
+noauth
+noipdefault
+usepeerdns
+persist
+maxfail 0
+holdoff 10
+lcp-echo-failure 10
+lcp-echo-interval 6
+connect '/usr/sbin/chat -v -s -S -f /etc/ppp/a7670-uart-chat'
+\end{lstlisting}
+
+\texttt{lcp-echo-failure} with \texttt{lcp-echo-interval} is a dead-link
+detector: ten unanswered echoes six seconds apart, about a minute of silence,
+tear the link down and \texttt{persist} redials. Without it a bearer that has
+gone quiet still looks connected.
+
+\begin{lstlisting}[style=sh, caption={\texttt{/etc/ppp/a7670-uart-chat}.}]
+ABORT 'BUSY'
+ABORT 'NO ANSWER'
+ABORT 'ERROR'
+ABORT 'NO CARRIER'
+'' AT
+OK ATE0
+OK 'AT+CGDCONT=1,"IP","ltemobile.apn"'
+OK ATD*99#
+CONNECT ''
+\end{lstlisting}
+
+\section*{The two faults that made this link look broken}
+
+\paragraph{Under-power.} The module was fed from the companion's USB port,
+which supplies \SI{500}{\milli\ampere}, where its header requires
+\SI{2}{\ampere}. At \SI{500}{\milli\ampere} it registered, obtained a carrier
+address, and then could not hold the session: the address changed on every
+check, the dial returned \texttt{ERROR} because a call was always in progress,
+and the module's AT port moved between enumerations. Fed from an external
+\SI{5}{\volt}, \SI{2}{\ampere} supply the same module answered immediately and
+accepted the dial (\texttt{CONNECT 115200}).
+
+\paragraph{Data mode.} A modem left in PPP data mode does not interpret AT
+commands at all, so every subsequent attempt failed with
+\texttt{Connect script failed}. The escape is the one a dial-up modem has always
+used, and it must precede any dial:
 
 \begin{lstlisting}[style=sh]
++++                       # 1 s guard either side
+ATH
++PPPD: DISCONNECTED
+AT
+OK                        # back in command mode
+\end{lstlisting}
+
+\section*{Bring-up, as run}
+
+\begin{lstlisting}[style=sh, caption={On the companion, with the board's UART on a USB-serial adapter.}]
+# the radio state is captured here, because pppd owns the port afterwards
+sudo ./pi/lte_ppp_uart.sh
+
+# want:
+#   ppp0 address: 10.187.154.157
+#   bearer check (curl over ppp0): 200
+\end{lstlisting}
+
+The script escapes from data mode, records the serving-cell state, dials, and
+then verifies the bearer with a real HTTP request rather than an interface
+listing. A companion-side supervisor reports \texttt{HEALTHY}, \texttt{LOST} or
+\texttt{NO\_PATH} from the same evidence.
+
+\section*{What the module does not report}
+
+\texttt{AT+QENG="servingcell"} returns \texttt{ERROR} on this firmware, so band,
+cell identity and RSRP cannot be obtained. What the module does answer is
+recorded at dial time instead: the operator and access technology from
+\texttt{AT+COPS} (\texttt{302720}, LTE), signal from \texttt{AT+CSQ}, and
+registration from \texttt{AT+CREG}. The companion's display labels these as
+captured at dial, with their age, rather than showing them as live.
+
+\section*{The June configuration, kept for comparison}
+
+The following is the configuration the earlier documents describe. It is
+reproduced unchanged because the differences from the working one are
+instructive: \texttt{defaultroute} and \texttt{replacedefaultroute} are present,
+the port is hard-coded, and the file refers to an eNodeB and core network that
+this work never ran.
+
+\begin{lstlisting}[style=sh, caption={June peer file, not the running configuration.}]
 /dev/ttyUSB2 115200
 noauth
 defaultroute
@@ -412,111 +530,22 @@ persist
 connect "/usr/sbin/chat -v -f /etc/ppp/chat-a7670"
 \end{lstlisting}
 
-\section*{A7670 chat script, \texttt{/etc/ppp/chat-a7670}}
+The June material also includes an srsRAN \texttt{enb.conf} and an Open5GS
+\texttt{mme.yaml}. Neither was used here: the cellular path in this thesis runs
+over the operator's own network through the module, and the srsRAN work
+belongs to the SDR appendix, which records that the radio could not hold a
+duplex session. Reproducing those files as though they were part of this
+configuration would misrepresent what was run.
 
-\begin{lstlisting}[style=sh]
-ABORT 'BUSY'
-ABORT 'ERROR'
-ABORT 'NO CARRIER'
-ABORT 'NO DIALTONE'
-TIMEOUT 10
-'' AT
-OK ATE0
-OK AT+CGDCONT=1,"IP","ltemobile.apn"
-OK ATD*99#
-CONNECT ''
-\end{lstlisting}
-
-The APN is the operator's. For Rogers the document also names
-\texttt{rogers-core-apn} and \texttt{internet.com}; a wrong APN fails at the
-\texttt{CONNECT} line, not at the dial, which is what makes the \texttt{ABORT}
-set worth keeping.
-
-\section*{srsRAN eNodeB, \texttt{/etc/srsran/enb.conf}}
-
-\begin{lstlisting}[style=sh]
-[enb]
-enb_id = 0x19b
-cell_id = 0x01
-mcc = 001
-mnc = 01
-tac = 1
-
-[rf]
-dl_earfcn = 1200
-ul_earfcn = 19500
-device_name = soapy
-device_args = driver=hackrf
-tx_gain = 80
-rx_gain = 40
-\end{lstlisting}
-
-\section*{Open5GS MME, \texttt{/etc/open5gs/mme.yaml} (excerpt)}
-
-\begin{lstlisting}[style=sh]
-mme:
-  sctp:
-      server_addr: 127.0.0.5
-      client_addr: 127.0.0.5
-      port: 36412
-  gummei:
-      plmn_id:
-        mcc: 001
-        mnc: 01
-      mme_gid: 2
-      mme_code: 1
-  tai:
-      plmn_id:
-        mcc: 001
-        mnc: 01
-      tac: 1
-  security:
-      integrity_order: [EIA2, EIA1, EIA0]
-      ciphering_order: [EEA2, EEA1, EEA0]
-  mme_name: "srsMME"
-\end{lstlisting}
-
-\section*{MAVLink router, \texttt{/etc/mavlink-router/main.conf}}
-
-\begin{lstlisting}[style=sh]
-[General]
-TcpServerPort = 0
-UdpEndpointPort = 14550
-
-[UartEndpoint stm32]
-Device = /dev/ttyACM0
-Baud = 57600
-
-[UdpEndpoint ground]
-Mode = Normal
-Address = 192.168.3.153
-Port = 14550
-\end{lstlisting}
-
-An earlier revision of the same file used \texttt{[SerialEndpoint 0]} with
-\texttt{Baud = 115200}, and a \texttt{[UdpEndpoint 0]} addressed to
-\texttt{192.168.2.1}. The two revisions differ in the endpoint keyword, the
-baud rate and the ground address; the working one is the one above, addressed to
-the PC on the OpenHD network at \texttt{192.168.3.153}.
-
-\section*{Bring-up commands}
-
-\begin{lstlisting}[style=sh]
-# on the Pi, before PPP
-sudo pkill pppd
-sudo systemctl stop ModemManager
-
-# dial
-sudo pppd call a7670
-
-# verify
-ping -I ppp0 8.8.8.8 -c 4
-ip addr show ppp0
-
-# capture user-plane traffic and move it to the ground station
-sudo tcpdump -i ppp0 -w lte_traffic.pcap
-scp openhd@192.168.3.1:~/lte_traffic.pcap .
-
-# spectrum scan of the Band 3 downlink
-rtl_power -f 1805M:1880M:1M -i 1 -g 40 -1 > lte_scan.csv
-\end{lstlisting}
+\begin{corrected}[title={Corrected earlier statement; number c34: this appendix presented the June files as the configuration that produced the results}]
+An earlier version of this appendix stated that the files reproduced in it were
+``the configuration that produced the results'' of the link chapter. That was
+wrong for three of them. The srsRAN eNodeB configuration and the Open5GS core
+configuration were never used by this work, and the PPP peer file shown was the
+June one, which contains \texttt{defaultroute} and
+\texttt{replacedefaultroute} --- settings later measured to break name
+resolution on a host that has another working path, and which the running
+configuration does not contain. The appendix now separates what was measured
+from what was merely recorded, and keeps the June files only as a comparison
+under an explicit label.
+\end{corrected}
