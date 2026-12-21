@@ -197,10 +197,30 @@ on \texttt{SERIAL5} is being proved.
 
 \paragraph{The console, and the port's real purpose.} Once received at
 \texttt{SERIAL5}, the flight controller answers a parameter request --- so the
-wire is good in both directions --- but it does not serve it. The board's
-hardware definition names that UART the extra UART, \emph{usually the RTOS debug
-console}. The link is therefore proven for telemetry in one direction, and
-commanding the aircraft needs the telemetry port that carries the radio.
+wire is good in both directions, and with a data stream requested first the
+request is answered (c36).
+
+\begin{corrected}[title={Corrected earlier statement; number c36: SERIAL5 cannot serve commands}]
+This thesis recorded, in this section and in Chapter~\ref{ch:notready}, that the
+companion's port streams but does not serve requests, so that commanding the
+aircraft would require moving to the telemetry port that carries the radio. That
+was wrong. The observation behind it was a parameter request that went
+unanswered; the cause was the order of operations, not the port. A
+\texttt{PARAM\_REQUEST\_READ} is answered on \texttt{SERIAL5} when a data
+stream is requested first, as any ground station does on connecting:
+
+\begin{lstlisting}[style=sh]
+heartbeat: sysid 1
+PARAM_VALUE: ('FS_THR_ENABLE', 1.0)
+\end{lstlisting}
+
+The value returned was the one just written, so the exchange is both directions
+and the reply is the reply to the question asked. The board's hardware definition
+still describes that UART as the extra one, and the caution that it is not a
+conventional telemetry port remains reasonable; but it is not a port that refuses
+requests. Commanding through the companion is therefore a software matter, not a
+wiring one.
+\end{corrected}
 
 \section{The link was reported working. It was not.}
 

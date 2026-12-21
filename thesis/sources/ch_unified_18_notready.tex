@@ -90,13 +90,12 @@ unparsable. Receiving is settled.
 
 Two things are not, and both are recorded here rather than smoothed over.
 
-\paragraph{The command direction does not take effect.} The companion's frames
-reach the flight controller --- a sent parameter request produces a reply --- but
-the reply is not the one requested, which means the port is not serving requests
-for this host. The board's hardware definition explains it: \texttt{SERIAL5} is
-the extra UART, \emph{usually the RTOS debug console}. It streams and it does not
-answer requests. Commanding the aircraft therefore needs the telemetry port that
-carries the radio, which is a wiring decision that has not been made.
+\paragraph{The command direction works, and this paragraph was wrong.} It once
+recorded that the companion's port streams but does not serve requests. A
+parameter request is in fact answered when a data stream is requested first, as a
+ground station does on connecting (c36, Chapter~\ref{ch:pizerolink}). What is
+still outstanding is different: no command sent through the companion has yet
+moved the aircraft, because no such command has been issued in flight.
 
 \paragraph{The firmware floods the link with text.} The flight controller emits
 its diagnostic panel as \texttt{STATUSTEXT}, measured at sixteen to eighty-three
