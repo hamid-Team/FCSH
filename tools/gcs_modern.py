@@ -82,6 +82,13 @@ except Exception:
     HAVE_LTE_CTRL = False
 
 try:
+    from gcs_lte_flight import LteFlightTab
+
+    HAVE_LTE_FLIGHT = True
+except Exception:
+    HAVE_LTE_FLIGHT = False
+
+try:
     import pygame
 
     HAVE_JOY = True
@@ -783,6 +790,14 @@ class ModernGCS(QtWidgets.QMainWindow):
             self.worker.linked.connect(self.deepdive.set_master)
             self._tabs.addTab(self.deepdive, "Deep dive")
             self.worker.linked.connect(self._link_badge)
+            if HAVE_LTE_FLIGHT:
+                # Flight commands share the same guard as the deep-dive tab, so
+                # there is one RTT measurement and one policy for LTE commands.
+                self.lte_flight = LteFlightTab(guard=getattr(self.deepdive, "guard", None))
+                self.worker.linked.connect(self.lte_flight.set_master)
+                self.worker.position.connect(self.lte_flight.set_position)
+                self.worker.deepdive_fix.connect(self.lte_flight.set_fix)
+                self._tabs.addTab(self.lte_flight, "LTE flight")
             if HAVE_LTE_CTRL:
                 # The parameter guard is shared with the Deep-dive tab, so there
                 # is one RTT measurement and one policy for commands over LTE.

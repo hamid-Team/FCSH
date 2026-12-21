@@ -101,12 +101,14 @@ if cops_m:
     out["operator"] = cops_m.group(1)
     rat = cops_m.group(2)
     out["rat"] = {"0": "GSM", "2": "WCDMA", "7": "LTE"}.get(rat, rat)
-if "QENG" in qeng and "ERROR" not in qeng:
-    pass
+# Only parse if the module actually answered with a +QENG line. This command
+# returns ERROR on this firmware, and the first version crashed with IndexError
+# by indexing a split of the empty string.
 parts = []
-if "QENG" in qeng:
-    line = next((l for l in qeng.splitlines() if l.startswith("+QENG:")), "")
+line = next((l for l in qeng.splitlines() if l.startswith("+QENG:")), "")
+if ":" in line:
     parts = [p.strip().strip('"') for p in line.split(":", 1)[1].split(",")]
+if parts:
     rat = next((i for i, p in enumerate(parts) if p.upper() in ("LTE", "WCDMA", "GSM")), None)
     if rat is not None:
         def at(k):
