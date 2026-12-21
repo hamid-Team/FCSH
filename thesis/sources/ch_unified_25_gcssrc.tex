@@ -75,6 +75,94 @@ bottom:
 \lstinputlisting[style=py, caption={\texttt{tools/gcs\_modern.py}, the cockpit
 application.}]{tools/gcs_modern.py}
 
+\lstinputlisting[style=py, caption={\texttt{tools/gcs\_deepdive.py}, the
+analysis tab: measured rates, sockets, security and the cellular bearer.}]{tools/gcs_deepdive.py}
+
+\lstinputlisting[style=py, caption={\texttt{tools/lte\_command.py}, the guard and
+the two senders it permits.}]{tools/lte_command.py}
+
+\lstinputlisting[style=py, caption={\texttt{tools/param\_policy.py}, the write
+whitelist and the read-back confirmation.}]{tools/param_policy.py}
+
+\lstinputlisting[style=py, caption={\texttt{tools/gcs\_lte\_flight.py}, the flight
+tab: modes, setpoints and bounded nudges.}]{tools/gcs_lte_flight.py}
+
+\lstinputlisting[style=py, caption={\texttt{tools/gcs\_lte\_control.py}, the
+parameter tab.}]{tools/gcs_lte_control.py}
+
+\section{Beyond the cockpit: the analysis tabs}
+
+The cockpit answers \emph{how is the aircraft}. Two questions it cannot answer
+are \emph{is the link healthy} and \emph{may I command it}. This work added
+three tabs for those, each a separate module so that it can be tested without a
+display:
+
+\begin{table}[htbp]
+\centering
+\caption{The tabs added after the original cockpit.}
+\label{tab:gcstabs}
+\small
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.34\linewidth}>{\raggedright\arraybackslash}p{0.32\linewidth}@{}}
+\toprule
+\textbf{Tab} & \textbf{What it shows} & \textbf{Where the data comes from} \\
+\midrule
+Deep dive & measured message rates per type, MAVLink sockets, host routes, a security assessment of six parameters, and the cellular bearer's state, radio record and RTT & the live stream for rates; the companion for the bearer \\
+LTE flight & mode requests and position or velocity setpoints, gated by the measured round trip & \texttt{tools/lte\_command.py}, shared guard \\
+LTE control & a filterable parameter table with a safe write whitelist and read-back confirmation & \texttt{tools/param\_policy.py} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Two rules the tabs enforce}
+
+\paragraph{A command is refused unless the link measurement permits it.} The
+guard in \texttt{tools/lte\_command.py} refuses when there is no round-trip
+sample, when there are fewer than three, when the mean exceeds
+\SI{150}{\milli\second}, or when the worst sample exceeds
+\SI{300}{\milli\second}. The panel reads that verdict before a button is pressed,
+so a refusal is never a surprise.
+
+\paragraph{No stick input.} The panel sends mode requests and setpoints; it never
+sends \texttt{RC\_CHANNELS\_OVERRIDE}. At a rounded \SI{50}{\milli\second} over
+the cellular link against a \SI{2.5}{\milli\second} control loop, stick input
+would arrive twenty loop periods late, which is the argument of
+Chapter~\ref{ch:theory-link} applied to the software. A test asserts that no
+call of that message type can occur.
+
+\subsection{Defects the live aircraft exposed}
+
+Each of the following was found by running the interface against the aircraft,
+not by reading the code, and each is now covered by a test:
+
+\begin{table}[htbp]
+\centering
+\caption{Interface defects found on live data.}
+\label{tab:gcsdefects}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.42\linewidth}>{\raggedright\arraybackslash}p{0.44\linewidth}@{}}
+\toprule
+\textbf{Symptom} & \textbf{Cause and correction} \\
+\midrule
+a frozen display kept saying \texttt{LINK OK} & no staleness concept; a timer now marks every gauge and the attitude display after \SI{2}{\second}, with the age \\
+the security table always said \texttt{UNAVAILABLE} & nothing gave it a parameter list; it can now request one and reports how many it assessed \\
+a \texttt{null} parameter crashed the table & compared \texttt{None} with an integer; absence is now reported as such \\
+the parameter download stopped part-way & a fixed \SI{12}{\second} window; it now waits for the flight controller's own count \\
+a filter typed before a read hid every row & the filter was not re-applied after the download \\
+the route line described the ground station & the lookup ran on the wrong host; it now asks the companion \\
+a tool's output appended from a thread segfaulted & Qt widgets are not thread-safe; the thread now emits a signal \\
+the panel was disabled on a working link & it relied on another tab having sampled; it now samples itself \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{What was verified.} Every displayed field was compared against an
+independent second connection reading the same stream: eleven of eleven matched,
+including attitude in degrees, battery in volts and the GPS fix. The guard was
+verified to permit at a measured mean of \SI{46}{\milli\second} with
+\SI{3}{\milli\second} of jitter, and to refuse at \SI{200}{\milli\second} and on a
+a single spike to \SI{320}{\milli\second}. A safe parameter write was confirmed by
+reading the value back, and a forbidden one was refused before anything was sent.
+
 \section{\texttt{gcs\_gui.py}: the light fallback panel}
 
 A single-window panel with the essentials --- attitude, battery, GPS, throttle,
