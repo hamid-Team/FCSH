@@ -122,6 +122,20 @@ else
     skip "python3 not installed"
 fi
 
+# Every closure in OPEN_WORK.md must carry a date and some evidence: a status
+# column that can be set to Closed without proof is a check that cannot fail.
+if command -v python3 >/dev/null 2>&1; then
+    if python3 scripts/check_openwork.py >/tmp/openwork.txt 2>&1; then
+        pass "$(tail -1 /tmp/openwork.txt | sed 's/^PASS  //')"
+    else
+        while IFS= read -r line; do echo "      $line"; done < /tmp/openwork.txt
+        fail "OPEN_WORK.md has a closure with no date or no evidence"
+    fi
+    rm -f /tmp/openwork.txt
+else
+    skip "python3 not installed"
+fi
+
 # Every module the tests import must be in the repository: a test that is not
 # committed has never run in CI. Also catches tracked .py files left empty by an
 # interrupted checkout.

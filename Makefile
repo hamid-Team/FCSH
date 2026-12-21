@@ -63,7 +63,7 @@ all-docs: docs thesis
 # `coverage` is in here because CI enforces fail_under and `make test` does
 # not: six pushes failed on the coverage gate while `make test` was green,
 # which is a local blind spot rather than a CI quirk.
-check: check-build check-errata check-repo check-tracked coverage
+check: check-build check-errata check-repo check-tracked check-openwork coverage
 	@echo "== all gates passed"
 
 ## docs-then-thesis: build the companions, then the thesis last
@@ -85,6 +85,12 @@ check-repo:
 # happened with tools/lte_command.py and its fifteen tests on 2026-12-21.
 check-tracked:
 	@python3 scripts/check_tracked_imports.py
+
+## check-openwork: a closure in NOTES/OPEN_WORK.md must be traceable
+# Every row marked Closed/Done/Resolved needs a date and evidence. A status
+# column that can be set to Closed without proof is a check that cannot fail.
+check-openwork:
+	@python3 scripts/check_openwork.py
 
 ## test: the unit suite, then the hardware-free smoke tests
 # Uses the virtualenv if one exists (see docs/BUILD.md), else system python.
