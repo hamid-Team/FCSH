@@ -7,7 +7,7 @@
 '   - Pixhawk 2.4.8 flies (ArduCopter 3.6.12). It is the autopilot.
 '   - Pico 2W runs MRAC in SHADOW MODE: listens on SERIAL4 at 115200,
 '     computes at 400 Hz, NEVER drives an ESC.
-'   - Pi Zero 2W is the companion: SERIAL2/TELEM2 at 921600, unproven.
+'   - Pi Zero 2W is the companion: SERIAL5 at 921600; receive proven.
 '   - LTE is an A7670-class module on the Pi (PPP), not BK-7670.
 '   - SiK and OpenHD were evaluated; neither carried MAVLink in flight.
 ' Line colour: blue = verified working, grey dashed = not proven,
@@ -66,10 +66,10 @@ SENS --> FC : PPM, SERIAL1, GPS
 FC --> ESC : SERVO1..4
 
 ' ---- shadow and companion ----
-FC <--> PICO : SERIAL4 115200\nGP5 <- pin 2 / GP4 -> pin 3
-FC ..> PIZERO : SERIAL2 / TELEM2\n921600 - NOT PROVEN
+FC <--> PICO : SERIAL4 115200 (shared connector)\nGP5 <- pin 2 / GP4 -> pin 3
+FC ..> PIZERO : SERIAL5 921600\nRECEIVE PROVEN, commands not served
 PIZERO ..> GCS : UDP 14550
-PIZERO ..> LTE : PPP
+PIZERO ..> LTE : PPP  (ppp0, HTTP 200)
 
 note right of PICO
   NEVER connect the FC +5V pin
@@ -79,11 +79,17 @@ note right of PICO
 end note
 
 note bottom of FC
+  SERIAL4 and SERIAL5 are different UARTs
+  on ONE connector (UART8 / UART7); changing
+  the parameter moves no wire.
+  The Pi's working pins on this board:
+  FC pin 3 -> Pi pin 10, pin 4 -> pin 8, GND.
   RECORDED DEFECTS
-  ARMING_CHECK = 0
-  BATT_MONITOR = 0
-  COMPASS_USE = 0
-  BATT_LOW/CRT = 4S values on a 3S pack
+  measured 2026-12-21:
+  ARMING_CHECK = 1 (checks on)
+  BATT_MONITOR = 4 (V+I)
+  COMPASS_USE = 1, COMPASS_USE2 = 0
+  BATT_LOW = 10.8 V, CRT = 10.2 V
 end note
 
 @enduml
