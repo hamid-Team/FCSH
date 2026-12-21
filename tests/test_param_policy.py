@@ -175,6 +175,17 @@ def test_editor_reports_counts_from_the_download(app):
     assert "2 writable" in w.status.text()
 
 
+def test_filter_typed_before_a_download_still_shows_rows(app):
+    """A filter entered before pressing Read hid every row: it looked failed."""
+    w = editor(app)
+    w.search.setText("FENCE")
+    w.set_params({"FENCE_ENABLE": 1, "FENCE_RADIUS": 300, "SERIAL5_BAUD": 921})
+    visible = [
+        w.table.item(r, 0).text() for r in range(w.table.rowCount()) if not w.table.isRowHidden(r)
+    ]
+    assert visible == ["FENCE_ENABLE", "FENCE_RADIUS"]
+
+
 def test_mode_request_without_a_guard_is_refused(app):
     w = editor(app)
     w.guard = None

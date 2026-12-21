@@ -31,7 +31,7 @@ lte_command.py so there is one rule about commands over LTE, not two.
 
 import time
 
-from PyQt5 import QtGui, QtWidgets
+from PyQt5 import QtCore, QtGui, QtWidgets
 
 try:
     import param_policy as policy
@@ -117,6 +117,13 @@ class LteControlTab(QtWidgets.QWidget):
         btn_row.addStretch(1)
         top.addLayout(btn_row)
 
+        # Keep the RTT readout live. Previously it only updated when a mode was
+        # requested, so the panel said "no guard" long after the link was measured.
+        self._rtt_timer = QtCore.QTimer(self)
+        self._rtt_timer.timeout.connect(self._refresh_rtt)
+        self._rtt_timer.start(4000)
+        self._refresh_rtt()
+
     # ---- wiring ---------------------------------------------------------
     def set_master(self, master):
         self._master = master
@@ -136,6 +143,14 @@ class LteControlTab(QtWidgets.QWidget):
 
     def set_params(self, params):
         """Receive a parameter download and render it."""
+        if params is None:
+            return
+        if not params:
+            self.status.setText(
+                "no parameters received -- the link is not ready or the read was "
+                "interrupted. Press Read parameters again once LINK OK appears."
+            )
+            return
         self._params = dict(params or {})
         rows = sorted(self._params.items())
         self.table.setRowCount(len(rows))
@@ -153,6 +168,10 @@ class LteControlTab(QtWidgets.QWidget):
             self.table.setItem(i, 2, w_item)
             self.table.setItem(i, 3, QtWidgets.QTableWidgetItem(why))
             self._rows.append((i, name))
+        # Re-apply the filter the operator already typed. The first version only
+        # filtered on textChanged, so a filter entered BEFORE the download left
+        # every row hidden -- it looked like the read had failed.
+        self._filter(self.search.text())
         writable = sum(1 for n in self._params if HAVE_POLICY and policy.family_reason(n)[0])
         self.status.setText(
             f"{len(self._params)} parameters read; {writable} writable over LTE. "
@@ -256,6 +275,22 @@ class LteControlTab(QtWidgets.QWidget):
         self.status.setText(
             f"{name} = {seen:g} confirmed by read-back at {time.strftime('%H:%M:%S')}"
         )
+
+    def _refresh_rtt(self):
+        if self.guard is None:
+            self.rtt_lbl.setText("RTT: no guard")
+            return
+        st = self.guard.rtt_stats()
+        if not st:
+            self.rtt_lbl.setText("RTT: waiting for a sample")
+            return
+        ok, why = self.guard.check("mode")
+        self.rtt_lbl.setText(
+            f"RTT mean {st['mean']:.0f} ms · max {st['max']:.0f} · n={st['n']} · "
+            f"{'ALLOWED' if ok else 'BLOCKED'}"
+        )
+        self.rtt_lbl.setStyleSheet("color:#1e8449" if ok else "color:#c0392b")
+        self.rtt_lbl.setToolTip(why)
 
     # ---- mode -----------------------------------------------------------
     def request_mode(self):

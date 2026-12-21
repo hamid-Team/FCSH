@@ -536,8 +536,8 @@ class DeepDiveTab(QtWidgets.QWidget):
         self.sec_table.setMaximumHeight(220)
         sl.addWidget(self.sec_table)
         self.sec_note = QtWidgets.QLabel(
-            "Parameters are read only after a parameter download "
-            "(Parameters window). Until then this table says UNAVAILABLE."
+            "Security is assessed from a parameter download. Press "
+            "Read parameters below; until then this table says UNAVAILABLE."
         )
         self.sec_note.setWordWrap(True)
         sl.addWidget(self.sec_note)
@@ -594,6 +594,10 @@ class DeepDiveTab(QtWidgets.QWidget):
         self.refresh_lte()
 
         bottom = QtWidgets.QHBoxLayout()
+        self.read_btn = QtWidgets.QPushButton("Read parameters")
+        self.read_btn.setToolTip("Download parameters so the security table can assess them")
+        self.read_btn.clicked.connect(self.request_params)
+        bottom.addWidget(self.read_btn)
         self.export_btn = QtWidgets.QPushButton("Export snapshot (JSON)")
         self.export_btn.clicked.connect(self.export_json)
         bottom.addWidget(self.export_btn)
@@ -653,8 +657,24 @@ class DeepDiveTab(QtWidgets.QWidget):
         )
 
     def set_params(self, params):
+        """Parameters from a download; drives the security assessment."""
         self._params = params or {}
         self._refresh_security()
+
+    def request_params(self):
+        """Ask the cockpit for a parameter download, so the table can fill.
+
+        The security table was empty in normal use because nothing ever gave it
+        a parameter list: it was only reachable by opening the Parameters
+        dialogue. This makes the panel self-sufficient.
+        """
+        w = self.window()
+        worker = getattr(w, "worker", None)
+        if worker is None or not hasattr(worker, "fetch_params"):
+            self.sec_note.setText("cannot read parameters: no downloader in this window")
+            return
+        self.sec_note.setText("reading parameters ...")
+        worker.fetch_params()
 
     # ---- network -------------------------------------------------------
     def _refresh_net(self):
@@ -683,6 +703,10 @@ class DeepDiveTab(QtWidgets.QWidget):
         if not self._params:
             self.sec_table.setRowCount(0)
             return
+        self.sec_note.setText(
+            f"assessed from {len(self._params)} parameters; red CHECK means a setting "
+            "that removes a safety function."
+        )
         rows = []
         for name, ok, why in SECURITY_PARAMS:
             if name not in self._params:

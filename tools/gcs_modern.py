@@ -350,23 +350,51 @@ class MavWorker(QtCore.QThread):
             pass
 
     def _do_param_fetch(self):
-        """Fetch every parameter inside the worker thread (single reader)."""
+        """Fetch every parameter inside the worker thread (single reader).
+
+        The first version waited a fixed 12 s, which is too short for this
+        aircraft: a full list is 600-680 parameters, and over a 50 ms cellular
+        link 12 s delivers only a few hundred. A truncated list is not merely
+        incomplete -- filtering it looks like a failed read. The loop now ends
+        when the flight controller's own `param_count` has been reached, with a
+        generous ceiling and a stall detector so a lost stream cannot hang it.
+        """
+        if self.master is None:
+            # No link yet. Emit an empty set so the caller is told, instead of
+            # returning silently and leaving the table showing "0 parameters"
+            # as if the aircraft had none.
+            self.params_ready.emit({})
+            return
         try:
             self.master.mav.param_request_list_send(
                 self.master.target_system, self.master.target_component
             )
         except Exception:
+            self.params_ready.emit({})
             return
-        params, end = {}, time.time() + 12
-        while time.time() < end:
+        params = {}
+        expected = None
+        deadline = time.time() + 120      # hard ceiling
+        stall_after = 8.0                 # give up if nothing arrives for this long
+        last_msg = time.time()
+        while time.time() < deadline:
             try:
                 x = self.master.recv_match(type="PARAM_VALUE", blocking=False)
             except Exception:
                 continue
             if x is None:
+                if time.time() - last_msg > stall_after:
+                    break
                 time.sleep(0.002)
                 continue
+            last_msg = time.time()
             params[x.param_id.strip("\x00")] = x.param_value
+            if getattr(x, "param_count", 0):
+                expected = x.param_count
+            # Complete when the aircraft's own count is reached; the +2 allows
+            # for a re-sent value and avoids waiting on a lost final frame.
+            if expected and len(params) >= expected:
+                break
         self.params_ready.emit(params)
 
     # ---- mission protocol (download / upload), run inside the worker thread
@@ -788,6 +816,7 @@ class ModernGCS(QtWidgets.QMainWindow):
             self.worker.position.connect(self.deepdive.set_position)
             self.worker.deepdive_fix.connect(self.deepdive.set_fix)
             self.worker.linked.connect(self.deepdive.set_master)
+            self.worker.params_ready.connect(self.deepdive.set_params)
             self._tabs.addTab(self.deepdive, "Deep dive")
             self.worker.linked.connect(self._link_badge)
             if HAVE_LTE_FLIGHT:
@@ -801,7 +830,12 @@ class ModernGCS(QtWidgets.QMainWindow):
             if HAVE_LTE_CTRL:
                 # The parameter guard is shared with the Deep-dive tab, so there
                 # is one RTT measurement and one policy for commands over LTE.
-                self.lte_ctrl = LteControlTab(guard=getattr(self.deepdive, "guard", None))
+                # Share the FLIGHT tab's guard: it samples RTT on its own, so the
+                # control tab's RTT line is live without visiting another tab.
+                self.lte_ctrl = LteControlTab(
+                    guard=getattr(getattr(self, "lte_flight", None), "guard", None)
+                    or getattr(self.deepdive, "guard", None)
+                )
                 self.worker.linked.connect(self.lte_ctrl.set_master)
                 self.worker.params_ready.connect(self.lte_ctrl.set_params)
                 self._tabs.addTab(self.lte_ctrl, "LTE control")

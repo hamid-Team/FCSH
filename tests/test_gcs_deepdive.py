@@ -101,6 +101,31 @@ def test_absent_ppp0_is_not_reported_as_zero_bytes(app):
     assert "UNAVAILABLE: interface absent" in joined
 
 
+def test_security_table_fills_after_a_download_and_reports_it(app):
+    """The table was empty in normal use: nothing ever gave it parameters."""
+    w = panel(app)
+    w.set_params({"FS_THR_ENABLE": 0, "FENCE_ENABLE": 1, "ARMING_CHECK": 1})
+    assert w.sec_table.rowCount() == 7  # every listed parameter, absent ones say so
+    assert "assessed from 3 parameters" in w.sec_note.text()
+
+
+def test_deep_dive_can_ask_for_a_parameter_download(app, monkeypatch):
+    w = panel(app)
+
+    class Worker:
+        asked = 0
+
+        def fetch_params(self):
+            Worker.asked += 1
+
+    class Win:
+        worker = Worker()
+
+    monkeypatch.setattr(w, "window", lambda: Win())
+    w.request_params()
+    assert Worker.asked == 1
+
+
 def test_null_parameter_does_not_crash_the_security_table(app):
     """A real aircraft returned a null parameter and the table raised TypeError."""
     w = panel(app)
