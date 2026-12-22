@@ -63,6 +63,12 @@ def test_errata_reference_counts_as_evidence(tmp_path):
     assert run(tmp_path, "| a | x | **Closed 2026-01-02.** superseded by c33 |\n") == 0
 
 
+def test_a_duplicated_row_fails(tmp_path):
+    """The real file once held two identical rows and no gate noticed."""
+    row = "| same | x | **Open** - nothing |\n"
+    assert run(tmp_path, row + row) == 1
+
+
 def test_the_real_file_passes():
     """The project's own OPEN_WORK.md must satisfy the gate it now enforces."""
     argv = sys.argv

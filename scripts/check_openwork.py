@@ -123,7 +123,16 @@ def main() -> int:
 
     problems = []
     counts = {"closed": 0, "open": 0, "other": 0}
+    seen: dict[tuple[str, str], int] = {}
     for item, status in status_rows(text):
+        # A duplicated row means the defect record has been edited without the
+        # editor noticing, and a reader cannot tell which copy is current.
+        key = (item, status)
+        if key in seen:
+            problems.append((item, f"appears {seen[key] + 1} times, identically"))
+            seen[key] += 1
+            continue
+        seen[key] = 1
         kind = classify(status)
         counts[kind] = counts.get(kind, 0) + 1
         if kind != "closed":
@@ -145,8 +154,8 @@ def main() -> int:
             print(f"  {why}")
             print(f"      {item[:88]}")
         print(
-            "\n  Fix: add the date and the evidence to the status cell "
-            "(a measurement, a commit, a tracked path, or an errata number)."
+            "\n  Fix: give each closure a date and evidence; delete a duplicated "
+            "row. Both are edits to NOTES/OPEN_WORK.md."
         )
         return 1
 
