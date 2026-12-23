@@ -63,7 +63,7 @@ all-docs: docs thesis
 # `coverage` is in here because CI enforces fail_under and `make test` does
 # not: six pushes failed on the coverage gate while `make test` was green,
 # which is a local blind spot rather than a CI quirk.
-check: check-build check-errata check-repo check-tracked check-openwork coverage
+check: check-build check-errata check-repo check-tracked check-openwork check-proximity coverage
 	@echo "== all gates passed"
 
 ## docs-then-thesis: build the companions, then the thesis last
@@ -91,6 +91,11 @@ check-tracked:
 # column that can be set to Closed without proof is a check that cannot fail.
 check-openwork:
 	@python3 scripts/check_openwork.py
+
+## check-proximity: the near-surface thrust model must stay monotone and bounded
+# A wrong value here is silent: the flight controller never reports ground effect.
+check-proximity:
+	@python3 scripts/check_proximity.py
 
 ## test: the unit suite, then the hardware-free smoke tests
 # Uses the virtualenv if one exists (see docs/BUILD.md), else system python.

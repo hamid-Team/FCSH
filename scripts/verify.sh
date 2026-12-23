@@ -136,6 +136,20 @@ else
     skip "python3 not installed"
 fi
 
+# The near-surface thrust model: monotone, bounded, and invalid where the
+# theory is invalid. A wrong value here is silent in the telemetry.
+if command -v python3 >/dev/null 2>&1; then
+    if python3 scripts/check_proximity.py >/tmp/prox.txt 2>&1; then
+        pass "$(tail -1 /tmp/prox.txt | sed 's/^PASS  //')"
+    else
+        while IFS= read -r line; do echo "      $line"; done < /tmp/prox.txt
+        fail "proximity model check failed"
+    fi
+    rm -f /tmp/prox.txt
+else
+    skip "python3 not installed"
+fi
+
 # Every module the tests import must be in the repository: a test that is not
 # committed has never run in CI. Also catches tracked .py files left empty by an
 # interrupted checkout.
