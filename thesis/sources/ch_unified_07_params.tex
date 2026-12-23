@@ -308,92 +308,6 @@ one: the parameter list then says the aircraft is protected.
 
 \begin{corrected}[title={Corrected earlier statement; number c37: \texttt{FS\_THR\_ENABLE} is 0, and enabling it protects the aircraft}]
 
-\begin{corrected}[title={Corrected earlier statement; number c38: the frozen-frame test measured a broken transport, not the receiver}]
-The finding above recorded that the receiver delivered \texttt{RC\_CHANNELS} at
-about \SI{2.3}{\hertz} with the transmitter switched off. That rate was not the
-receiver's. Every such sample was taken through \texttt{mavlink-routerd}, which
-on this ground station was configured to read \texttt{/dev/ttyUSB0} at
-\num{57600}, baud --- an FTDI \textsc{ft231x} adapter carrying nothing --- while
-the flight controller was arriving on \texttt{/dev/ttyACM0}. The router's own log
-recorded \emph{incomplete messages} against that empty port, and the ground
-station saw \SI{1.2}{\hertz} where the link itself runs at \SI{25}{\hertz}.
-
-With the input endpoint corrected, the same channel delivers \SI{25}{\hertz} and
-a thirty-two-second stick test recorded \textbf{796 frames with 443 distinct
-stick positions}, so the receiver was not frozen when that test was run. The
-earlier conclusion that stick input does not reach the flight controller is
-\emph{withdrawn}: at the time it was measured, the transport delivered about one
-frame in thirty.
-
-The mechanism described in the finding -- a receiver that keeps transmitting
-after the transmitter is silent -- was subsequently demonstrated, and more
-strongly than the original statement claimed. With the transmitter switched off
-\emph{and its battery removed}, the receiver delivered \textbf{499 frames in
-\SI{20}{\second} at a steady \SI{25.0}{\hertz}, fifty in every two-second
-interval, holding one value}. A receiver cannot receive from a transmitter with
-no power. The conclusion of the finding therefore stands on a measurement that
-excludes the ambiguity the original test had; the original test itself does not
-support it.
-\end{corrected}
-
-\begin{corrected}[title={Corrected earlier statement; number c39: the receiver holds a value unrelated to the stick, not merely a stale one}]
-The finding calls the retransmitted frame \emph{frozen} and leaves it at that,
-which suggests the receiver repeats the last frame it properly received. The
-measurement shows something weaker and more serious. The held throttle value was
-\textbf{1143} with the transmitter's battery removed, and \textbf{1027} after the
-transmitter was restored, while the throttle was being moved. A receiver
-replaying a buffer would have returned the same value in both cases. It instead
-\textbf{samples once and holds}, so the value it presents has no relationship to
-the transmitter's state at all.
-
-Two independent paths were checked over the same fifteen-second window with the
-throttle being moved: the raw \texttt{RC\_CHANNELS} stream gave \textbf{one
-distinct frame}, and the flashed user code's own diagnostic gave \textbf{one
-distinct line} (\texttt{RC6=1500 RC7=1500}). The second is read directly from
-the channel object in firmware rather than reconstructed by the ground station,
-so the result is not an artifact of the receiving software.
-
-Throughout, the flight controller reported the receiver \emph{healthy} with
-\texttt{errors\_comm} zero, on a stream of \SI{25}{\hertz} with no gaps. A
-fabricated stream that passes every health check is the least detectable failure
-this link can present.
-\end{corrected}
-
-\begin{corrected}[title={Corrected earlier statement; number c40: an SBUS converter is not a remedy on this radio}]
-The finding's remedy is \emph{SBUS with its failsafe flag, or a receiver whose
-failsafe output differs from its stick-rest value}. The first alternative is
-incomplete as an instruction. The transmitter in use is FlySky, and the FlySky
-receivers of this family (\texttt{FS-iA6B}, \texttt{FS-iA10B}) are PWM and PPM
-only; there is no native SBUS receiver in that ecosystem. An SBUS/PPM converter
-would re-encode the same PPM stream and would therefore reproduce the fault
-exactly, not cure it.
-
-A failsafe bit that the flight controller can read therefore requires a
-\emph{different radio ecosystem}, transmitter and receiver together. This matters
-because the cheaper reading of the finding --- buy an SBUS receiver, keep the
-transmitter --- is not available on this hardware, and a reader could spend money
-and remain exactly as unprotected as before.
-\end{corrected}
-
-This chapter recorded the parameter as:
-
-\begin{lstlisting}[style=cout]
-FS_THR_ENABLE     = 0     # was 1
-FS_THR_VALUE      = 1050  # left at c5's value; irrelevant while disabled
-\end{lstlisting}
-
-and c27 argued that no threshold could satisfy both constraints on this radio.
-Two things are now corrected. First, the parameter is **1**: it was written as
-\texttt{INT32} and read back as 1, and the threshold of \SI{1050}{\micro\second}
-does sit above the stick minimum of \SI{1002}{\micro\second} measured on the
-aircraft, so the arithmetic objection that motivated c27 no longer applies.
-Second, and more important, **enabling it changes nothing on this aircraft**: the
-receiver does not report loss, so the failsafe never fires (finding above). The
-parameter is left at 1 because it is correct and would take effect with a
-receiver that reports loss, but it confers no protection today and must not be
-read as if it did.
-\end{corrected}
-
 \begin{corrected}[title={Corrected earlier statement; number c27: \texttt{FS\_THR\_ENABLE} was set to 0, and that removes a safety check}]
 c26 shows that no \texttt{FS\_THR\_VALUE} satisfies both constraints on this
 radio: a threshold must be below \SI{989}{\micro\second} to be accepted and
@@ -554,6 +468,128 @@ replaced for the inertial unit. The lesson is recorded with the others: a
 frozen-but-live sensor reading is a reason to power-cycle the hardware, not to
 condemn the part.
 \end{corrected}
+
+\begin{corrected}[title={Corrected earlier statement; number c38: the failsafe has a second trigger, and it is not dead on this aircraft}]
+The finding concludes that \emph{no parameter can create a radio failsafe on this
+receiver, because the flight controller is never told that the link has gone}.
+That is established for one of the firmware's two triggers and is not established
+for the other.
+
+ArduCopter 3.6.12 calls \texttt{set\_failsafe\_radio(true)} from two independent
+places in \texttt{radio.cpp}. The first is the stream timeout: no
+\texttt{RC\_CHANNELS} update for \texttt{FS\_RADIO\_TIMEOUT\_MS} (500
+\si{\milli\second}). That one is dead here, for the reason the finding gives ---
+the receiver transmits indefinitely after the transmitter is silent, measured at
+499 frames in \SI{20}{\second} with the transmitter's battery removed.
+
+The second is a \textbf{throttle threshold}: any throttle value below
+\texttt{FS\_THR\_VALUE} increments a counter, and \textbf{three consecutive} such
+frames raise the failsafe. The measured freeze landed at 1027 against a threshold
+of 1050, so \emph{this} trigger would have fired had the aircraft been armed. In
+\SI{120}{\milli\second} it would have entered
+\texttt{FS\_THR\_ENABLED\_ALWAYS\_RTL}, which is what \texttt{FS\_THR\_ENABLE = 1}
+means (\texttt{defines.h}), and then --- in \textsc{stabilize} and landed ---
+disarmed through \texttt{should\_disarm\_on\_failsafe()}.
+
+What the finding missed is that the protection is \textbf{conditional on where
+the stick happened to be}. A freeze below 1050 is caught; a freeze above it ---
+and the same receiver produced 1143 on another occasion --- is not. The correct
+statement is therefore narrower and more useful than the original: this aircraft
+has a partial failsafe, not none, and it cannot be relied on.
+
+\textbf{Not yet observed:} the armed behaviour. ArduCopter returns from the
+failsafe handler immediately when disarmed (\texttt{events.cpp}), so every
+measurement in this chapter was taken in a state where the handler does nothing.
+The armed test and its prediction are specified in
+\texttt{docs/\-FAILSAFE\_ARMED\_TEST.md}, to be run before any flight.
+\end{corrected}
+
+\begin{corrected}[title={Corrected earlier statement; number c39: the frozen-frame test measured a broken transport, not the receiver}]
+The finding above recorded that the receiver delivered \texttt{RC\_CHANNELS} at
+about \SI{2.3}{\hertz} with the transmitter switched off. That rate was not the
+receiver's. Every such sample was taken through \texttt{mavlink-routerd}, which
+on this ground station was configured to read \texttt{/dev/ttyUSB0} at
+\num{57600}, baud --- an FTDI \textsc{ft231x} adapter carrying nothing --- while
+the flight controller was arriving on \texttt{/dev/ttyACM0}. The router's own log
+recorded \emph{incomplete messages} against that empty port, and the ground
+station saw \SI{1.2}{\hertz} where the link itself runs at \SI{25}{\hertz}.
+
+With the input endpoint corrected, the same channel delivers \SI{25}{\hertz} and
+a thirty-two-second stick test recorded \textbf{796 frames with 443 distinct
+stick positions}, so the receiver was not frozen when that test was run. The
+earlier conclusion that stick input does not reach the flight controller is
+\emph{withdrawn}: at the time it was measured, the transport delivered about one
+frame in thirty.
+
+The mechanism described in the finding -- a receiver that keeps transmitting
+after the transmitter is silent -- was subsequently demonstrated, and more
+strongly than the original statement claimed. With the transmitter switched off
+\emph{and its battery removed}, the receiver delivered \textbf{499 frames in
+\SI{20}{\second} at a steady \SI{25.0}{\hertz}, fifty in every two-second
+interval, holding one value}. A receiver cannot receive from a transmitter with
+no power. The conclusion of the finding therefore stands on a measurement that
+excludes the ambiguity the original test had; the original test itself does not
+support it.
+\end{corrected}
+
+\begin{corrected}[title={Corrected earlier statement; number c40: the receiver holds a value unrelated to the stick, not merely a stale one}]
+The finding calls the retransmitted frame \emph{frozen} and leaves it at that,
+which suggests the receiver repeats the last frame it properly received. The
+measurement shows something weaker and more serious. The held throttle value was
+\textbf{1143} with the transmitter's battery removed, and \textbf{1027} after the
+transmitter was restored, while the throttle was being moved. A receiver
+replaying a buffer would have returned the same value in both cases. It instead
+\textbf{samples once and holds}, so the value it presents has no relationship to
+the transmitter's state at all.
+
+Two independent paths were checked over the same fifteen-second window with the
+throttle being moved: the raw \texttt{RC\_CHANNELS} stream gave \textbf{one
+distinct frame}, and the flashed user code's own diagnostic gave \textbf{one
+distinct line} (\texttt{RC6=1500 RC7=1500}). The second is read directly from
+the channel object in firmware rather than reconstructed by the ground station,
+so the result is not an artifact of the receiving software.
+
+Throughout, the flight controller reported the receiver \emph{healthy} with
+\texttt{errors\_comm} zero, on a stream of \SI{25}{\hertz} with no gaps. A
+fabricated stream that passes every health check is the least detectable failure
+this link can present.
+\end{corrected}
+
+\begin{corrected}[title={Corrected earlier statement; number c41: an SBUS converter is not a remedy on this radio}]
+The finding's remedy is \emph{SBUS with its failsafe flag, or a receiver whose
+failsafe output differs from its stick-rest value}. The first alternative is
+incomplete as an instruction. The transmitter in use is FlySky, and the FlySky
+receivers of this family (\texttt{FS-iA6B}, \texttt{FS-iA10B}) are PWM and PPM
+only; there is no native SBUS receiver in that ecosystem. An SBUS/PPM converter
+would re-encode the same PPM stream and would therefore reproduce the fault
+exactly, not cure it.
+
+A failsafe bit that the flight controller can read therefore requires a
+\emph{different radio ecosystem}, transmitter and receiver together. This matters
+because the cheaper reading of the finding --- buy an SBUS receiver, keep the
+transmitter --- is not available on this hardware, and a reader could spend money
+and remain exactly as unprotected as before.
+\end{corrected}
+
+This chapter recorded the parameter as:
+
+\begin{lstlisting}[style=cout]
+FS_THR_ENABLE     = 0     # was 1
+FS_THR_VALUE      = 1050  # left at c5's value; irrelevant while disabled
+\end{lstlisting}
+
+and c27 argued that no threshold could satisfy both constraints on this radio.
+Two things are now corrected. First, the parameter is **1**: it was written as
+\texttt{INT32} and read back as 1, and the threshold of \SI{1050}{\micro\second}
+does sit above the stick minimum of \SI{1002}{\micro\second} measured on the
+aircraft, so the arithmetic objection that motivated c27 no longer applies.
+Second, and more important, **enabling it changes nothing on this aircraft**: the
+receiver does not report loss, so the failsafe never fires (finding above). The
+parameter is left at 1 because it is correct and would take effect with a
+receiver that reports loss, but it confers no protection today and must not be
+read as if it did.
+\end{corrected}
+
 
 \begin{finding}[title={\texttt{FS\_THR\_VALUE = 975} cannot be reached}]
 The transmitter's own failsafe output is \SI{1000}{\micro\second}. A threshold
