@@ -109,13 +109,39 @@
 \section*{The honest summary}
 
 A small quadcopter flies on ArduCopter, with a working LiDAR, a working gimbal,
-a working receiver and failsafe, an indoor estimator that no longer tries to
-descend from orbit, and a companion computer whose link to it is configured but
-not yet proved. A second controller exists, runs at the right rate, computes the
-same numbers as the flight controller's, and has been shown to be safer than the
-original -- and it has never touched a motor.
+an indoor estimator that no longer tries to descend from orbit, and a companion
+computer whose link to it is configured but not yet proved. A second controller
+exists, runs at the right rate, computes the same numbers as the flight
+controller's, and has been shown to be safer than the original -- and it has
+never touched a motor.
 
 That last point is the result, not a limitation of it.
+
+\begin{corrected}[title={Corrected earlier statement; number c44: the receiver is not working, and the failsafe is conditional}]
+This summary described the aircraft as having ``a working receiver and
+failsafe''. Both halves are wrong on the measurement.
+
+\textbf{The receiver is faulty.} With the transmitter switched off \emph{and its
+battery removed}, the FS-iA6B delivered \textbf{499 frames in \SI{20}{\second} at
+a steady \SI{25.0}{\hertz}}, holding one value; with the transmitter restored and
+the throttle being moved it held a different single value and did not follow the
+stick. Two independent paths agreed, one of them read in firmware rather than by
+the ground station. The flight controller reported the receiver healthy with zero
+communication errors throughout, so nothing in its own health surface exposes
+the fault.
+
+\textbf{The failsafe is conditional, not working.} \texttt{FS\_THR\_ENABLE} $= 1$
+is real and it fires --- the arm command is refused with \emph{PreArm: Throttle
+below Failsafe} when the frozen value is below \texttt{FS\_THR\_VALUE} of
+\SI{1050}{\micro\second} (Chapter~\ref{ch:panel}, c38). But the same receiver has
+also frozen at \textbf{1143}, above that threshold, where nothing fires. The
+protection depends on which value the receiver happened to capture.
+
+What replaces the sentence is narrower and harder: the aircraft has a receiver
+that fabricates frames and a failsafe that catches roughly half of them. It
+should not be flown until a receiver with a real failsafe bit is fitted.
+\end{corrected}
+
 
 \parttitle{Appendices}
 \clearpage

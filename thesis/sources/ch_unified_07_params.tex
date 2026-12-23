@@ -308,6 +308,32 @@ one: the parameter list then says the aircraft is protected.
 
 \begin{corrected}[title={Corrected earlier statement; number c37: \texttt{FS\_THR\_ENABLE} is 0, and enabling it protects the aircraft}]
 
+\begin{corrected}[title={Corrected earlier statement; number c43: the receiver does not hold its last values, it samples once and holds}]
+c29's table records the digital mode as \emph{values held} with the transmitter
+off, which reads as the receiver repeating the frame it last received. Measured
+directly, it does something worse.
+
+With the transmitter switched off \emph{and its battery removed}, the receiver
+delivered \textbf{499 frames in \SI{20}{\second} at a steady \SI{25.0}{\hertz}} ---
+fifty frames in every two-second interval, no gaps --- holding a single value.
+With the transmitter restored and the throttle being moved, it held a
+\emph{different} single value, \textbf{1027}, and did not follow the stick; on an
+earlier occasion it held \textbf{1143}.
+
+A receiver replaying a buffer would return the same value in both cases. It
+instead \textbf{samples once and holds}, so the value it presents is unrelated to
+the transmitter's state at all. Two independent paths were checked over the same
+window: the raw \texttt{RC\_CHANNELS} stream gave one distinct frame, and the
+flashed user code's own diagnostic --- read in firmware from the channel object,
+not reconstructed by the ground station --- gave one distinct line.
+
+The controller reported the receiver \emph{healthy} with zero communication errors
+throughout. The practical difference from c29's description is where the frozen
+value lands: at 1027 it is below \texttt{FS\_THR\_VALUE} and the throttle failsafe
+fires, refusing to arm; at 1143 it is above and nothing fires. The protection is
+selected by which value the receiver happened to capture.
+\end{corrected}
+
 \begin{corrected}[title={Corrected earlier statement; number c27: \texttt{FS\_THR\_ENABLE} was set to 0, and that removes a safety check}]
 c26 shows that no \texttt{FS\_THR\_VALUE} satisfies both constraints on this
 radio: a threshold must be below \SI{989}{\micro\second} to be accepted and
@@ -398,6 +424,9 @@ must still be repaired before any flight outside these conditions.
 \end{corrected}
 
 \begin{corrected}[title={Corrected earlier statement; number c29: the aircraft was flown with no radio failsafe}]
+The table below is included as recorded, but its description of the digital mode
+--- \emph{values held} --- was tested directly on 2026-12-23 and is wrong in a
+way that understates the fault; see c43.
 c27 disabled the throttle failsafe because this radio cannot produce a
 \texttt{FS\_THR\_VALUE} that works (c26). The receiver was then moved from PPM to
 its digital output and re-tested three times. It now reports 14 channels and all
@@ -544,30 +573,7 @@ excludes the ambiguity the original test had; the original test itself does not
 support it.
 \end{corrected}
 
-\begin{corrected}[title={Corrected earlier statement; number c40: the receiver holds a value unrelated to the stick, not merely a stale one}]
-The finding calls the retransmitted frame \emph{frozen} and leaves it at that,
-which suggests the receiver repeats the last frame it properly received. The
-measurement shows something weaker and more serious. The held throttle value was
-\textbf{1143} with the transmitter's battery removed, and \textbf{1027} after the
-transmitter was restored, while the throttle was being moved. A receiver
-replaying a buffer would have returned the same value in both cases. It instead
-\textbf{samples once and holds}, so the value it presents has no relationship to
-the transmitter's state at all.
-
-Two independent paths were checked over the same fifteen-second window with the
-throttle being moved: the raw \texttt{RC\_CHANNELS} stream gave \textbf{one
-distinct frame}, and the flashed user code's own diagnostic gave \textbf{one
-distinct line} (\texttt{RC6=1500 RC7=1500}). The second is read directly from
-the channel object in firmware rather than reconstructed by the ground station,
-so the result is not an artifact of the receiving software.
-
-Throughout, the flight controller reported the receiver \emph{healthy} with
-\texttt{errors\_comm} zero, on a stream of \SI{25}{\hertz} with no gaps. A
-fabricated stream that passes every health check is the least detectable failure
-this link can present.
-\end{corrected}
-
-\begin{corrected}[title={Corrected earlier statement; number c41: an SBUS converter is not a remedy on this radio}]
+\begin{corrected}[title={Corrected earlier statement; number c40: an SBUS converter is not a remedy on this radio}]
 The finding's remedy is \emph{SBUS with its failsafe flag, or a receiver whose
 failsafe output differs from its stick-rest value}. The first alternative is
 incomplete as an instruction. The transmitter in use is FlySky, and the FlySky

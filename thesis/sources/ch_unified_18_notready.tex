@@ -106,7 +106,7 @@ download of 831 values did \emph{not} complete, delivering 814 in
 emits the same numbers as \texttt{NAMED\_VALUE\_FLOAT} at \SI{1}{\hertz} is
 written and recorded with the project, but it is not flashed.
 
-\begin{corrected}[title={Corrected earlier statement; number c42: the USB port enumerates, and the parameter download completes}]
+\begin{corrected}[title={Corrected earlier statement; number c41: the USB port enumerates, and the parameter download completes}]
 Two statements in the paragraph above are wrong, and the second is wrong in a way
 that changes the design argument.
 
@@ -174,6 +174,39 @@ The failsafe configuration that causes the rejection
 \emph{corrected} one of Chapter~\ref{ch:panel}. The aircraft is refusing to arm
 because the radio is not connected, which is right.
 \end{note}
+
+\begin{corrected}[title={Corrected earlier statement; number c42: the radio is connected, and the refusal has a measured cause}]
+The note above gives the right reason for the wrong fault. It says the
+aircraft refuses to arm \emph{because the radio is not connected}, and that the
+refusal is therefore correct. The radio is connected; the refusal is still
+correct, for a reason the note does not state.
+
+At the time of writing, the receiver was transmitting a \textbf{single frozen
+throttle value of 1027} against \texttt{FS\_THR\_VALUE} $= 1050$, at
+\SI{25}{\hertz} with no gaps, while the flight controller reported the receiver
+\emph{healthy} with zero communication errors. Because the threshold is evaluated
+whether or not the motors are armed, three consecutive frames below it set the
+radio failsafe before pre-arm runs, and the arm command is rejected:
+
+\begin{lstlisting}[style=cout]
+PreArm: Throttle below Failsafe
+PreArm: Radio failsafe on
+ARM ACK result=4
+\end{lstlisting}
+
+No motor turned. Arming is refused \textbf{because the stick value is below the
+threshold}, not because the link is absent --- and it would not be refused if the
+same receiver froze above 1050, which it has also been observed to do. The
+failsafe is real for this case (Chapter~\ref{ch:panel}, c38) and absent for the
+other, so the arming refusal is a property of \emph{where the stick froze}, not
+of the aircraft's readiness.
+
+The consequence for this chapter's own argument is unchanged: the work here does
+not require arming. What is corrected is the diagnosis, which matters because the
+stated cause --- an unconnected radio --- would have been cleared by plugging
+something in and finding the fault untouched.
+\end{corrected}
+
 
 \section{6. Firmware and source tree disagree}
 
