@@ -37,9 +37,10 @@ def cmd_save(args) -> int:
     import param_io as pio
 
     m = pio.connect(args.port, args.baud)
-    values, announced = pio.dump_all(m)
+    values, announced, counts = pio.dump_until_complete(m, passes=args.passes)
     complete, why = pio.completeness(values, announced)
     print(f"downloaded {len(values)} parameters; aircraft announced {announced}")
+    print(f"  per pass: {counts} (union, because a contended link drops frames)")
     if not complete and args.gappy_list:
         # ask for the names another backup has but this dump lacks
         try:
@@ -52,8 +53,18 @@ def cmd_save(args) -> int:
             if still:
                 print(f"  STILL MISSING: {', '.join(still[:20])}")
     print(f"completeness: {why}")
-    pb.save(args.output, values, source=f"{args.port}")
-    print(f"wrote {args.output}")
+
+    if not values:
+        # Writing a file here is the exact failure this tool exists to prevent:
+        # an empty file named like a backup. Refuse, and leave nothing behind.
+        m.close()
+        print(f"REFUSED: wrote no file. 0 parameters came back from {args.port}.")
+        print("  An empty file named like a backup is worse than no file: it looks")
+        print("  restorable. The link answered a heartbeat but returned no PARAM_VALUE.")
+        return 3
+
+    out = pb.save(args.output, values, source=f"{args.port}")
+    print(f"wrote {args.output}: {len(out)} parameters")
     m.close()
     return 0 if complete else 2
 
@@ -118,6 +129,7 @@ def main(argv=None) -> int:
     s.add_argument("--port", default="tcp:127.0.0.1:5760")
     s.add_argument("--baud", type=int, default=115200)
     s.add_argument("--gappy-list", default="", help="a backup to pull missing names from")
+    s.add_argument("--passes", type=int, default=4, help="list dumps to merge (default 4)")
     s.set_defaults(fn=cmd_save)
 
     c = sub.add_parser("check", help="prove a backup file is well-formed")

@@ -123,7 +123,13 @@ def parse(text: str) -> Backup:
 
 def save(path: str | Path, values: dict[str, float], source: str = "") -> Backup:
     """Write a backup and re-read it, so a write that silently did nothing is
-    caught here rather than at restore time."""
+    caught here rather than at restore time.
+
+    An empty `values` is refused rather than written: a file named like a
+    backup with nothing in it is the failure this module exists to prevent.
+    """
+    if not values:
+        raise BackupError("refusing to write a backup with zero parameters")
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(to_text(values, source))

@@ -32,6 +32,19 @@ def _int32_type():
     return mavutil.mavlink.MAV_PARAM_TYPE_INT32
 
 
+# Parameters live on the autopilot component (1), not on whatever component
+# happened to send the heartbeat. When the heartbeat arrives from component 0,
+# pymavlink sets target_component=0 and every parameter request is addressed
+# where nothing answers: the connection looks alive and returns zero parameters.
+# That is what happened on 2026-12-23 ("aircraft announced 0").
+AUTOPILOT_COMPONENT = 1
+
+
+def autopilot_targets(m) -> tuple[int, int]:
+    """(system, component) to address parameter requests to."""
+    return (m.target_system or 1), AUTOPILOT_COMPONENT
+
+
 def dump_all(m, timeout_s: float = 120.0) -> tuple[dict[str, float], int]:
     """Request every parameter and return (values, announced_count).
 
@@ -41,12 +54,18 @@ def dump_all(m, timeout_s: float = 120.0) -> tuple[dict[str, float], int]:
     """
     values: dict[str, float] = {}
     announced = 0
-    m.mav.param_request_list_send(m.target_system, m.target_component)
+    sysid, compid = autopilot_targets(m)
+    m.mav.param_request_list_send(sysid, compid)
     end = time.time() + timeout_s
     idle_deadline = None
     while time.time() < end:
-        x = m.recv_match(type="PARAM_VALUE", blocking=False)
-        if x is None:
+        # recv_match(type=..., blocking=False) returns None WITHOUT reading the
+        # socket when nothing is already queued. Polling it alone never fills
+        # the buffer, so a live link yields zero parameters -- which is exactly
+        # what happened on 2026-12-23. Read once per iteration with no filter,
+        # then keep it if it is a PARAM_VALUE.
+        msg = m.recv_match(blocking=False)
+        if msg is None:
             if announced and len(values) >= announced:
                 break
             # stop if nothing has arrived for 8 s: the link has gone quiet
@@ -55,6 +74,9 @@ def dump_all(m, timeout_s: float = 120.0) -> tuple[dict[str, float], int]:
                 break
             time.sleep(0.002)
             continue
+        if msg.get_type() != "PARAM_VALUE":
+            continue
+        x = msg
         idle_deadline = None
         values[x.param_id.strip("\x00")] = float(x.param_value)
         announced = int(x.param_count)
@@ -63,15 +85,43 @@ def dump_all(m, timeout_s: float = 120.0) -> tuple[dict[str, float], int]:
     return values, announced
 
 
+def dump_until_complete(
+    m, *, passes: int = 4, timeout_s: float = 90.0
+) -> tuple[dict[str, float], int, list[int]]:
+    """Repeat the list dump, merging, until the aircraft's own count is reached.
+
+    A contended link drops PARAM_VALUE frames: the first real run got 826 of
+    831, a second got 1. Merging repeated dumps recovers the names, and taking
+    the UNION is safe because a parameter name has one value on one board.
+
+    Returns (values, announced, per-pass counts). Stops early when complete;
+    gives up after `passes` rather than looping on a dead link.
+    """
+    merged: dict[str, float] = {}
+    announced = 0
+    counts: list[int] = []
+    for _ in range(max(1, passes)):
+        got, ann = dump_all(m, timeout_s=timeout_s)
+        counts.append(len(got))
+        announced = ann or announced
+        merged.update(got)
+        if announced and len(merged) >= announced:
+            break
+    return merged, announced, counts
+
+
 def request_one(m, name: str, timeout_s: float = 3.0) -> float | None:
     """Ask for a single parameter by name. None if it did not arrive."""
-    m.mav.param_request_read_send(m.target_system, m.target_component, name.encode(), -1)
+    sysid, compid = autopilot_targets(m)
+    m.mav.param_request_read_send(sysid, compid, name.encode(), -1)
     end = time.time() + timeout_s
     while time.time() < end:
-        x = m.recv_match(type="PARAM_VALUE", blocking=False)
-        if x is not None and x.param_id.strip("\x00") == name:
-            return float(x.param_value)
-        time.sleep(0.002)
+        msg = m.recv_match(blocking=False)  # must READ, not just poll (see dump_all)
+        if msg is None:
+            time.sleep(0.002)
+            continue
+        if msg.get_type() == "PARAM_VALUE" and msg.param_id.strip("\x00") == name:
+            return float(msg.param_value)
     return None
 
 
@@ -106,9 +156,10 @@ def completeness(values: dict[str, float], announced: int) -> tuple[bool, str]:
 
 def write_int32(m, name: str, value: float) -> None:
     """The only write this firmware honours: PARAM_SET typed INT32."""
+    sysid, compid = autopilot_targets(m)
     m.mav.param_set_send(
-        m.target_system,
-        m.target_component,
+        sysid,
+        compid,
         name.encode(),
         int(round(value)),
         _int32_type(),

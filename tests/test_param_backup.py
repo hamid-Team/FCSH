@@ -57,6 +57,15 @@ def test_names_are_sorted_so_a_diff_is_a_change():
     assert a == b
 
 
+def test_save_refuses_to_write_an_empty_backup(tmp_path):
+    """An empty file named like a backup is the exact failure this module
+    exists to prevent; it must be refused, and no file left behind."""
+    out = tmp_path / "empty.parm"
+    with pytest.raises(pb.BackupError):
+        pb.save(out, {})
+    assert not out.exists()
+
+
 def test_save_re_reads_what_it_wrote(tmp_path):
     out = tmp_path / "d" / "p.parm"
     b = pb.save(out, SAMPLE, source="t")
@@ -182,6 +191,9 @@ class FakeParamValue:
         self.param_value = value
         self.param_count = count
 
+    def get_type(self):
+        return "PARAM_VALUE"
+
 
 class FakeLink:
     """A link whose aircraft has `stored` parameters and announces `announced`.
@@ -216,6 +228,31 @@ class FakeLink:
         return None
 
 
+def test_requests_go_to_the_autopilot_component_not_the_heartbeat_source():
+    """The heartbeat can arrive from component 0; parameters live on component
+    1. Addressing component 0 makes a live link return zero parameters -- the
+     2026-12-23 'aircraft announced 0' case."""
+    link = FakeLink({"A": 1.0})
+    link.target_component = 0  # heartbeat from comp 0
+    link.mav.got = []
+    orig = link.mav.param_request_list_send
+
+    def record(sysid, compid):
+        link.mav.got.append((sysid, compid))
+        orig(sysid, compid)
+
+    link.mav.param_request_list_send = record
+    values, _ = pio.dump_all(link, timeout_s=2)
+    assert link.mav.got == [(1, pio.AUTOPILOT_COMPONENT)]
+    assert values == {"A": 1.0}
+
+
+def test_reads_go_to_the_autopilot_component():
+    link = FakeLink({"A": 7.0})
+    link.target_component = 0
+    assert pio.request_one(link, "A") == 7.0
+
+
 def test_dump_all_reads_everything_and_the_count():
     link = FakeLink({f"P{i}": float(i) for i in range(5)})
     values, announced = pio.dump_all(link, timeout_s=2)
@@ -230,6 +267,47 @@ def test_dump_all_announces_the_gap_when_it_delivers_fewer():
     ok, why = pio.completeness(values, announced)
     assert not ok
     assert "1 SHORT" in why
+
+
+def test_repeated_dumps_merge_until_the_announced_count(monkeypatch):
+    """A contended link drops frames: one run got 826 of 831, the next got 1.
+    The union across passes is what makes the backup whole."""
+    full = {f"P{i}": float(i) for i in range(6)}
+    runs = [
+        ({f"P{i}": float(i) for i in range(3)}, 6),  # first pass: 3 of 6
+        ({f"P{i}": float(i) for i in range(3, 6)}, 6),  # second: the other 3
+    ]
+    calls = {"n": 0}
+
+    def fake_dump(m, timeout_s=None):
+        r = runs[min(calls["n"], len(runs) - 1)]
+        calls["n"] += 1
+        return dict(r[0]), r[1]
+
+    monkeypatch.setattr(pio, "dump_all", fake_dump)
+    values, announced, counts = pio.dump_until_complete(object(), passes=3)
+    assert announced == 6
+    assert values == full
+    assert counts == [3, 3]
+
+
+def test_dump_until_complete_stops_after_the_pass_budget():
+    class Dead:
+        target_system = 1
+        target_component = 1
+
+        class mav:
+            @staticmethod
+            def param_request_list_send(*a):
+                pass
+
+        @staticmethod
+        def recv_match(*a, **k):
+            return None
+
+    values, announced, counts = pio.dump_until_complete(Dead(), passes=2, timeout_s=0.01)
+    assert values == {}
+    assert len(counts) == 2  # gave up, did not loop forever
 
 
 def test_fill_gaps_requests_the_missing_name_individually():
