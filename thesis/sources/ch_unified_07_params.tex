@@ -497,11 +497,23 @@ and the same receiver produced 1143 on another occasion --- is not. The correct
 statement is therefore narrower and more useful than the original: this aircraft
 has a partial failsafe, not none, and it cannot be relied on.
 
-\textbf{Not yet observed:} the armed behaviour. ArduCopter returns from the
-failsafe handler immediately when disarmed (\texttt{events.cpp}), so every
-measurement in this chapter was taken in a state where the handler does nothing.
-The armed test and its prediction are specified in
-\texttt{docs/\-FAILSAFE\_ARMED\_TEST.md}, to be run before any flight.
+\textbf{Then it was tested, and it behaves better than this paragraph first
+predicted.} With the receiver frozen at \textbf{1027--1028}, the parameters above
+unchanged and the aircraft in \textsc{stabilize} with the propellers off, the arm
+command was \textbf{refused} --- \texttt{ARM ACK result=4} with
+\emph{PreArm: Throttle below Failsafe} and \emph{PreArm: Radio failsafe on}. No
+motor turned. The threshold is evaluated whether or not the motors are armed
+(\texttt{set\_throttle\_and\_failsafe}), so the failsafe is already set when
+pre-arm runs; the armed handler in \texttt{events.cpp} --- which returns early
+when disarmed, and from which this paragraph was written --- is never reached,
+because arming never succeeds. Preventing the arming is strictly safer than
+disarming afterwards.
+
+\textbf{Still unobserved:} a loss of signal after a successful arming. It cannot
+be reached on this receiver while the freeze sits below the threshold, because
+arming is refused; reaching it needs a receiver that can freeze above 1050 on
+demand. The procedure and its recorded outcome are in
+\texttt{docs/\-FAILSAFE\_ARMED\_TEST.md}.
 \end{corrected}
 
 \begin{corrected}[title={Corrected earlier statement; number c39: the frozen-frame test measured a broken transport, not the receiver}]

@@ -1,6 +1,6 @@
 # Radio failsafe: the armed test, with its prediction stated first
 
-Status: **written, NOT performed.** Every failsafe measurement in this project so
+Status: **performed 2026-12-23 — arming refused, no motors turned.** Every failsafe measurement in this project so
 far was taken with the aircraft **disarmed**, and ArduCopter 3.6.12 returns from
 the failsafe handler immediately when disarmed (`events.cpp`):
 
@@ -54,6 +54,30 @@ throttle below 1050:
 
 **Predicted outcome: disarm, not RTL.** A different outcome is a finding, not a
 failed test.
+
+### What actually happened — 2026-12-23
+
+**The prediction was wrong, and the aircraft was safer than predicted.** It never
+armed:
+
+```
+PreArm: Throttle below Failsafe
+PreArm: Radio failsafe on
+ARM ACK result=4 (MAV_RESULT_FAILED)
+```
+
+`set_throttle_and_failsafe()` evaluates the threshold **whether or not the
+motors are armed**, so the failsafe was already set at pre-arm time. The armed
+handler in `events.cpp` -- which returns early when disarmed, and which this
+document was written from -- is never reached, because arming never succeeds.
+
+The record should therefore read: the throttle trigger **prevents arming**, which
+is strictly better than disarming afterwards. The gap in the original reading was
+checking the armed handler and not the pre-arm path.
+
+**Still untested:** the armed-then-lost-signal path. It cannot be reached while the
+freeze sits below 1050, because arming is refused. Reaching it needs a receiver
+that can freeze **above** 1050 on demand, which this one does not.
 
 ## Hazard statement
 
@@ -118,3 +142,24 @@ until a receiver with a real failsafe bit is fitted becomes airtight.
 
 Either outcome is worth more than the current "cannot be tested while disarmed"
 state, which is where this question has sat since December.
+
+## Outcome, recorded
+
+**Trigger 2 works.** Run on 2026-12-23 with the receiver frozen at 1027–1028,
+`FS_THR_VALUE` 1050, `FS_THR_ENABLE` 1, mode STABILIZE, props off:
+
+- arming was **refused** (`ARM ACK result=4`) with `PreArm: Throttle below
+  Failsafe` and `PreArm: Radio failsafe on`;
+- **no motor turned**, so the hazard never materialised;
+- the aircraft was never armed, so the armed handler was never entered.
+
+So the conditional protection described above is **real and verified for the
+low-throttle case**, and the decision it was written to settle is settled:
+the receiver replacement is a **reliability** improvement, not the only thing
+standing between this aircraft and having nothing.
+
+That does **not** soften the central finding. The same receiver also froze at
+**1143**, above the threshold, where none of this fires. The protection is
+selected by where the stick happened to be, and a receiver that fabricates frames
+can land on either side. The aircraft should still not be flown until a receiver
+with a real failsafe bit is fitted; what changes is the reason, not the decision.
