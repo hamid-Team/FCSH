@@ -53,7 +53,7 @@
 \pgfplotsset{compat=1.18}
 \usepackage{xcolor}
 \usepackage{listings}
-\usepackage{tcolorbox}
+\usepackage[breakable]{tcolorbox}
 \usepackage{siunitx}
 \usepackage{caption}
 \usepackage{enumitem}
@@ -178,17 +178,21 @@
   \clearpage}
 
 % --- callout boxes ---------------------------------------------------------
+% breakable: a long finding or correction must be able to cross a page boundary.
+% Without it, a box taller than the space left on a page produces an overfull
+% \vbox and spills its text off the bottom of the page (seen 2026-12-23, when a
+% correction in the parameter chapter grew past one page).
 \newtcolorbox{finding}[1][]{
-  colback=red!4, colframe=red!55!black, boxrule=0.6pt,
+  colback=red!4, colframe=red!55!black, boxrule=0.6pt, breakable,
   fonttitle=\bfseries, title=Finding, #1}
 \newtcolorbox{corrected}[1][]{
-  colback=orange!6, colframe=orange!60!black, boxrule=0.6pt,
+  colback=orange!6, colframe=orange!60!black, boxrule=0.6pt, breakable,
   fonttitle=\bfseries, title=Corrected earlier statement, #1}
 \newtcolorbox{note}[1][]{
-  colback=blue!3, colframe=blue!50!black, boxrule=0.6pt,
+  colback=blue!3, colframe=blue!50!black, boxrule=0.6pt, breakable,
   fonttitle=\bfseries, title=Note, #1}
 \newtcolorbox{recomputed}[1][]{
-  colback=green!3, colframe=green!45!black, boxrule=0.6pt,
+  colback=green!3, colframe=green!45!black, boxrule=0.6pt, breakable,
   fonttitle=\bfseries, title=Recomputed, #1}
 
 \title{\bfseries Distributed Drone Architecture\\
