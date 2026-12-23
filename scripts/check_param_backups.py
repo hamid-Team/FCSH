@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Gate: every committed parameter backup must be complete and well-formed.
+
+WHY THIS EXISTS
+
+A backup that cannot restore the aircraft is worse than none, because it is
+believed. This project already saved a 26-value health report under the name
+"params_before_flash", and it would not have brought one parameter back. The
+file round-trip is tested in tests/test_param_backup.py; this gate checks the
+FILES that are actually stored, so a hand-edited or truncated backup in the
+repository is caught before it is used in anger.
+
+WHAT A BACKUP IN params/ MUST PASS
+
+  1. it parses: every non-comment line is NAME,VALUE, no duplicates
+  2. it is not trivially short: a full ArduCopter parameter set is in the
+     hundreds. A file of 20 lines is a summary, not a backup -- exactly the
+     mistake this gate exists for.
+  3. it carries the header written by param_backup.save, so it is recognisable
+     as ours and not a stray .parm from somewhere else.
+
+No backup is committed yet, so today this gate passes with a SKIP-style note
+rather than a false green. When the first one lands it must be complete.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+
+import param_backup as pb  # noqa: E402
+
+PARAMS_DIR = ROOT / "params"
+# A real ArduCopter 3.6 build exposes ~900 parameters; anything under this is a
+# partial dump and must not be presented as a backup.
+MIN_COMPLETE = 500
+
+
+def main() -> int:
+    backups = sorted(PARAMS_DIR.glob("*.parm")) if PARAMS_DIR.is_dir() else []
+    if not backups:
+        print("SKIP  no backup in params/ yet -- nothing to check (not a pass)")
+        return 0
+
+    fails = 0
+    for path in backups:
+        rel = path.relative_to(ROOT)
+        try:
+            b = pb.parse(path.read_text())
+        except pb.BackupError as e:
+            print(f"  [FAIL] {rel}: {e}")
+            fails += 1
+            continue
+        if pb.HEADER not in path.read_text():
+            print(f"  [FAIL] {rel}: missing the param_backup header")
+            fails += 1
+            continue
+        if len(b) < MIN_COMPLETE:
+            print(
+                f"  [FAIL] {rel}: {len(b)} parameters, under the {MIN_COMPLETE} "
+                "a complete set has -- this is a summary, not a restorable backup"
+            )
+            fails += 1
+            continue
+        print(f"  [PASS] {rel}: {len(b)} parameters")
+
+    print()
+    if fails:
+        print(f"FAIL: {fails} backup file(s) unusable")
+        return 1
+    print(f"PASS  {len(backups)} parameter backup(s) well-formed")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

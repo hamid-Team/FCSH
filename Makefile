@@ -63,7 +63,7 @@ all-docs: docs thesis
 # `coverage` is in here because CI enforces fail_under and `make test` does
 # not: six pushes failed on the coverage gate while `make test` was green,
 # which is a local blind spot rather than a CI quirk.
-check: check-build check-errata check-repo check-tracked check-openwork check-proximity coverage
+check: check-build check-errata check-repo check-tracked check-openwork check-proximity check-param-backups coverage
 	@echo "== all gates passed"
 
 ## docs-then-thesis: build the companions, then the thesis last
@@ -91,6 +91,12 @@ check-tracked:
 # column that can be set to Closed without proof is a check that cannot fail.
 check-openwork:
 	@python3 scripts/check_openwork.py
+
+## check-param-backups: a committed backup must be complete, not a summary
+# A file saved as "params_before_flash" once held 26 values and could restore
+# nothing. A backup in params/ must be whole or the gate fails.
+check-param-backups:
+	@python3 scripts/check_param_backups.py
 
 ## check-proximity: the near-surface thrust model must stay monotone and bounded
 # A wrong value here is silent: the flight controller never reports ground effect.

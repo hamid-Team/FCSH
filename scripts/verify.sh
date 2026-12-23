@@ -150,6 +150,23 @@ else
     skip "python3 not installed"
 fi
 
+# A committed parameter backup must be complete, not a summary. A 26-value
+# health report was once saved as "params_before_flash" and could restore nothing.
+if command -v python3 >/dev/null 2>&1; then
+    if out=$(python3 scripts/check_param_backups.py 2>&1); then
+        last=$(printf '%s\n' "$out" | tail -1)
+        case "$last" in
+            SKIP*) skip "$(printf '%s' "$last" | sed 's/^SKIP  //')" ;;
+            *)     pass "$(printf '%s' "$last" | sed 's/^PASS  //')" ;;
+        esac
+    else
+        printf '%s\n' "$out" | sed 's/^/      /'
+        fail "parameter backup check failed"
+    fi
+else
+    skip "python3 not installed"
+fi
+
 # Every module the tests import must be in the repository: a test that is not
 # committed has never run in CI. Also catches tracked .py files left empty by an
 # interrupted checkout.
