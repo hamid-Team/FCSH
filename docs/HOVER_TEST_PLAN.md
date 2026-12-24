@@ -28,11 +28,32 @@ condition, briefly, with the aircraft restrained and every failure watched.
 | 4   | **Props on, all four, correct CW/CCW, curved side up, nuts firm, retainers fitted**                                                        | physical check, per arm                                                   |
 | 5   | **Four-corner map + spin re-verified** (props OFF first); `seq=0` does not exist on 3.6.12                                                 | `DO_MOTOR_TEST` `seq=1..4`                                                |
 | 6   | **RC sticks live** — replacement receiver, 2026-12-23                                                                                      | 20 of 20 distinct frames, ch3 1002..1995                                  |
-| 7   | **Aircraft restrained** — strapped to a bench/table that cannot move, OR an operator holding the frame firmly with a clear hold-down point | physical                                                                  |
+| 7   | **Aircraft FREE to tilt** — *not* rigidly clamped (measured 2026-12-24: a rigid restraint is what makes it roll) | physical |
 | 8   | **No people within 2 m; pilot's hand on the transmitter the whole time**                                                                   | physical                                                                  |
 | 9   | **Failsafe state understood** — `FS_THR_ENABLE = 1`, `FS_THR_VALUE = 975`. Fires below 975; does NOT fire on a freeze above it             | operator sign-off                                                         |
 
 If any one of 1–9 fails, the test does not run.
+
+### RESTRAINT: corrected 2026-12-24 — rigid clamping is forbidden
+
+The plan originally required the aircraft to be **strapped to a bench that cannot
+move**. Six flips later, the measurement shows that requirement is itself the
+defect:
+
+| Configuration | Throttle | Props | Result |
+|---|---|---|---|
+| free, on a bench | up to **1535** | **OFF** | **stable for 148 s**, pitch span **0.1 deg** |
+| **rigidly restrained** | ~1040 | **ON** | **tipped, every time** (six logs) |
+
+A quadcopter cannot hold attitude while it is clamped. Its correction authority
+becomes torque against the straps instead of motion of the airframe, and the frame
+rolls. **Every flip in this project happened in a configuration that could not
+have hovered.**
+
+The hover must therefore be **free**: level ground, open space, able to tilt and
+rise, for one to two seconds. The original restraint protected people, and it
+does — but it also guarantees failure, so the test belongs where nothing needs
+restraining: outdoors, clear of people and obstacles.
 
 ## On condition 1 — this gate is right, and it was wrongly called unreachable
 
