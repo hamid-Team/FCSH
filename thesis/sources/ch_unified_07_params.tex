@@ -334,6 +334,38 @@ fires, refusing to arm; at 1143 it is above and nothing fires. The protection is
 selected by which value the receiver happened to capture.
 \end{corrected}
 
+\begin{corrected}[title={Corrected earlier statement; number c44: the threshold was above the stick's lowest position, so the aircraft could not arm at all}]
+The chapters record that the aircraft will not arm, and attribute it variously to
+the receiver, to the radio failsafe, or to an unconnected radio. The root cause is
+simpler and was never any of those.
+
+\texttt{FS\_THR\_VALUE} was \textbf{1050}, and the throttle stick's lowest position
+on this transmitter is \textbf{1000} (\texttt{RC3\_MIN} 1002). ArduPilot raises the
+failsafe when \texttt{throttle < FS\_THR\_VALUE}, so with the stick fully down the
+condition was \emph{permanently true}: the failsafe was active before the pilot
+touched anything, and arming was refused in every configuration. No receiver and
+no firmware could have changed that, because the comparison is against a number
+the stick cannot reach.
+
+The threshold was written to \textbf{975} --- below the stick's minimum, on the
+owner's explicit decision --- as \texttt{INT32} and read back as 975. The resting
+throttle of 1000 is then above it, the failsafe is inactive at rest, and with the
+hardware safety switch pressed the arm command was \textbf{accepted}
+(\texttt{CommandLong: ACK arm}) and the aircraft armed, then disarmed cleanly.
+
+\textbf{What this does and does not fix.} The failsafe is now inactive at rest and
+fires on a genuine low throttle --- which is what a throttle failsafe is for. It
+still does \textbf{not} fire on a receiver freeze \emph{above} 975, and the receiver
+that did that is on record. The remaining gap needs a receiver with a real failsafe
+flag, and is the reason this aircraft is not yet considered flight-safe.
+
+\textbf{A note on how long this hid.} The fault presented as a receiver fault
+because the frozen value from the failing receiver (1027) also sat below 1050.
+Every one of those observations was correct and pointed at the right symptom, and
+none of them could have revealed that the threshold itself was above the stick,
+because the failing receiver could not be moved to show the difference.
+\end{corrected}
+
 \begin{corrected}[title={Corrected earlier statement; number c27: \texttt{FS\_THR\_ENABLE} was set to 0, and that removes a safety check}]
 c26 shows that no \texttt{FS\_THR\_VALUE} satisfies both constraints on this
 radio: a threshold must be below \SI{989}{\micro\second} to be accepted and
