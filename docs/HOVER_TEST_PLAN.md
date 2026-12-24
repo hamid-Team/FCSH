@@ -4,6 +4,10 @@ Status: **planned, NOT flown.** This document exists because a props-on hover
 is the one genuinely dangerous test and its acceptance criteria must be agreed
 before anything spins.
 
+**Revised 2026-12-23** to match the aircraft as it now is. Two entries were
+stale: the receiver has been replaced, and the failsafe is no longer disabled.
+Every change below carries the measurement behind it.
+
 ## Why this test
 
 The only remaining unknown in the flight path is the **front-left channel of
@@ -16,19 +20,32 @@ condition, briefly, with the aircraft restrained and every failure watched.
 
 ## Hard pre-conditions — ALL must hold, or no flight
 
-| #   | Condition                                                                                                                                                    | How verified                                                           |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
-| 1   | **Battery >= 4.10 V/cell** at rest (>= 12.3 V)                                                                                                               | `SYS_STATUS`; must be freshly charged                                  |
-| 2   | **IMU healthy**                                                                                                                                              | EKF flags has attitude bit; level reads ~0; a hand tilt reads the tilt |
-| 3   | **Pre-arm PASSES**                                                                                                                                           | `MAV_CMD_RUN_PREARM_CHECKS`, no `PreArm:` text                         |
-| 4   | **Props on, all four, correct CW/CCW, curved side up, nuts firm**                                                                                            | physical check, per arm                                                |
-| 5   | **Four-corner map + spin directions re-verified** (props OFF first)                                                                                          | `DO_MOTOR_TEST` 1..4                                                   |
-| 6   | **RC sticks live over a 30 s window**                                                                                                                        | channel 3 sweeps 1000..2000                                            |
-| 7   | **Aircraft restrained** — strapped to a bench/table that cannot move, OR an operator holding the frame firmly with a clear hold-down point                   | physical                                                               |
-| 8   | **No people within 2 m; pilot's hand on the transmitter the whole time**                                                                                     | physical                                                               |
-| 9   | **Acceptance of the no-failsafe risk** — `FS_THR_ENABLE = 0` (c29); a frozen link means no automatic stop; the ONLY stop is disarming or pulling the battery | signed off by the operator                                             |
+| #   | Condition                                                                                                                                  | How verified                                                              |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
+| 1   | **Battery >= 4.10 V/cell at rest (>= 12.3 V), charger reporting DONE** | `SYS_STATUS` plus the charger. A balanced 3S LiPo reaches 12.6 V; 3.84 V/cell is ~72 %, i.e. still charging, not a ceiling. Read the balance lead if any doubt — measured 2026-12-23: 3.838/3.840/3.841 V, spread 3 mV |
+| 2   | **IMU healthy** — `SYS_STATUS` bits 1 (gyro) and 2 (accel)                                                                                 | measured 2026-12-23: gyro/accel/mag/battery healthy, `ATTITUDE` producing |
+| 3   | **Pre-arm PASSES**                                                                                                                         | `MAV_CMD_RUN_PREARM_CHECKS`, no `PreArm:` text                            |
+| 4   | **Props on, all four, correct CW/CCW, curved side up, nuts firm, retainers fitted**                                                        | physical check, per arm                                                   |
+| 5   | **Four-corner map + spin re-verified** (props OFF first); `seq=0` does not exist on 3.6.12                                                 | `DO_MOTOR_TEST` `seq=1..4`                                                |
+| 6   | **RC sticks live** — replacement receiver, 2026-12-23                                                                                      | 20 of 20 distinct frames, ch3 1002..1995                                  |
+| 7   | **Aircraft restrained** — strapped to a bench/table that cannot move, OR an operator holding the frame firmly with a clear hold-down point | physical                                                                  |
+| 8   | **No people within 2 m; pilot's hand on the transmitter the whole time**                                                                   | physical                                                                  |
+| 9   | **Failsafe state understood** — `FS_THR_ENABLE = 1`, `FS_THR_VALUE = 975`. Fires below 975; does NOT fire on a freeze above it             | operator sign-off                                                         |
 
 If any one of 1–9 fails, the test does not run.
+
+## On condition 1 — this gate is right, and it was wrongly called unreachable
+
+The record said the pack "charges to 3.93 V/cell, not 4.20 V, so the 12.3 V gate is
+unreachable". Corrected 2026-12-23: the balance lead reads **3.838 / 3.840 /
+3.841 V** (spread **3 mV**) with the charger at **72 % and still charging**. That is
+a healthy, balanced pack part way up its curve, not one that cannot be charged.
+The gate needs no change; the pack needs to finish charging.
+
+**Do not lower this gate to make the test start.** A 3S LiPo at 11.1 V holds about
+a tenth of its energy, and hover load would take it through `BATT_LOW_VOLT` in
+seconds — ending the test at a moment nobody chose and masking the very fault it
+is meant to find.
 
 ## The known hazards, stated
 
