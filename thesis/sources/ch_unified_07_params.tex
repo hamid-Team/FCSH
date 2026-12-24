@@ -366,6 +366,36 @@ none of them could have revealed that the threshold itself was above the stick,
 because the failing receiver could not be moved to show the difference.
 \end{corrected}
 
+\begin{corrected}[title={Corrected earlier statement; number c46: the ESC is a 30\,A 4-in-1, not a FLIER 30\,A, and its telemetry cannot be read}]
+The platform table of Chapter~\ref{ch:propulsion} gives the electronic speed
+controller as \emph{FLIER 30A, \SI{30}{\ampere} continuous, 2--6S}. The aircraft
+does not have that part.
+
+The defect register records a \textbf{BLHeli \SI{30}{\ampere} 4-in-1} throughout,
+and three independent observations agree with it: the four motors are driven from
+a single board, one front-left channel among four, rather than four separate
+units; the swap test recorded in this register moved the fault with the
+\emph{channel} and not with the motor, which is the signature of a shared board;
+and \texttt{ESC\_STATUS}, \texttt{ESC\_TELEMETRY\_1\_TO\_4} and \texttt{RPM} all
+return \textbf{zero frames} on this aircraft, so no per-ESC telemetry can be read
+at all.
+
+\textbf{Why this survived so long.} The FLIER entry appears exactly once in the
+whole project -- in that table. It is not repeated in the register, in the bench
+notes, or in any measurement, and nothing supports it. A specification that no
+observation contradicts because no observation mentions it is the least
+detectable kind of error, and it sat in the platform table where a reader would
+take it as established.
+
+\textbf{What is measured and what is inferred.} The absence of telemetry frames is
+measured. Calling the board \emph{BLHeli S} is an inference: that family has no
+telemetry output, which is consistent with what was seen, but no label was read
+and no configuration was dumped. The part number and the \SI{30}{\ampere} rating
+come from the register's build record, not from the board itself. The remaining
+rows of that table are in the same position -- unconfirmed against the hardware,
+which is not the same as correct.
+\end{corrected}
+
 \begin{corrected}[title={Corrected earlier statement; number c27: \texttt{FS\_THR\_ENABLE} was set to 0, and that removes a safety check}]
 c26 shows that no \texttt{FS\_THR\_VALUE} satisfies both constraints on this
 radio: a threshold must be below \SI{989}{\micro\second} to be accepted and
