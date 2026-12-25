@@ -1,0 +1,455 @@
+\chapter{Closed-loop simulation: a SITL rig for this project}\label{ch:sitl}
+
+This chapter records the construction, over one working session, of a
+software-in-the-loop rig in which a real flight-controller binary flies a
+simulated plant in closed loop, on a published autopilot stack, with a ROS~2
+host and a camera in the loop. It is placed here, after
+Chapter~\ref{ch:evaluation} and beside Chapter~\ref{ch:hil}, because it answers
+a question those chapters leave open.
+
+Chapter~\ref{ch:hil} names the missing rung precisely. Its
+Table~\ref{tab:hilcheap} lists five levels and then states the gap:
+``The gap between the fourth and fifth rows is the project. Everything this
+thesis measures is in the first four rows. The fifth row is where a controller
+becomes a claim about flight, and it is unreached because it needs either an
+identified plant model and a real-time host, or an aircraft on a tether.''
+
+This chapter builds the first of those two alternatives. It does not close the
+gap, and Section~\ref{sec:sitl:not} says exactly why not.
+
+\section{The claim this rig can and cannot make}\label{sec:sitl:claim}
+
+\begin{finding}[title={What was built, stated as a rung on the ladder}]
+The rig is \textbf{system-verification HIL with a substituted plant}: a real
+flight-controller binary (PX4 SITL), a real rigid-body simulator (Gazebo
+Harmonic), and a real middleware host (ROS~2 Jazzy) executing a closed
+takeoff--hover--land cycle in lockstep, with a monocular camera rendered into
+the loop.
+
+By Equation~\eqref{eq:fidelity} it scores high on \emph{temporal} and
+\emph{interface} fidelity and is deliberately low on \emph{physical} fidelity.
+It is a claim about a controller running closed loop on \emph{a} stack. It is
+not a claim about this aircraft, and no number produced on it is a flight
+result.
+\end{finding}
+
+The distinction the chapter keeps is the one Chapter~\ref{ch:hil} insists on:
+\emph{integration} is not \emph{validation}. A closed loop in simulation proves
+that the estimator, the controller, the mixer, the simulator and the transport
+agree on an interface and stay real-time. It does not prove that the law is
+stable against the airframe, because the airframe is absent.
+
+\section{Why PX4, and not ArduCopter}\label{sec:sitl:why}
+
+The aircraft flies ArduCopter~3.6.12 on a Pixhawk~2.4.8
+(Chapter~\ref{ch:hw:pixhawk}). The obvious rig would be a second ArduPilot in
+SITL. It was rejected for one reason the thesis has already paid for:
+Chapter~\ref{ch:notready}~\S6 found that the firmware on the aircraft and the
+source tree in this repository disagree, so ``the reference used for parity may
+not be the reference that flies.''
+
+Building the rig on that stack would inherit that open question. PX4 isolates
+the experiment from it. PX4 is a different autopilot, but the properties under
+test here -- the middleware layer, the estimator's preflight gates, the
+lockstep timing, the transport contract -- are properties both stacks share,
+and PX4's Gazebo Harmonic integration is maintained and installable from
+packages.
+
+\begin{corrected}[title={Corrected earlier statement; number c47: the rig does not resolve \S6}]
+An earlier note in this work described the PX4 rig as a substitute for
+rebuilding ArduCopter. It is not. Rebuilding ArduCopter from this tree and
+flashing the aircraft remains the only way to make the parity result of
+Chapters~\ref{ch:rate} and~\ref{ch:validation} a statement about the aircraft.
+The rig is a \emph{methodological} demonstration on a different stack; it does
+not touch the discrepancy, and anyone reading a result from it should not read
+it as evidence about ArduCopter~3.6.12.
+\end{corrected}
+
+\section{The rig, in this project's vocabulary}\label{sec:sitl:rig}
+
+The rig mirrors the three tiers of Figure~\ref{fig:tiers3}, with the plant
+replaced by a simulation and the Pixhawk replaced by PX4's SITL binary.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[scale=0.86, transform shape,
+  box/.style={draw, rounded corners, minimum width=3.6cm, minimum height=1.2cm,
+              align=center, font=\small},
+  arr/.style={-{Stealth[length=2.2mm]}, thick}]
+\node[box, fill=blue!8]   (fc)   at (0,0)      {\textbf{PX4 SITL}\\airframe 4010\\\scriptsize \texttt{x500\_mono\_cam}};
+\node[box, fill=green!8]  (gz)   at (7.2,2.3)  {\textbf{Gazebo Harmonic}\\plant + camera\\\scriptsize 8.16.0};
+\node[box, fill=orange!10] (ros) at (7.2,-2.3) {\textbf{ROS 2 Jazzy}\\host / GCS\\\scriptsize uXRCE-DDS};
+\draw[arr] (fc) -- node[above,font=\scriptsize,sloped]{lockstep} (gz);
+\draw[arr] (fc) -- node[below,font=\scriptsize,sloped]{UDP 8888} (ros);
+\end{tikzpicture}
+\caption{The SITL rig. The autopilot, the plant, and the host are three
+processes; the two links are MAVLink-like (Gazebo Transport with a lockstep
+scheduler) and uXRCE-DDS. It is the three-tier drawing of
+Figure~\ref{fig:tiers3} with the vehicle's physics modelled instead of flown.}
+\label{fig:sitl}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\caption{What each tier of the rig stands in for, and whether the substitution
+is faithful.}
+\label{tab:sitl:map}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.16\linewidth}>{\raggedright\arraybackslash}p{0.28\linewidth}>{\raggedright\arraybackslash}p{0.48\linewidth}@{}}
+\toprule
+\textbf{Tier} & \textbf{In the aircraft} & \textbf{In the rig, and how faithful} \\
+\midrule
+``The muscle'' & Pixhawk 2.4.8, ArduCopter 3.6.12 & PX4 SITL, same architecture, different implementation --- faithful in contract, not in binary \\
+``The brain''  & Pi Zero 2W, ROS~2 & ROS~2 Jazzy on the host --- the same middleware, no companion board \\
+Plant          & the airframe & Gazebo rigid body --- modelled, not identified; the lowest-fidelity part \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{The host: a reproducible ROS 2 installation}\label{sec:sitl:host}
+
+A rig that depends on manual shell state is not evidence, so the host is
+installed so that it can be reproduced from an empty shell. Three failures were
+recorded rather than worked around; each is a class this thesis has met before.
+
+\subsection{Two sources for one repository}
+
+ROS~2 Jazzy is installed from \texttt{packages.ros.org}, configured through the
+\texttt{ros2-apt-source} package. Installed beside a legacy \texttt{ros2.list}
+from an earlier attempt, it produced a conflict that stops \texttt{apt}
+altogether:
+
+\begin{lstlisting}[style=sh, caption={The conflict, verbatim.}]
+E: Conflicting values set for option Signed-By regarding source
+   http://packages.ros.org/ros2/ubuntu/ ...
+\end{lstlisting}
+
+\begin{corrected}[title={Corrected earlier statement; number c48: two sources, two signing methods}]
+The legacy \texttt{/etc/apt/sources.list.d/ros2.list} pointed at a keyring file;
+the package-managed \texttt{ros2.sources} embeds the key. APT refuses the same
+URI declared twice with different \texttt{Signed-By} values. The fix is to
+delete the \emph{legacy} file, not the package-managed one, because the package
+rewrites its own file on update and the conflict would return. This is the same
+shape as the interface findings of Chapter~\ref{ch:evaluation}: two components
+agreeing on a repository until one of them was checked.
+\end{corrected}
+
+\subsection{A locale rejected for an invisible reason}
+
+\texttt{locale-gen} refused a string that printed correctly:
+
+\begin{lstlisting}[style=sh, caption={The error.}]
+Error: 'en_US.UTF-8' is not a supported language or locale
+\end{lstlisting}
+
+The pasted argument carried a zero-width space (U+200B) after the value. The
+check now used before trusting any parameter is a byte inspection:
+
+\begin{lstlisting}[style=sh, caption={Detecting the invisible byte.}]
+printf '%s' "$LANG" | od -An -tx1 | grep -q 'e2 80 8b'   # U+200B present?
+\end{lstlisting}
+
+\begin{note}[title={This is a bench lesson, not a typo}]
+A value that looks correct and is rejected is the signature of invisible
+content. It belongs with the thesis's rule that a claim must be verified at the
+byte level before it is trusted, and it is the same class of defect as the
+parameter that reads back correctly and does not take effect
+(Chapter~\ref{ch:params}).
+\end{note}
+
+\subsection{A privilege flag inherited from the tool}
+
+\texttt{sudo} intermittently failed with \texttt{no new privileges}. The cause
+was an editor launched from its desktop icon, which passes
+\texttt{no\_new\_privs} to its integrated terminal, so no child of that terminal
+may escalate. One command identifies it:
+
+\begin{lstlisting}[style=sh, caption={Diagnosing the tree, not the package manager.}]
+grep NoNewPrivs /proc/self/status     # 0 = sudo works, 1 = restricted tree
+\end{lstlisting}
+
+\begin{finding}[title={The instrument can carry the fault}]
+An install that fails ``because \texttt{sudo} is broken'' is usually an install
+running from a process tree that is not allowed to escalate. Check the tree,
+not the package manager. This is the tooling analogue of the finding in
+Chapter~\ref{ch:goldenref}: a saturated link quietly drops the stream you
+wanted, and the fault is in the environment, not the command.
+\end{finding}
+
+\subsection{The verified state}
+
+The host is accepted only when a \emph{clean} shell reports it, not the working
+one, because the working shell may carry exports from the session that built
+it:
+
+\begin{lstlisting}[style=sh, caption={The reproducibility test used throughout.}]
+env -i HOME="$HOME" TERM="$TERM" bash -i -c \
+  'echo $ROS_DISTRO; ros2 pkg list | wc -l'
+# jazzy
+# 294
+\end{lstlisting}
+
+\begin{table}[htbp]
+\centering
+\caption{The host stack, as verified.}
+\label{tab:sitl:host}
+\small
+\begin{tabular}{@{}llr@{}}
+\toprule
+\textbf{Component} & \textbf{Check} & \textbf{Result} \\
+\midrule
+ROS~2 Jazzy, base install & \texttt{ros2 pkg list} in a clean shell & 294 \\
+Development tools         & \texttt{ros-dev-tools}, \texttt{colcon}/\texttt{rosdep}/\texttt{vcs} & 1.0.3 \\
+Locale                    & all \texttt{LC\_*} categories & \texttt{en\_US.UTF-8} \\
+Auto-source               & one active line in \texttt{.bashrc}, clean-shell test & verified \\
+Gazebo Harmonic           & \texttt{gz sim --versions} & 8.16.0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{The plant: two Gazebos cannot both be \texttt{gz}}\label{sec:sitl:plant}
+
+The plant is Gazebo Harmonic, installed from the Open Robotics repository. The
+first attempt installed the ROS Jazzy ``vendor'' Gazebo packages instead. They
+install a \texttt{gz} binary that shadows the system one, and the autopilot then
+reports the misleading
+
+\begin{lstlisting}[style=sh, caption={A message that names a package the system has.}]
+ERROR [init] Gazebo gz please install gz-garden
+\end{lstlisting}
+
+\begin{corrected}[title={Corrected earlier statement; number c49: the vendor stack owns the command}]
+The ROS-vendor stack (\texttt{ros-jazzy-gz-tools-vendor} and seven dependent
+vendor packages) is a hard dependency chain; removing the tool removes the ROS
+Gazebo bridge with it. The rig therefore uses the \textbf{system} Gazebo, and
+the ROS-side Gazebo bridge is deliberately absent. Telemetry reaches ROS~2 over
+uXRCE-DDS, not \texttt{ros\_gz\_bridge}. The trade is stated here rather than
+left to be discovered later.
+\end{corrected}
+
+\section{The controller: PX4 SITL and the camera airframe}\label{sec:sitl:px4}
+
+The autopilot runs PX4 v1.15.x --- the pairing recommended for Ubuntu 24.04 and
+Gazebo Harmonic. Version selection mattered for the same reason it did on the
+STM32 boards: v1.14.x cannot build the \texttt{gz\_*} targets at all, and fails
+with \texttt{ninja: error: unknown target 'gz\_x500'} rather than with a
+missing feature.
+
+\begin{table}[htbp]
+\centering
+\caption{The environment of one SITL session. Each entry is required; an empty
+\texttt{GZ\_CONFIG\_PATH} alone is enough to break \texttt{gz}.}
+\label{tab:sitl:env}
+\small
+\begin{tabular}{@{}ll>{\raggedright\arraybackslash}p{0.40\linewidth}@{}}
+\toprule
+\textbf{Variable} & \textbf{Value} & \textbf{Why} \\
+\midrule
+\texttt{GZ\_CONFIG\_PATH}      & \texttt{/usr/share/gz/} & system Gazebo config; must be set, not empty \\
+\texttt{GZ\_SIM\_RESOURCE\_PATH} & PX4 models and worlds & generated by \texttt{gz\_env.sh} at build time \\
+\texttt{PATH}                  & \texttt{/usr/bin} first & keep the system binary ahead of any vendor copy \\
+\texttt{SYS\_AUTOSTART}        & 4010 & the \texttt{x500\_mono\_cam} airframe \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+One further difference from the aircraft is worth recording because it is the
+kind of error the thesis keeps finding: a parameter set to its \emph{default}
+writes nothing to the parameter file, so a ``change'' to a default value is a
+no-op that the shell nevertheless reports as accepted. Changing the airframe
+then resets the saved parameter set. Both were found by checking the parameter
+file size after saving, not by trusting the echo.
+
+\section{Preflight gates, reproduced and characterised}\label{sec:sitl:gates}
+
+Bringing the rig to the point of arming reproduced, in a second autopilot, the
+same class of estimator gate that Chapter~\ref{ch:notready}~\S7 records on the
+aircraft. This is the most transferable result in the chapter, because it shows
+the estimator--controller contract is not one stack's peculiarity.
+
+\begin{table}[htbp]
+\centering
+\caption{Preflight gates observed on the rig, their nature, and their
+resolution. ``Convergence'' means the vehicle is refusing to arm until the
+estimate is trustworthy.}
+\label{tab:sitl:gates}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.34\linewidth}>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}p{0.34\linewidth}@{}}
+\toprule
+\textbf{Gate} & \textbf{Nature} & \textbf{Resolution} \\
+\midrule
+Yaw estimate error          & convergence & wait, or arm through \texttt{takeoff} \\
+Height estimate not stable  & convergence & wait of order \SI{60}{s} \\
+Vertical velocity unstable  & innovation, hard-coded limit & simulated IMU noise; revert mag fusion \\
+GPS horizontal drift        & quality bitmask & disable the GPS gate in simulation \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{finding}[title={The safety gate behaves the same way on both stacks}]
+The refusal to arm while the estimate is unconverged is the behaviour that
+Chapter~\ref{ch:scope} records as ``the system working'' when the aircraft
+exposed an EKF variance. On the rig it appears as four named gates rather than
+one, and each can be shown to be a convergence condition rather than a fault by
+waiting it out or by arming and observing the vehicle fly.
+
+That the same class of gate exists, and can be distinguished from a fault, is
+itself a result. It means the ``estimate must be trustworthy before authority''
+rule is a property of the architecture, not of ArduCopter.
+\end{finding}
+
+\section{The closed loop}\label{sec:sitl:closed}
+
+With the gates settled, the rig executed the cycle that
+Chapter~\ref{ch:hil} marks as unreached:
+
+\begin{lstlisting}[style=sh, caption={A closed takeoff--hover--land, from the autopilot shell.}]
+pxh> commander arm
+INFO  [commander] Armed by internal command
+pxh> commander takeoff
+INFO  [navigator] Using default takeoff altitude: 2.5 m
+INFO  [commander] Takeoff detected
+pxh> commander land
+INFO  [commander] Landing detected
+INFO  [commander] Disarmed by landing
+\end{lstlisting}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[scale=0.78, transform shape,
+  box/.style={draw, rounded corners, align=center, font=\footnotesize,
+              minimum height=0.95cm, inner sep=3pt},
+  arr/.style={-{Stealth[length=2mm]}, thick}]
+\node[box, fill=green!8, minimum width=2.5cm]  (a) at (0,0)    {EKF converged};
+\node[box, fill=green!8, minimum width=2.5cm]  (b) at (4.1,0)  {Armed};
+\node[box, fill=blue!7,  minimum width=2.7cm]  (c) at (8.3,0)  {Takeoff, \SI{2.5}{m}};
+\node[box, fill=blue!7,  minimum width=2.5cm]  (d) at (12.6,0) {Hover (Hold)};
+\node[box, fill=orange!10, minimum width=2.7cm](e) at (16.9,0) {Land, disarm};
+\draw[arr] (a)--(b); \draw[arr] (b)--(c); \draw[arr] (c)--(d); \draw[arr] (d)--(e);
+\end{tikzpicture}
+\caption{The cycle executed on the rig. Every transition was logged, and the
+hover state was read back rather than assumed.}
+\label{fig:sitl:cycle}
+\end{figure}
+
+The hover state was read back with the same instrument the aircraft work used --
+a topic listener rather than a dashboard -- because Chapter~\ref{ch:evaluation}
+records four interfaces that were declared healthy and were not. The recorded
+values showed valid horizontal and vertical position and velocity estimates, a
+heading flagged good for control, and dead reckoning off; that is the same
+evidence pattern as the aircraft, on a different stack.
+
+\section{The camera in the loop}\label{sec:sitl:camera}
+
+The airframe carries a monocular camera, which makes the rig a starting point
+for the visual payload work the companion tier will eventually need. The image
+was verified from the transport, not from a screenshot:
+
+\begin{table}[htbp]
+\centering
+\caption{The camera, verified from the simulator's own topics.}
+\label{tab:sitl:cam}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Topic} & \textbf{Publisher} & \textbf{Payload verified} \\
+\midrule
+\texttt{/camera}       & \texttt{gz.msgs.Image}      & 640$\times$480, step 1920, RGB8 \\
+\texttt{/camera\_info} & \texttt{gz.msgs.CameraInfo} & intrinsics present \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{note}[title={The camera is Gazebo-side, and that is a limit}]
+Because the ROS Gazebo bridge was removed with the vendor stack
+(\S\ref{sec:sitl:plant}), the image stays on Gazebo Transport and is viewed in
+the simulator's own image panel. A downstream vision node in ROS~2 would need
+the bridge rebuilt against the system Gazebo. This is a labelled limitation,
+not an unnoticed gap.
+\end{note}
+
+\section{An operational lesson: the spawn race}\label{sec:sitl:race}
+
+The most frequent failure was not a missing package but an ordering fault. The
+autopilot asked the simulator to spawn the model before the world advertised
+the spawn service:
+
+\begin{lstlisting}[style=sh, caption={An error that names the wrong cause.}]
+ERROR [gz_bridge] Service call timed out.
+                 Check GZ_SIM_RESOURCE_PATH is set correctly.
+\end{lstlisting}
+
+\begin{finding}[title={The message names a cause that was not the cause}]
+The resource path was correct and had been verified. The fault was that the call
+was made before the service existed; every observed occurrence succeeded on
+retry, and the upstream remedy is to wait for the world before spawning. This is
+the error-message-versus-cause gap this thesis keeps meeting --- the bridge that
+reported success from a line that could not fail
+(Chapter~\ref{ch:pizerolink}), and the GPS that reported motion while standing
+still. The recorded remedy here is a retry wrapper, not a configuration change.
+\end{finding}
+
+\section{What this chapter establishes, and what it does not}\label{sec:sitl:not}
+
+\begin{table}[htbp]
+\centering
+\caption{Rig status, and what each item is evidence \emph{for}.}
+\label{tab:sitl:achieved}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.36\linewidth}>{\raggedright\arraybackslash}p{0.56\linewidth}@{}}
+\toprule
+\textbf{Item} & \textbf{Evidence for} \\
+\midrule
+ROS~2 Jazzy host, 294 packages, clean shell & the middleware layer is reproducible \\
+uXRCE-DDS link autopilot $\leftrightarrow$ ROS~2 & an interface to a flight stack, exercised \\
+Gazebo Harmonic plant, lockstep & a real-time host exists and holds time \\
+Closed takeoff--hover--land & autonomy runs closed loop on \emph{a} stack \\
+Camera, verified from transport & the vision payload path exists \\
+Preflight gates reproduced & the estimator--controller contract generalises \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{note}[title={What it does not establish}]
+It does not establish anything about the Pixhawk, about ArduCopter~3.6.12,
+about the firmware-versus-source discrepancy, about SERIAL2, or about the Pico's
+MRAC law. It closes a \emph{generic} loop on a \emph{substituted} plant. The
+distance between this rig and the aircraft is exactly the physical-fidelity axis
+of Equation~\eqref{eq:fidelity}, and it is large.
+\end{note}
+
+The rig also does not answer Chapter~\ref{ch:notready}~\S2. The plant's gain and
+time constant are Gazebo's, not measured on this airframe. A controller tuned
+against this plant is tuned against a guess of the same kind --- a better
+guess than a hand model, but a guess.
+
+\section{The next rung}\label{sec:sitl:next}
+
+The rig makes the next step concrete in the same way Table~\ref{tab:hilneeds}
+made the last one concrete:
+
+\begin{table}[htbp]
+\centering
+\caption{Using the rig as the host for this project's own hardware.}
+\label{tab:sitl:next}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.30\linewidth}>{\raggedright\arraybackslash}p{0.62\linewidth}@{}}
+\toprule
+\textbf{Step} & \textbf{What it needs} \\
+\midrule
+ArduCopter in SITL & rebuild from this tree and flash the aircraft (\S6 of Chapter~\ref{ch:notready}) \\
+Pico in the loop    & route the Pico's MAVLink into the simulated plant; parity then closes on a plant, not only on data \\
+Companion commanding & port the GUIDED takeoff script onto the rig's transport and measure a real hover \\
+Plant identification & replace the modelled $k,\tau$ with values measured on the airframe (\S2 of Chapter~\ref{ch:notready}) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{finding}[title={The rig's value is that it can be wrong without crashing}]
+Every fault found in this session --- the two-source conflict, the invisible
+locale character, the vendor Gazebo shadow, the spawn race --- was found because
+the software could fail safely. That is precisely the property the airframe
+lacks, and the reason the ladder of Chapter~\ref{ch:hil} exists. The rig does
+not shorten the list in Chapter~\ref{ch:notready}. It gives that list a place to
+be tested.
+\end{finding}
