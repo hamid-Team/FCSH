@@ -463,6 +463,132 @@ operations keeps the bounded claim and the caveat in one place, so a reader
 cannot take ``ROS~2 in the loop'' to mean ``ROS~2 driving the autopilot''.
 \end{note}
 
+\section{Operation 6: what a flash would actually drop}\label{sec:ops6}
+
+Operation~\ref{sec:ops1} loads the aircraft's 831 parameters into a simulator.
+This operation asks the question that follows from it, and which the earlier
+chapters could only answer as a warning: \textbf{if this aircraft were flashed
+to a current firmware, which of its 831 settings would cease to exist?}
+
+The answer is a number, and it is not small.
+
+\subsection{Method}
+
+ArduCopter \texttt{V4.8.0-dev} was built from source and run as SITL. The
+aircraft's own backup was passed on the command line:
+
+\begin{lstlisting}[style=sh, caption={The aircraft's configuration inside a current firmware.}]
+./build/sitl/bin/arducopter --model JSON --speedup 1 --slave 0 \
+  --defaults ./Tools/autotest/default_params/copter.parm,\
+$HOME/drone_repos_final/params/arducopter_3.6.12_pre_flash_usb.parm \
+  --sim-address=127.0.0.1 -I0
+\end{lstlisting}
+
+The binary reports the load is complete:
+
+\begin{lstlisting}[style=cout]
+Loaded defaults from ./Tools/autotest/default_params/copter.parm,\
+/home/mohammed/drone_repos_final/params/arducopter_3.6.12_pre_flash_usb.parm
+\end{lstlisting}
+
+That message does \emph{not} say which names were honoured. The loader applies
+every parameter it recognises and \textbf{silently ignores every name it does
+not}, so the console cannot be read as evidence. The firmware must therefore be
+asked what it actually holds. The project's own backup tool does exactly that,
+and against the simulator it reports \textbf{1398 of 1398} --- the aircraft
+announces 831.
+
+\subsection{The measurement}
+
+\begin{table}[htbp]
+\centering
+\caption{The aircraft's 831 parameters against ArduCopter V4.8.0's 1398. Each
+row is a measured difference, not a prediction.}
+\label{tab:flashdrop}
+\small
+\begin{tabular}{@{}lrl@{}}
+\toprule
+\textbf{Result} & \textbf{Count} & \textbf{Meaning} \\
+\midrule
+parameters on the aircraft & 831 & 3.6.12, backed up in full \\
+parameters in V4.8.0 & 1398 & after the same file was loaded \\
+\textbf{names absent in 4.8} & \textbf{266} & \textbf{a flash would erase these} \\
+values that differ & 19 & all hardware identity or counters \\
+values rejected as out of range & 0 & none \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The 266 fall into identifiable groups, and the grouping is the useful part:
+
+\begin{table}[htbp]
+\centering
+\caption{The absent names by prefix. The largest group is the streaming table,
+not a control setting.}
+\label{tab:flashgroups}
+\small
+\begin{tabular}{@{}lrl@{}}
+\toprule
+\textbf{Prefix} & \textbf{Count} & \textbf{What it is} \\
+\midrule
+\texttt{SR0}--\texttt{SR5} & 60 & the whole stream-rate block, rebuilt \\
+\texttt{RNGFND}, \texttt{RNGFND2} & 33 & the LiDAR configuration \\
+\texttt{MNT} & 23 & gimbal, restructured \\
+\texttt{GPS} & 16 & receiver settings \\
+\texttt{PSC} & 16 & position controller, moved \\
+\texttt{PRX} & 15 & proximity \\
+\texttt{ATC} & 7 & including \texttt{ATC\_RAT\_*\_FILT} \\
+\texttt{WPNAV}, \texttt{RTL}, \texttt{LOIT}, \texttt{PILOT}, \texttt{LAND} & 23 & navigation \\
+\texttt{EK2} & 2 & all that remains of EKF2 \\
+\textbf{\texttt{ARMING\_CHECK}} & \textbf{1} & \textbf{the all-checks-on setting} \\
+\texttt{ANGLE\_MAX} & 1 & renamed \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{The 19 differing values are all hardware identity or counters} ---
+\texttt{COMPASS\_DEV\_ID*}, \texttt{INS\_*\_ID}, the simulated calibration
+offsets, \texttt{MIS\_TOTAL}, \texttt{STAT\_RUNTIME}. \textbf{Not one of them is
+a setting that was refused.} What was refused was refused by disappearing.
+
+\subsection{What this changes, and what it does not}
+
+Earlier chapters stated that a flash "changes storage and defaults, and every
+customised parameter must be re-read". That is true and was unhelpful: it gives
+no size to the risk. \textbf{It now has a size --- 266 names --- and a first
+item, \texttt{ARMING\_CHECK}, which is the parameter that decides whether the
+aircraft checks anything before it arms.}
+
+Two things are worth stating just as plainly. \textbf{The threshold fix
+survives:} \texttt{FS\_THR\_VALUE} = 975, \texttt{FS\_THR\_ENABLE},
+\texttt{BATT\_LOW\_VOLT} and \texttt{FENCE\_ENABLE} are all present in 4.8 and
+equal to their aircraft values, so the 2026-12-24 correction survives a flash.
+\textbf{And none of this argues for or against flashing} --- it quantifies one.
+The recommendation has not changed: the receiver and the first hover come first,
+and a flash is only sensible once a backup exists that this operation has
+already shown to be the thing standing between a working configuration and a
+partially restored one.
+
+\subsection{The environmental limit found on the way}
+
+The simulator side of this operation has one failure worth recording, because it
+is not a project fault and would otherwise be mistaken for one. ArduPilot SITL
+requires a running Gazebo to produce a heartbeat, so the plant had to be
+started. Gazebo Harmonic \textbf{loads the world correctly} --- its log shows the
+ArduPilot plugin bound and reporting \emph{ready to fly} --- but the process then
+dies with a segmentation fault inside Mesa's \texttt{libgallium}, in
+\texttt{gz::sim::systems::SensorsPrivate::RenderThread()}.
+
+The trigger is the \textbf{camera}, not the plant. A world with no camera
+(\texttt{zephyr\_runway.sdf}) runs indefinitely and serves its physics; a world
+whose model nests \texttt{gimbal\_small\_3d} --- seven camera references --- dies
+every time. Neither \texttt{-s} (no GUI) nor \texttt{LIBGL\_ALWAYS\_SOFTWARE}
+avoids it; the latter is ignored because Ogre2's GL3Plus system explicitly
+requests a hardware EGL device, and the crash is in
+\texttt{driCreateNewScreen3}, before any rendering begins. The measurement above
+was therefore completed with a camera-free world, which is sufficient: the
+parameter load does not depend on the picture.
+
 \section{Prior art worth taking from}\label{sec:ops:prior}
 
 The repositories that matter for this project, and what each contributes:
