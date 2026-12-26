@@ -1,0 +1,503 @@
+\chapter{From a simulator to this airframe: plants, faults and gates}\label{ch:sitl2}
+
+Chapter~\ref{ch:sitl} built a closed loop and bounded its own claim: it is
+system-verification HIL on a \emph{substituted} plant, and the substitution is
+the low-fidelity part. This chapter takes the substitution seriously. It asks
+the four questions that decide whether the rig can contribute to the
+development of \emph{this} aircraft rather than to the development of an X500,
+and it answers each with a test that could fail.
+
+\begin{note}[title={Why this is a separate chapter}]
+Chapter~\ref{ch:sitl} is a record of a rig that exists. This chapter is a plan
+with measurement gates, and three of its sections are not yet satisfied: the
+plant has not been identified (\S\ref{sec:sitl2:plant}), the faults have not all
+been injected (\S\ref{sec:sitl2:faults}), and the law has not been promoted
+(\S\ref{sec:sitl2:ladder}). Keeping them apart stops a plan from borrowing the
+authority of a result.
+\end{note}
+
+\section{The development path, and what each rung could not answer}\label{sec:sitl2:path}
+
+The project moved each new risk onto a cheaper platform. Read in order, the
+rungs form a single argument, and each one exists because the previous one could
+not answer a question.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[scale=0.80, transform shape,
+  rung/.style={draw, rounded corners, align=center, font=\scriptsize,
+               minimum width=3.05cm, minimum height=1.55cm, inner sep=3pt},
+  arr/.style={-{Stealth[length=2.2mm]}, thick}]
+\node[rung, fill=blue!7]   (a) at (0,0)     {\textbf{A} Golden ref.\\Pixhawk flies\\\emph{proves:} it flies};
+\node[rung, fill=blue!9]   (b) at (3.35,0)  {\textbf{B} Autonomy\\Pixhawk + Pi\\\emph{proves:} a command path};
+\node[rung, fill=green!8]  (c) at (6.70,0)  {\textbf{C} Replay\\Pico, data only\\\emph{proves:} arithmetic};
+\node[rung, fill=green!10] (d) at (10.05,0) {\textbf{D} Shadow\\Pico + Pixhawk\\\emph{proves:} rate on hardware};
+\node[rung, fill=orange!12](e) at (13.40,0) {\textbf{E} This rig\\PX4 + Gazebo\\\emph{proves:} closed loop};
+\draw[arr] (a)--(b); \draw[arr] (b)--(c); \draw[arr] (c)--(d); \draw[arr] (d)--(e);
+\end{tikzpicture}
+\caption{The development path. Each rung removes a physical dependency and adds
+an assertion. Rung~E is the first that closes a loop, and the first whose plant
+is not this aircraft.}
+\label{fig:path}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\caption{What each rung proved, and the question it left behind. The last
+column is the subject of the section named.}
+\label{tab:path}
+\footnotesize
+\begin{tabular}{@{}c l >{\raggedright\arraybackslash}p{0.22\linewidth} >{\raggedright\arraybackslash}p{0.25\linewidth} >{\raggedright\arraybackslash}p{0.22\linewidth}@{}}
+\toprule
+& \textbf{Rung} & \textbf{Proved} & \textbf{Left open} & \textbf{Handled in} \\
+\midrule
+A & golden reference & the aircraft flies & what it does precisely & \S\ref{sec:sitl2:path} \\
+B & companion & a command path is configured & that it is ever used & Ch.~\ref{ch:notready} \\
+C & replay & the law's numbers on real data & them on a plant that moves & \S\ref{sec:sitl2:ladder} \\
+D & shadow & \SI{400}{\hertz} on hardware, inertly & behaviour under authority & \S\ref{sec:sitl2:ladder} \\
+E & this rig & a closed loop holds time & the plant is not this aircraft & \S\ref{sec:sitl2:plant} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{finding}[title={The path is sound; the rig is pointed at the wrong aircraft}]
+Every rung removed a dependency correctly. But rung~D moved from
+\emph{data} to \emph{hardware}, and rung~E moved from hardware back to
+\emph{software} without moving the plant with it: the rig's vehicle is Gazebo's
+X500, with Gazebo's mass, inertia, motor lag and no drag. So the rig is the
+right \emph{method} carrying the wrong \emph{vehicle}. Tuning the adaptive law
+against it would repeat, one layer further from the aircraft, the error that
+\S2 of Chapter~\ref{ch:notready} already records.
+\end{finding}
+
+The rest of this chapter is the repair: identify the plant
+(\S\ref{sec:sitl2:plant}), inject the faults that actually occurred
+(\S\ref{sec:sitl2:faults}), state what simulation cannot see
+(\S\ref{sec:sitl2:blind}), and only then promote the law
+(\S\ref{sec:sitl2:ladder}).
+
+\section{From an identified plant to a simulated one}\label{sec:sitl2:plant}
+
+\subsection{Why the rig's default plant is not good enough}
+
+Gazebo's X500 is a plausible quadcopter and that is exactly the danger. A
+plausible plant produces a plausible tuning, and a plausible tuning is
+indistinguishable from a correct one until the aircraft is flown. The thesis
+already has this argument in a different form:
+Chapter~\ref{ch:notready}~\S2 says the leakage coefficient $\sigma = 1$ and the
+reference $A_m = \SI{166.6}{rad/s}$ were ``chosen against measured behaviour and
+a simple first-order model'' and that ``without that, the adaptive law is being
+tuned against a guess.''
+
+A rig does not fix a guess. It amplifies it, because it produces a closed-loop
+result that \emph{looks} like evidence.
+
+\subsection{What the repository already contains}
+
+The identification work is done in everything but measurement. The pieces are:
+
+\begin{table}[htbp]
+\centering
+\caption{The identification chain as it exists. Only the last row is missing,
+and it needs the aircraft to fly on the Pixhawk alone.}
+\label{tab:idchain}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}p{0.28\linewidth}>{\raggedright\arraybackslash}p{0.40\linewidth}@{}}
+\toprule
+\textbf{Piece} & \textbf{File} & \textbf{State} \\
+\midrule
+Plant form & \texttt{docs/PLANT\_ID.md} & $\omega/\delta = k/(\tau s + 1)$, discretised backward Euler \\
+Fitting tool & \texttt{code/identify\_plant.py} & tested; refuses a fit above \SI{35}{\%} NRMSE \\
+Procedure & \texttt{docs/PLANT\_ID.md} Stage A--E & written; requires a free-flight stick step \\
+Physical model & \texttt{code/quadcopter\_sim.py} & 6-DOF, motor lag $T_m$, drag $C_d$, mixer $\mathbf{M}_4$ \\
+Measurement & --- & \textbf{missing: no free-flight step flown} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The missing row is the whole problem, and \texttt{PLANT\_ID.md} says so itself:
+``procedure written and tool tested; no flight data yet.''
+
+\subsection{Why a hand tilt could not substitute}
+
+This is worth recording in the chapter because it is a trap a reader would fall
+into. Writing the plant as a first-order lag and fitting a hand tilt looks like
+it should work. It cannot, and the measurement proves it: with the aircraft
+hand-tilted, the gyro tracked the stick to a correlation of $+0.991$ with
+nearly identical spread ($0.119$ against $0.125$ rad/s), and seven windows over
+the same log all fitted well (\SIrange{1.6}{4.4}{\%} NRMSE) while returning time
+constants from \SI{-24857}{ms} to \SI{+953}{ms}.
+
+\begin{finding}[title={A good fit and a wrong answer are not contradictory here}]
+The plant lies \emph{inside} the rate loop. When loop gain is near one, the
+measured rate equals the command, so the fit is describing the controller, not
+the airframe. Seven windows, seven good fits, seven different answers. The
+\SI{43}{ms} once quoted from such a fit was one arbitrary member of that set and
+is retracted.
+\end{finding}
+
+The consequence for the rig is direct: the plant must be identified from an
+input the loop does not mask --- a stick step with the loop as ArduCopter
+provides it, or, better, an open-loop sweep.
+
+\subsection{The mapping, quantity by quantity}
+
+Once $k$ and $\tau$ exist, the rig's plant is built from \emph{your} numbers,
+not Gazebo's defaults. The correspondence is concrete:
+
+\begin{table}[htbp]
+\centering
+\caption{Mapping the airframe to the simulated plant. Left column is what the
+simulator must be told; right column is where the number comes from.}
+\label{tab:plantmap}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.30\linewidth}>{\raggedright\arraybackslash}p{0.34\linewidth}>{\raggedright\arraybackslash}p{0.28\linewidth}@{}}
+\toprule
+\textbf{Simulator quantity} & \textbf{Source} & \textbf{Status} \\
+\midrule
+rigid body mass, inertia & Ch.~\ref{ch:propulsion} hover analysis; \texttt{J = diag(0.0136, 0.0141, 0.0235)} & modelled \\
+motor/prop lag $T_m$ & \SI{50}{ms} in Ch.~\ref{ch:dynamics} & modelled, unverified \\
+mixer to moment $\mathbf{M}_4$ & \texttt{code/motor\_mixing.py}, arm $d = \SI{0.225}{m}$ & measured geometry \\
+rate gain $k$ & \texttt{identify\_plant.py} on a stick step & \textbf{missing} \\
+rate lag $\tau$ & same fit & \textbf{missing} \\
+drag $C_d$ & \texttt{quadcopter\_sim.py}, unverified & guess \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Two of these are worth explaining, because they are where the rig will be
+wrong in ways that matter:
+
+\textbf{The motor lag sets a floor on $\tau$.} A first-order plant cannot be
+faster than its actuator. If the identification returns a time constant below
+the \SI{50}{ms} motor lag, the fit is measuring something else --- most likely
+the loop again --- and the number must be discarded, not averaged in.
+
+\textbf{Drag is a rate-dependent error.} At the amplitudes a hover correction
+uses, drag is negligible; at the amplitudes of a flip ($\SI{1000}{deg/s}$ and
+above) it dominates. A plant fitted at $30$--$60\,\%$ stick says nothing about
+the regime the aircraft actually failed in.
+
+\subsection{The gate that makes the plant count}\label{sec:sitl2:gate}
+
+This is the section the chapter exists for. A plant is acceptable only if it
+passes a test that could fail and that the current rig would fail.
+
+\begin{recomputed}[title={Plant acceptance criterion}]
+Replay the logged stick step through the candidate plant. Accept the plant only
+if the simulated rate tracks the logged rate with
+
+\begin{equation}
+\mathrm{NRMSE} \;<\; 15\,\%,
+\label{eq:plantgate}
+\end{equation}
+
+which is the upper bound \texttt{PLANT\_ID.md} already assigns to ``first order
+is a reasonable model at this amplitude''. Between \SI{15}{\%} and \SI{35}{\%},
+report a bound, not a value. Above \SI{35}{\%}, the model is rejected --- and the
+fit on real data that returned \SI{41}{\%} was rejected on exactly this rule.
+\end{recomputed}
+
+The second half of the gate is the one that turns the plant into an argument:
+
+\begin{finding}[title={The rig must distinguish two reference gains, or it measures nothing}]
+Chapter~\ref{ch:notready}~\S3 argues that $A_m = \SI{166.6}{rad/s}$
+($\tau_m = \SI{6}{ms}$) is faster than any rate loop on this airframe. Once the
+measured $\tau$ is known, run the adaptive law twice in the rig: once with the
+firmware's $A_m$, once with an $A_m$ matched to the measured lag.
+
+If both runs produce the same tracking error, the rig cannot see the difference
+and is therefore not a test of the law --- a test that cannot fail is not
+evidence. The law is only promoted past Stage~1 if the two runs \emph{differ in
+the predicted direction}: the too-fast reference should hold a larger,
+consistently signed error and demand a larger gain, which is what the recorded
+flight data showed.
+\end{finding}
+
+Equation~\eqref{eq:plantgate} and this comparison are the two tests that make
+\S\ref{sec:sitl2:ladder} meaningful. Without them, everything downstream is a
+demonstration that the software runs.
+
+\section{Injecting the faults that actually occurred}\label{sec:sitl2:faults}
+
+A simulator that models only nominal flight cannot find the defects that
+grounded this aircraft, because every one of them was a departure from nominal.
+Chapter~\ref{ch:hil} already requires this --- its Table~\ref{tab:hilneeds}
+lists ``gyro dropout, compass bias, RC loss, latency'' --- and this section maps
+those categories onto defects that are already recorded in this project.
+
+\begin{table}[htbp]
+\centering
+\caption{Real defects and whether a SITL rig can express them. The last column
+is the important one: a simulator is only useful against a fault it can
+represent.}
+\label{tab:faultmap}
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.30\linewidth}>{\raggedright\arraybackslash}p{0.35\linewidth}@{}}
+\toprule
+\textbf{Recorded defect} & \textbf{Mechanism} & \textbf{Expressible in SITL?} \\
+\midrule
+EK2 fusing false GPS velocity indoors & receiver reports \SIrange{0.9}{3.2}{m/s} while still & yes: publish a stationary fix with a velocity offset \\
+RC receiver holds one frame, reports healthy & one distinct frame in 250--499 samples & yes: constant \texttt{RC\_CHANNELS}, health OK \\
+arming blocked by a threshold & \texttt{FS\_THR\_VALUE} above the stick's own minimum & yes: set the parameter \\
+attitude estimate collapses before thrust & pitch already \SIrange{119}{435}{\degree} at first motor start & partly: needs an estimator, not a rigid body \\
+front-left channel loses current under load & PWM held, current \SI{6.2}{A} to \SI{0.1}{A} & \textbf{no}: no electrical model \\
+tipped under clamp, stable when free & identical aircraft, one change: restraint & \textbf{no}: the fault is the bench, not the plant \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The table is itself a result: \emph{three of six} defects are outside a
+rigid-body simulator's vocabulary. That is the subject of
+\S\ref{sec:sitl2:blind}, and it is why the rig cannot replace the bench.
+
+\subsection{The worked example: a receiver that freezes and reports healthy}
+
+This one is worth writing out because it is entirely message-level --- no
+physics, no hardware change --- and because it defeats the aircraft's only
+protection.
+
+The recorded behaviour, from two independent tests: with the transmitter's
+battery removed, \texttt{RC\_CHANNELS} delivered \textbf{499 frames in
+\SI{20.0}{s}} at a steady \SI{25}{\hertz}, of which there was \textbf{one
+distinct value}; and in a separate test, \textbf{250 frames, one distinct
+value}. Meanwhile \texttt{onboard\_control\_sensors\_health} reported the RC
+receiver \textbf{healthy} and \texttt{errors\_comm} was \textbf{0}.
+
+\begin{finding}[title={The freeze is invisible to every check the autopilot has}]
+A frozen frame satisfies the stream-timeout failsafe, because frames keep
+arriving. It satisfies the health bit, because health is reported. It
+therefore makes \texttt{FS\_THR\_ENABLE = 1} inert: the one mechanism that
+should notice a lost link is watching for absence, and here there is no
+absence.
+\end{finding}
+
+To inject it, a fault layer sits between the simulated receiver and the
+autopilot and holds the last frame:
+
+\begin{lstlisting}[style=py, caption={A receiver that freezes and lies about it. The
+freeze is the fault; the unchanged health flag is what makes it dangerous.}]
+class FreezingReceiver:
+    \"\"\"Republish one RC frame at the nominal rate, forever.
+
+    The autopilot cannot tell this from a real link: frames arrive at
+    25 Hz, the health bit is set, errors_comm stays 0. Only the
+    *content* is frozen.
+    \"\"\"
+
+    def __init__(self, frozen_frame, rate_hz=25.0):
+        self.frame = frozen_frame
+        self.period = 1.0 / rate_hz
+
+    def publish(self, sink, seconds):
+        for _ in range(int(seconds / self.period)):
+            sink.send(self.frame)          # identical every time
+            time.sleep(self.period)
+\end{lstlisting}
+
+The test it enables is the one the project could not run:
+
+\begin{enumerate}[itemsep=3pt]
+  \item arm in the rig, with the freeze scheduled to start \SI{5}{s} after arming;
+  \item observe whether any failsafe fires;
+  \item the expected result, from the recorded log, is that \textbf{none}
+        does --- and that is the defect, not a failed test.
+\end{enumerate}
+
+\begin{finding}[title={This is the rig's most valuable single capability}]
+It converts the project's hardest-to-find bug into a repeatable experiment with
+a pass criterion that is known in advance to fail on the current configuration.
+Fixing it --- by checking for a changing frame, by requiring a failsafe flag the
+receiver actually sets, or by fitting a receiver that sets one --- can then be
+verified before flight instead of discovered in it.
+\end{finding}
+
+\section{What simulation cannot see: the power path}\label{sec:sitl2:blind}
+
+The chapter has to state this plainly, because a reader would otherwise ask the
+obvious question: \emph{if the rig closes a loop safely, why did the aircraft
+flip six times?}
+
+\subsection{The recorded sequence, in order}
+
+The flips were investigated in a sequence that matters, because two earlier
+conclusions were wrong:
+
+\begin{table}[htbp]
+\centering
+\caption{The flip investigation, in the order it happened, with what each step
+actually established.}
+\label{tab:flipseq}
+\footnotesize
+\begin{tabular}{@{}c>{\raggedright\arraybackslash}p{0.30\linewidth}>{\raggedright\arraybackslash}p{0.50\linewidth}@{}}
+\toprule
+\textbf{Step} & \textbf{Hypothesis} & \textbf{Outcome} \\
+\midrule
+1 & front-left ESC channel fails under load & PWM held at 1800 while current collapsed \SI{6.2}{A} to \SI{0.1}{A}; on a swapped motor the fault stayed on the channel \\
+2 & therefore the ESC is at fault & exonerated later: all four outputs hold 1800 for \SI{10}{s}, currents within \SI{0.14}{A} \\
+3 & vibration causes the flips & withdrawn: pitch was already \SIrange{119}{435}{\degree} at first motor start while VIBE was 1.2--1.5, i.e.\ normal \\
+4 & the attitude estimate collapses & supported: the gate passed at \SIrange{1.5}{2.3}{\degree} seconds before each event \\
+5 & the restraint is the fault & decisive: props off to ch3 $= 1535$ for \SI{148}{s}, pitch span \SI{0.1}{\degree}; props on, clamped, tipped every time \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Step~5 is the one that matters for simulation. The two conditions differ by
+exactly one thing --- air load, and whether the airframe is free to move --- and
+the result is opposite.
+
+\begin{finding}[title={A quadcopter cannot hold attitude while rigidly clamped}]
+Its correction authority becomes torque against the straps instead of motion of
+the frame, so the frame rolls; the IMU then correctly reports the roll, and the
+mixer correctly drives two motors toward their limit while holding two near
+idle. The estimator and the mixer were right in every log. The airframe was not
+free to obey them.
+\end{finding}
+
+That single sentence explains more than a simulator could: the six flips, the
+``M4 pinned at idle'' signature that was read as an ESC fault, and the reason
+the bench single-motor tests passed while the aircraft failed. A rigid-body
+simulator with the aircraft free in six degrees of freedom would have hovered
+correctly every time, because the fault was the bench.
+
+\subsection{The two rigs that can see it}
+
+Neither is Gazebo. Both are buildable from what the project owns.
+
+\begin{table}[htbp]
+\centering
+\caption{Rigs for the faults a rigid-body simulator cannot represent.}
+\label{tab:benchrigs}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.07\linewidth}>{\raggedright\arraybackslash}p{0.26\linewidth}>{\raggedright\arraybackslash}p{0.29\linewidth}>{\raggedright\arraybackslash}p{0.26\linewidth}@{}}
+\toprule
+& \textbf{Rig} & \textbf{What it models} & \textbf{Hardware} \\
+\midrule
+(a) & multi-motor current bench & the power path: four ESCs, four current sensors, the real mixer & airframe with props off, current sense \\
+(b) & free-to-tilt tether & the attitude loop with translation constrained but rotation free & the aircraft, on a pivot, in the clear \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{(a) The current bench.} Its purpose is to reproduce the recorded
+signature --- command high, current collapses --- in software, on demand, so a
+fix can be verified. The acceptance criterion is the one the project already
+used: with the fix in place, a sustained multi-motor run holds current to the
+end, and the collapse cannot be provoked. The project has the tool: the
+\texttt{motor\_load\_test.py} runs that produced \SIrange{2.5}{2.6}{A}
+steady at PWM 1650 are exactly this measurement.
+
+\textbf{(b) The free-to-tilt tether.} This is the rig that answers the question
+the flips actually asked: \emph{does the attitude loop hold when the airframe is
+free to rotate?} It constrains translation --- the aircraft cannot leave the
+bench or gain speed --- while leaving roll, pitch and yaw free about a pivot.
+That is the minimum configuration in which a stabiliser can be judged, and it
+is the configuration the hover plan has already been changed to require.
+
+\begin{finding}[title={The correction to this chapter's own closing claim}]
+Chapter~\ref{ch:sitl} closes by saying the rig's value is that it can be wrong
+without crashing. That is true but incomplete. The full statement is: the rig
+can be wrong without crashing \emph{only for the faults it models}. A rig that
+omits the power path is confident about the wrong question, and its clean hover
+would have been reported as progress while the aircraft remained unable to fly.
+\end{finding}
+
+\section{The law's promotion ladder}\label{sec:sitl2:ladder}
+
+With a plant that is \emph{this} airframe and faults that are \emph{this}
+project's, the adaptive law can be promoted in stages, each with a gate that
+mirrors the firmware flag \texttt{MRAC\_SHADOW\_MODE}.
+
+\begin{table}[htbp]
+\centering
+\caption{Promoting the law. Each stage names what drives it, what it runs
+against, and what must be true before the next stage is attempted.}
+\label{tab:ladder}
+\footnotesize
+\begin{tabular}{@{}c>{\raggedright\arraybackslash}p{0.17\linewidth}>{\raggedright\arraybackslash}p{0.18\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.34\linewidth}@{}}
+\toprule
+& \textbf{Law driver} & \textbf{Plant} & \textbf{Shadow} & \textbf{Gate to advance} \\
+\midrule
+0 & replay file & none & n/a & parity bit-identical, \SI{25548}{} samples \\
+1 & Pico, live & identified Gazebo plant & \texttt{1} & Eq.~\eqref{eq:plantgate} holds; the two $A_m$ runs differ in the predicted direction; no gain rail in \SI{60}{s} \\
+2 & Pico, authoritative & free-to-tilt tether & \texttt{0} & rate loop holds a step and survives a \SI{50}{ms} latency injection \\
+3 & Pico, authoritative & aircraft, tether & \texttt{0} & --- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Stage~1 is cheap and is the next step, because the Pico already publishes its
+MRAC values to the Pixhawk: \texttt{mrac\_cr} was measured tracking the live
+roll rate between \SI{-0.277}{} and \SI{-0.270}{rad/s}, published with source
+system id \textbf{250} over SERIAL4 at \SI{115200}{bit/s}. Routing that MAVLink
+into the simulated plant is a transport task, not new control work.
+
+\begin{note}[title={Why the ladder does not skip Stage~2}]
+Stage~1 runs against a \emph{model}. It can show that the law is well-posed
+against a plant that was measured, and that it distinguishes a plausible
+reference from an implausible one. It cannot show that the loop is stable with
+real actuator dynamics and real latency, because those are exactly the two
+things the model smooths out. Stage~2 exists to put a real actuator under a law
+that is free to move --- which is the configuration the aircraft has never been
+tested in.
+\end{note}
+
+\section{The rig as a design tool}\label{sec:sitl2:design}
+
+The chapter's purpose is not only to test code. A rig with an identified plant
+answers design questions that are otherwise settled by opinion.
+
+\begin{table}[htbp]
+\centering
+\caption{Design questions the rig can settle, and the comparison each needs.}
+\label{tab:design}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.34\linewidth}>{\raggedright\arraybackslash}p{0.58\linewidth}@{}}
+\toprule
+\textbf{Question} & \textbf{Comparison that answers it} \\
+\midrule
+How fast should the reference be? & run $A_m$ at \SI{166.6}{rad/s} and at the measured lag; compare control demand \\
+Is 30\,A per channel enough? & whether the identified thrust demand at hover sits near the recorded \SIrange{6.2}{}--\SI{8}{A} collapse point \\
+Would a different prop fix the flips? & no: the fault was restraint, not thrust --- the rig says which questions are not empirical \\
+How much authority may the law have? & authority is a policy choice, but the rig bounds it: the smallest limit that still passes Stage~2 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The third row is the useful negative result. A simulator cannot tell you whether
+to change a propeller, because it cannot see the bench --- and knowing that in
+advance saves an experiment.
+
+\section{What this chapter establishes}\label{sec:sitl2:establishes}
+
+\begin{table}[htbp]
+\centering
+\caption{Status of each section's requirement.}
+\label{tab:sitl2status}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.34\linewidth}l>{\raggedright\arraybackslash}p{0.34\linewidth}@{}}
+\toprule
+\textbf{Requirement} & \textbf{State} & \textbf{Blocked on} \\
+\midrule
+The path, per rung (\S\ref{sec:sitl2:path}) & recorded & --- \\
+Plant measured and mapped (\S\ref{sec:sitl2:plant}) & \textbf{open} & a free-flight stick step; tool and procedure ready \\
+Plant accepted against Eq.~\eqref{eq:plantgate} & \textbf{open} & the measurement above \\
+Faults injected (\S\ref{sec:sitl2:faults}) & \textbf{open} & a fault layer; no hardware \\
+Power-path limit recorded (\S\ref{sec:sitl2:blind}) & recorded & --- \\
+Law promoted to Stage~1 (\S\ref{sec:sitl2:ladder}) & \textbf{open} & the plant gate and the transport route \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{finding}[title={The honest summary}]
+Chapter~\ref{ch:sitl} built the host. This chapter shows what the host needs
+before it can contribute to \emph{this} aircraft: a measured plant with a
+falsifiable acceptance number, injection of the faults that actually occurred,
+and an explicit statement that the flips were a power-path and restraint
+problem that no rigid-body simulator can see.
+
+None of that makes the aircraft fly. It makes the next experiment on the
+aircraft cheaper and, more importantly, it makes the failure predictable before
+it is attempted --- which is the only kind of progress this project has been
+able to measure.
+\end{finding}
