@@ -354,3 +354,44 @@ def test_restore_dry_run_writes_nothing():
     rep = pio.restore_with_readback(link, backup, dry_run=True)
     assert rep["dry_run"] is True
     assert link.stored["A"] == 0.0
+
+
+# ------------------------------------------------- absent-in-4.8 report
+
+
+def test_the_absent_report_matches_the_two_backups():
+    """params/ABSENT_IN_4.8.txt is a measurement derived from the aircraft
+    backup and the SITL dump. If either is replaced without regenerating the
+    report, the report describes a different aircraft -- so the count must
+    agree with what the two files actually differ by."""
+
+    root = Path(__file__).resolve().parent.parent
+    report = root / "params" / "ABSENT_IN_4.8.txt"
+    have = root / "params" / "arducopter_3.6.12_pre_flash_usb.parm"
+    newer = root / "params" / "sitl_arducopter_4.8.0_defaults.parm"
+    if not (report.exists() and have.exists() and newer.exists()):
+        pytest.skip("the absent report or its sources are not present")
+    listed = 0
+    for line in report.read_text().splitlines():
+        if line.startswith("#") or not line.strip():
+            continue
+        listed += len(line.split(":", 1)[1].split())
+    a = pb.parse(have.read_text())
+    b = pb.parse(newer.read_text())
+    assert listed == len(pb.missing(a, b)), (
+        f"ABSENT_IN_4.8.txt lists {listed} names, the backups differ by "
+        f"{len(pb.missing(a, b))} -- regenerate the report"
+    )
+
+
+def test_arming_check_is_among_the_parameters_a_flash_would_drop():
+    """The single most consequential name in the absent list. If a future
+    firmware adds ARMING_CHECK back, this test tells us the plan changed."""
+    root = Path(__file__).resolve().parent.parent
+    report = root / "params" / "ABSENT_IN_4.8.txt"
+    if not report.exists():
+        pytest.skip("no absent report present")
+    assert "ARMING_CHECK" in report.read_text(), (
+        "ARMING_CHECK is no longer in the absent list; a flash would no longer "
+        "lose the all-checks-on setting, and the record should say so"
+    )

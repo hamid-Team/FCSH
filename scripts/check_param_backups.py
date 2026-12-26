@@ -39,13 +39,42 @@ PARAMS_DIR = ROOT / "params"
 MIN_COMPLETE = 500
 
 
+def check_absent_list() -> int:
+    """The 'absent in 4.8' report is a measurement, so it must stay consistent
+    with the two .parm files it was derived from. If either file is replaced
+    and the report is not regenerated, the report silently describes a
+    different aircraft."""
+    report = PARAMS_DIR / "ABSENT_IN_4.8.txt"
+    have = ROOT / "params" / "arducopter_3.6.12_pre_flash_usb.parm"
+    newer = ROOT / "params" / "sitl_arducopter_4.8.0_defaults.parm"
+    if not report.exists():
+        return 0
+    if not (have.exists() and newer.exists()):
+        print(f"  [FAIL] {report.name} exists but the .parm files it was derived from do not")
+        return 1
+    names = 0
+    for line in report.read_text().splitlines():
+        if line.startswith("#") or not line.strip():
+            continue
+        names += len(line.split(":", 1)[1].split())
+    a = pb.parse(have.read_text())
+    b = pb.parse(newer.read_text())
+    actual = len(pb.missing(a, b))
+    if names != actual:
+        print(f"  [FAIL] {report.name} lists {names} absent names but the two backups "
+              f"differ by {actual}; regenerate the report")
+        return 1
+    print(f"  [PASS] {report.name}: {names} absent names, consistent with the backups")
+    return 0
+
+
 def main() -> int:
     backups = sorted(PARAMS_DIR.glob("*.parm")) if PARAMS_DIR.is_dir() else []
     if not backups:
         print("SKIP  no backup in params/ yet -- nothing to check (not a pass)")
         return 0
 
-    fails = 0
+    fails = check_absent_list()
     for path in backups:
         rel = path.relative_to(ROOT)
         try:
