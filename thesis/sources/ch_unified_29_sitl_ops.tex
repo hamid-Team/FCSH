@@ -1,0 +1,416 @@
+\chapter{Operations in the simulation environment}\label{ch:sitlops}
+
+Chapters~\ref{ch:sitl} and~\ref{ch:sitl2} record a rig and the requirements on
+it. This chapter is the operating manual: five things to do in the simulator,
+in the order that makes each one worth doing, and for each one the command, the
+mechanism, and the specific defect it addresses.
+
+It also records a correction to Chapter~\ref{ch:sitl}'s central choice.
+
+\begin{corrected}[title={Corrected earlier statement; number c50: the rig should have been ArduPilot}]
+Chapter~\ref{ch:sitl} chose PX4 over ArduCopter for two reasons, and only one of
+them survives scrutiny.
+
+The first reason --- that building on ArduCopter would inherit the
+firmware-versus-tree discrepancy of Chapter~\ref{ch:notready}~\S6 --- is true of
+\emph{flashing} and false of \emph{simulation}. SITL compiles and runs the source
+tree directly; the tree is not a reconstruction of the aircraft, it \emph{is} the
+binary under test. Running the tree in simulation is the first step toward
+reconciling it, not a way to be confused by it.
+
+The second reason --- that the ROS vendor Gazebo stack shadows the system
+\texttt{gz} and forced a choice --- does not apply.
+The ArduPilot Gazebo plugin builds against the system Gazebo and, in its own
+documentation's words, ``does not depend on ROS''. The conflict that made PX4
+attractive was created by a ROS package that ArduPilot SITL never needed.
+
+The consequence is concrete and it is the subject of this chapter: a PX4 rig
+cannot test a single parameter on this aircraft. \texttt{FS\_THR\_VALUE},
+\texttt{EK2\_GPS\_TYPE}, \texttt{SERVO*\_FUNCTION}, \texttt{FRAME\_TYPE} and
+every \texttt{SIM\_*} fault parameter belong to ArduPilot. The method of
+Chapter~\ref{ch:sitl} stands; the choice of stack was wrong for a project whose
+subject is an ArduCopter.
+\end{corrected}
+
+\section{Operation 0: put ArduPilot in the loop}\label{sec:ops0}
+
+\subsection{What to build}
+
+The plugin is a Gazebo system plugin that speaks the SITL JSON protocol. It is
+built once, against the system Gazebo Harmonic already installed by
+Chapter~\ref{ch:sitl}:
+
+\begin{lstlisting}[style=sh, caption={Build the ArduPilot Gazebo plugin. No ROS involved.}]
+sudo apt install libgz-sim8-dev rapidjson-dev libopencv-dev \
+  libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+  gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly \
+  gstreamer1.0-libav gstreamer1.0-gl
+
+git clone https://github.com/ArduPilot/ardupilot_gazebo ~/ardupilot_gazebo
+cd ~/ardupilot_gazebo && mkdir build && cd build
+cmake .. -DCMAKE_BUILD_TYPE=RelWithDebInfo
+make -j$(nproc)
+\end{lstlisting}
+
+The two environment variables are the only ones required:
+
+\begin{lstlisting}[style=sh, caption={Plugin and resource paths.}]
+export GZ_SIM_SYSTEM_PLUGIN_PATH=$HOME/ardupilot_gazebo/build:$GZ_SIM_SYSTEM_PLUGIN_PATH
+export GZ_SIM_RESOURCE_PATH=$HOME/ardupilot_gazebo/models:$HOME/ardupilot_gazebo/worlds:$GZ_SIM_RESOURCE_PATH
+\end{lstlisting}
+
+\subsection{Starting SITL, and the flag that costs a day}
+
+\begin{lstlisting}[style=sh, caption={Order matters: Gazebo first, then SITL.}]
+gz sim -v4 -r iris_runway.sdf              # terminal 1
+
+sim_vehicle.py -v ArduCopter -f quad \
+  --model JSON --console --map            # terminal 2
+\end{lstlisting}
+
+\begin{finding}[title={\texttt{--model JSON} is not optional, and the error names nothing}]
+The frame \texttt{gazebo-iris} invokes ArduPilot's \emph{legacy} Gazebo Classic
+backend, which sends UDP packets in a format the modern plugin cannot read. The
+symptom is a single line, repeating forever, that mentions neither Gazebo
+versions nor frame names:
+
+\begin{lstlisting}[style=sh]
+[ArduPilotPlugin.cc:1568] Incorrect protocol magic 0 should be 18458
+\end{lstlisting}
+
+The protocol magic is how the plugin identifies a JSON peer; zero means the peer
+speaks the old format. The fix is not a port, a version, or a rebuild --- it is
+\texttt{--model JSON} on a frame that does not request the legacy backend. This
+is the same class of defect as the spawn race of Chapter~\ref{ch:sitl}: a
+message that is accurate and names the wrong cause.
+\end{finding}
+
+\subsection{Version constraint, stated plainly}
+
+The JSON protocol arrives in ArduPilot~4.x. The repository's tree is
+\texttt{Copter-3.6}, which predates it, so Operation~0 runs from a current
+ArduPilot checkout while Chapter~\ref{ch:notready}~\S6 remains a separate,
+unresolved question. These are two jobs and Chapter~\ref{ch:sitl} wrongly
+treated them as one.
+
+\section{Operation 1: start the simulation from this aircraft's parameters}\label{sec:ops1}
+
+\subsection{The mechanism}
+
+This is the operation the request named: injecting parameters. SITL accepts a
+parameter file at boot.
+
+\begin{lstlisting}[style=sh, caption={Loading this aircraft's configuration into the simulator.}]
+sim_vehicle.py -v ArduCopter -f quad --model JSON \
+  --add-param-file=$HOME/drone_repos_final/params/arducopter_3.6.12_before_flash.parm \
+  --console --map
+\end{lstlisting}
+
+The repository already holds a complete dump: 831 of 831 parameters, matching
+the count the aircraft itself announces. That file is the natural start state
+for a simulation, and neither Chapter~\ref{ch:sitl} nor Chapter~\ref{ch:sitl2}
+mentioned it.
+
+\subsection{Which parameters to keep, and why the split is necessary}
+
+Loading all 831 unchanged is wrong, and the reason is instructive: most of them
+are descriptions of \emph{this} airframe's sensors, and the simulator's
+sensors are ideal.
+
+\begin{table}[htbp]
+\centering
+\caption{Splitting the 831-parameter dump into a simulation baseline. The
+right-hand column is the reason, not a preference.}
+\label{tab:paramsplit}
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.17\linewidth}>{\raggedright\arraybackslash}p{0.27\linewidth}c>{\raggedright\arraybackslash}p{0.33\linewidth}@{}}
+\toprule
+\textbf{Group} & \textbf{Examples} & \textbf{Keep?} & \textbf{Why} \\
+\midrule
+Failsafe and arming & \texttt{FS\_THR\_VALUE}, \texttt{FS\_THR\_ENABLE}, \texttt{ARMING\_CHECK} & yes & this is the logic under test \\
+Estimator control & \texttt{EK2\_GPS\_TYPE}, \texttt{EK2\_IMU\_MASK} & yes & reproduces the indoor-GPS failure \\
+Frame and mixing & \texttt{FRAME\_TYPE}, \texttt{SERVO*\_FUNCTION} & yes & the mapping that was wrong twice \\
+Attitude tuning & \texttt{ATC\_RAT\_*}, \texttt{PSC\_*} & yes & the gains that must fail first \\
+Scheduler & \texttt{SCHED\_LOOP\_RATE} & yes & see Operation~4 \\
+Sensor calibration & \texttt{INS\_ACC*\_OFFS}, \texttt{COMPASS\_OFS*}, \texttt{BATT\_AMP\_PERVLT} & \textbf{no} & calibrated to a physical sensor that is not present \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Keeping the calibration is not harmless. A magnetometer offset measured on a
+real, disturbed airframe, applied to a perfect simulated one, produces an EKF
+that is healthy and wrong --- which is precisely the failure mode that took the
+longest to find on the aircraft.
+
+\subsection{What this converts}
+
+The defects that blocked work for days become observations of seconds:
+
+\begin{table}[htbp]
+\centering
+\caption{Parameter faults, and what loading them into SITL changes.}
+\label{tab:paramfaults}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.32\linewidth}>{\raggedright\arraybackslash}p{0.12\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}@{}}
+\toprule
+\textbf{Defect} & \textbf{Time to find} & \textbf{Reproduced in SITL by} \\
+\midrule
+\texttt{FS\_THR\_VALUE} above the stick's minimum & days & loading it; the arm is refused at once \\
+\texttt{EK2\_GPS\_TYPE} fusing false velocity & sessions & loading it, with a stationary GPS \\
+wrong \texttt{SERVO*\_FUNCTION} mapping & three attempts & loading it; the mixer saturates the wrong corner \\
+arming with \texttt{ARMING\_CHECK = 0} & audit & loading it; the checks are silent \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{note}[title={Why this is the chapter's first real capability}]
+Every row above is a \emph{configuration} defect. Chapter~\ref{ch:sitl2} argues
+that simulation cannot see power-path faults; the converse is that it is
+unusually good at configuration faults, because a configuration is exactly what
+a simulator reproduces faithfully. Loading 831 parameters turns the aircraft's
+history into a starting state.
+\end{note}
+
+\section{Operation 2: reproduce the flip's behaviour}\label{sec:ops2}
+
+\subsection{The parameters exist in 3.6, contrary to a widely repeated claim}
+
+It is often said that \texttt{SIM\_ENGINE\_FAIL} is unavailable on Copter~3.6.
+It is not. Both parameters are present in this repository's tree:
+
+\begin{lstlisting}[style=cout, caption={libraries/SITL/SITL.cpp, in this tree.}]
+AP_GROUPINFO("ENGINE_MUL",   8, SITL, engine_mul,  1),
+AP_GROUPINFO("ENGINE_FAIL", 60, SITL, engine_fail, 0),
+\end{lstlisting}
+
+and they act where it matters:
+
+\begin{lstlisting}[style=cout, caption={The mechanism: a multiplier on the commanded output.}]
+float engine_mul = _sitl ? _sitl->engine_mul.get() : 1;
+uint8_t engine_fail = _sitl ? _sitl->engine_fail.get() : 0;
+if (engine_fail >= ARRAY_SIZE(input.servos)) engine_fail = 0;
+input.servos[engine_fail] =
+    ((input.servos[engine_fail] - 1000) * engine_mul) + 1000;
+\end{lstlisting}
+
+\texttt{SIM\_ENGINE\_MUL} of $1.0$ is a healthy output, $0.5$ is half
+authority, $0.0$ is a dead one.
+
+\subsection{The experiment}
+
+\begin{lstlisting}[style=sh, caption={Hover, then kill one output.}]
+GUIDED> takeoff 3
+# once established:
+param set SIM_ENGINE_FAIL 3        # front-left, per this aircraft's mapping
+param set SIM_ENGINE_MUL 0.0
+\end{lstlisting}
+
+The recorded failure was: as throttle rose, \texttt{RCOU} C1--C3 reached
+1500--1696 while \texttt{C4} stayed at 1120, and the aircraft rolled
+$+23$ to $+108\si{\degree}$ and flipped. The question this experiment asks is
+narrow and answerable:
+
+\begin{table}[htbp]
+\centering
+\caption{What the dead-output experiment can and cannot answer.}
+\label{tab:enginefail}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.46\linewidth}c>{\raggedright\arraybackslash}p{0.33\linewidth}@{}}
+\toprule
+\textbf{Question} & \textbf{Answerable} & \textbf{How} \\
+\midrule
+Does one dead output roll the aircraft toward that corner? & yes & observe attitude \\
+Does the mixer saturate the opposite corner? & yes & \texttt{RCOU} in SITL \\
+Does it roll by a comparable magnitude? & yes & compare with the log \\
+Would a hexacopter survive where a quad cannot? & yes & \texttt{FRAME\_CLASS} \\
+Is the fault in the front-left \emph{channel} or the \emph{motor}? & \textbf{no} & needs the swap test on hardware \\
+Is it load- and temperature-dependent? & \textbf{no} & needs the current bench \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{finding}[title={A useful ground truth: ArduPilot expects a quad to lose this}]
+The firmware's own autotest flies exactly this scenario
+(\texttt{fly\_motor\_fail} in \texttt{Tools/autotest/arducopter.py}) and expects
+recovery only from an octocopter; a hexacopter is commented out and a quad is
+not attempted. So if the simulated quad \emph{recovers}, the model is wrong, not
+the aircraft. That is a test whose expected result is known in advance and is a
+failure --- the strongest kind of evidence available here.
+\end{finding}
+
+\subsection{The fault parameters this tree also offers}
+
+Reading the parameter table of \texttt{SITL.cpp} in this tree gives a list worth
+having, because each maps onto a defect this project actually recorded:
+
+\begin{table}[htbp]
+\centering
+\caption{Fault-injection parameters present in \texttt{Copter-3.6}, and the
+recorded defect each would reproduce.}
+\label{tab:simports}
+\footnotesize
+\begin{tabular}{@{}ll>{\raggedright\arraybackslash}p{0.50\linewidth}@{}}
+\toprule
+\textbf{Parameter} & \textbf{Family} & \textbf{Recorded defect it reproduces} \\
+\midrule
+\texttt{SIM\_ENGINE\_FAIL}, \texttt{SIM\_ENGINE\_MUL} & actuator & one output loses authority; the flip signature \\
+\texttt{SIM\_RC\_FAIL} & RC & the frozen-receiver class, from the simulator's side \\
+\texttt{SIM\_MAG\_ERROR}, \texttt{SIM\_MAG\_ALY} & compass & compass interference; ``compasses inconsistent'' \\
+\texttt{SIM\_GPS\_DRIFTALT}, \texttt{SIM\_GPS\_GLITCH} & GPS & altitude jumps; the indoor drift that corrupted velocity \\
+\texttt{SIM\_BARO\_GLITCH}, \texttt{SIM\_BARO\_DELAY} & baro & the \SI{9818}{m} altitude class \\
+\texttt{SIM\_ACCEL\_FAIL}, \texttt{SIM\_ACC\_RND} & IMU & a dead or noisy accelerometer \\
+\texttt{SIM\_SPEEDUP} & timing & faster than real time (\S\ref{sec:ops4}) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{corrected}[title={Corrected earlier statement; number c51: the frozen receiver is partly simulable}]
+Chapter~\ref{ch:sitl2} says a frozen RC frame is expressible in SITL and implies
+it must be written by hand. Partly. \texttt{SIM\_RC\_FAIL} exists in this tree
+and gives the autopilot a failing link from the simulator side. What it cannot
+do is reproduce the specific recorded behaviour --- frames still arriving at
+\SI{25}{\hertz}, one distinct value, health reported healthy --- because that is
+a receiver that lies. The message-level wrapper of Chapter~\ref{ch:sitl2}
+remains necessary for that case; it is not necessary for the simpler one.
+\end{corrected}
+
+\section{Operation 3: image processing from a real video path}\label{sec:ops3}
+
+\subsection{The plugin already carries the camera}
+
+The default models ship a camera on a three-axis gimbal, and the plugin includes
+\texttt{GstCameraPlugin}, which encodes frames to H.264 and streams them over
+UDP. That is the same path a companion computer decodes, not a screenshot.
+
+\begin{lstlisting}[style=sh, caption={Enable and view the stream.}]
+gz topic -t /world/gimbal/model/mount/model/gimbal/link/pitch_link\
+/sensor/camera/image/enable_streaming -m gz.msgs.Boolean -p "data: 1"
+
+gst-launch-1.0 -v udpsrc port=5600 \
+  caps='application/x-rtp, media=(string)video, clock-rate=(int)90000, encoding-name=(string)H264' \
+  ! rtph264depay ! avdec_h264 ! videoconvert ! autovideosink sync=false
+\end{lstlisting}
+
+Encoding is hardware when available: \texttt{vah264enc} through VA-API on Intel
+or AMD, \texttt{nvh264enc} when CUDA is selected, and \texttt{x264enc} in
+software otherwise. A sky-region detection or a marker tracker can therefore run
+on frames that arrived over a network, which is the condition that matters for
+whether the algorithm is deployable.
+
+\subsection{Reaching ROS 2, and the cost of having removed the bridge}
+
+For a ROS 2 node the image must be bridged:
+
+\begin{lstlisting}[style=sh, caption={Bridging the camera into ROS 2.}]
+ros2 run ros_gz_bridge parameter_bridge \
+  /camera@sensor_msgs/msg/Image@gz.msgs.Image \
+  /camera_info@sensor_msgs/msg/CameraInfo@gz.msgs.CameraInfo
+\end{lstlisting}
+
+\begin{note}[title={This is the bill for \S\ref{sec:sitl:plant}}]
+\texttt{ros\_gz\_bridge} is the package whose vendor stack
+Chapter~\ref{ch:sitl} removed. The consequence was recorded there as a
+limitation; here it becomes a task. Building \texttt{ros\_gz} from source
+against the system Gazebo restores the bridge without restoring the vendor
+stack, and is the correct repair.
+\end{note}
+
+\subsection{A worked test that could fail}
+
+The project already has one device that has caused a vision problem and one that
+has not: the camera adapter turned out to be a display board, not a camera, so
+the Pi Zero produced no image. The simulator cannot test that (it is a hardware
+identity question), but it can test the next question in the chain:
+
+\begin{finding}[title={The image test worth running first}]
+Configure a camera on the simulated airframe, run a detector on the H.264
+stream, and require that the detector's output changes when the aircraft
+translates. A detector that reports the same boxes at the same coordinates from
+two different positions is reading a frozen buffer --- the vision equivalent of
+the receiver that holds one frame, and a failure this project has already met
+once in another subsystem.
+\end{finding}
+
+\section{Operation 4: run it faster than real time}\label{sec:ops4}
+
+A rig used three times a week is a demo. The same rig at ten times real time is
+a test bench, because ten flights an hour change what can be tried.
+
+The limiting factor is Gazebo physics, not MAVProxy, and the maintainer's own
+measurements on a single vehicle give an operating point of roughly
+\textbf{RTF~13} with a \SI{2}{ms} physics step.
+
+\begin{lstlisting}[style=sh, caption={A world configured to run unthrottled.}]
+<physics name="2ms" type="ignore">
+  <max_step_size>0.002</max_step_size>
+  <real_time_factor>-1.0</real_time_factor>
+</physics>
+\end{lstlisting}
+
+\begin{lstlisting}[style=sh, caption={Speed up only after arming.}]
+SIM_SPEEDUP 1                      # at startup, always
+GUIDED> arm throttle
+GUIDED> takeoff 3
+param set SIM_SPEEDUP 10           # now accelerate
+\end{lstlisting}
+
+\begin{finding}[title={Raising the speedup before arming produces pre-arm failures}]
+The pre-arm checks are themselves time-dependent. Running them at a multiplied
+rate makes them fail for reasons that do not exist on the aircraft, and a
+session spent chasing that is a session lost. The rule is therefore procedural:
+start at $1$, arm, then accelerate. If pre-arm warnings persist at the higher
+rate, lower \texttt{SCHED\_LOOP\_RATE} from its default rather than raising the
+speedup.
+\end{finding}
+
+\section{Prior art worth taking from}\label{sec:ops:prior}
+
+The repositories that matter for this project, and what each contributes:
+
+\begin{table}[htbp]
+\centering
+\caption{Projects relevant to a simulated ArduPilot with perception.}
+\label{tab:priorart}
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.44\linewidth}>{\raggedright\arraybackslash}p{0.21\linewidth}@{}}
+\toprule
+\textbf{Project} & \textbf{Contribution} & \textbf{Verdict} \\
+\midrule
+\texttt{ArduPilot/ardupilot\_gazebo} & the plugin, camera, gimbal, lockstepping, JSON protocol & \textbf{the base} \\
+\texttt{ArduPilot/ardupilot\_gz} & ROS 2 launch packages; one command for SITL, Gazebo and RViz & use with a source-built bridge \\
+\texttt{JacopoPan/aerial-\allowbreak autonomy-stack} & ArduPilot + ROS 2 + YOLO + 3D LiDAR, containerised, faster than real time, log parsing from \texttt{.bin} & closest match to this project's goals \\
+\texttt{EhsanZibaei/ardupilot\_\allowbreak yolo\_integration} & a worked end-to-end detection example & read as a template \\
+\texttt{khancyr/ardupilot\_gazebo} & the original plugin for Gazebo 7--9 & do not use; wrong protocol \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{What this chapter adds, and what it does not}\label{sec:ops:closes}
+
+\begin{table}[htbp]
+\centering
+\caption{Status of each operation.}
+\label{tab:opsstatus}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.35\linewidth}>{\raggedright\arraybackslash}p{0.28\linewidth}>{\raggedright\arraybackslash}p{0.30\linewidth}@{}}
+\toprule
+\textbf{Operation} & \textbf{State} & \textbf{Blocked on} \\
+\midrule
+0. ArduPilot in the loop & available & a current ArduPilot checkout \\
+1. Parameters from the aircraft & available (831-parameter file exists) & the split of Table~\ref{tab:paramsplit} \\
+2. Dead-output experiment & available in 3.6 (\texttt{SIM\_ENGINE\_FAIL}) & nothing \\
+3. Camera and video path & available; ROS 2 needs a bridge & \texttt{ros\_gz} built from source \\
+4. Faster than real time & available & procedure, not code \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{note}[title={The distinction this chapter rests on}]
+Table~\ref{tab:enginefail} is the honest form of the claim: simulation answers
+questions about \emph{behaviour} and \emph{configuration}, and does not answer
+questions about \emph{hardware} or \emph{load}. The flips were a hardware
+question that was eventually answered on the bench. What simulation can still do
+is settle whether the behaviour those flips produced is the behaviour a dead
+output produces --- which is a different question, still open, and answerable
+before the aircraft is powered again.
+\end{note}
