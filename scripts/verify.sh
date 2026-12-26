@@ -90,7 +90,13 @@ echo "== hardware suite (no part required) =="
 if command -v python3 >/dev/null && [ -d hardware ]; then
     runner="python3 -m pytest"
     [ -x .venv/bin/python ] && runner=".venv/bin/python -m pytest"
-    if out=$($runner hardware/ -q 2>&1); then
+    # ROS Jazzy installs a pytest plugin (launch_testing) that fails to load
+    # without `lark`, and autoloading it makes pytest exit non-zero before a
+    # single test runs -- the gate then reports "hardware suite failed" for an
+    # environment fault. Allowlist only what the project actually uses
+    # (pytest-cov, for `--cov`) and block autoload of everything else.
+    PYTEST_ENV="PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 PYTEST_PLUGINS=pytest_cov"
+    if out=$(env $PYTEST_ENV $runner hardware/ -q 2>&1); then
         pass "hardware suite: $(echo "$out" | grep -oE '[0-9]+ passed' | head -1)"
     else
         if echo "$out" | grep -q "No module named pytest"; then

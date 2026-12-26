@@ -363,6 +363,106 @@ rate, lower \texttt{SCHED\_LOOP\_RATE} from its default rather than raising the
 speedup.
 \end{finding}
 
+\section{Operation 5: what ROS 2 can and cannot inject}\label{sec:ops5}
+
+Operation~\ref{sec:ops1} loads the aircraft's 831 parameters at boot, from the
+command line. A reader who has seen Chapter~\ref{ch:sitl} will reasonably ask
+the next question: the rig already has a ROS~2 host, so can ROS~2 inject
+parameters instead? The answer separates two things that are easy to confuse,
+and getting it wrong produces a session spent wiring a path that does not exist.
+
+\subsection{Two meanings of ``injecting parameters''}
+
+\begin{table}[htbp]
+\centering
+\caption{The two questions, and who answers each.}
+\label{tab:inject2}
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}p{0.30\linewidth}>{\raggedright\arraybackslash}p{0.38\linewidth}@{}}
+\toprule
+\textbf{Question} & \textbf{Mechanism} & \textbf{Status in this repository} \\
+\midrule
+Start the autopilot from this aircraft's parameters & \texttt{--add-param-file} at \texttt{sim\_vehicle.py} boot & \textbf{works}, 831 of 831, Operation~\ref{sec:ops1} \\
+Change an autopilot parameter \emph{while it is running}, from ROS~2 & uXRCE-DDS exposes the autopilot's \emph{telemetry}; it is not a parameter service for ArduPilot & \textbf{not available}, and not claimed anywhere in this work \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The distinction is not pedantry. Chapter~\ref{ch:sitl} records that telemetry
+reaches ROS~2 over uXRCE-DDS. \emph{Telemetry reaching ROS~2} and \emph{ROS~2
+setting an autopilot parameter} are opposite directions over the same link, and
+only the first was built and verified here.
+
+\subsection{Why the running-change path does not exist on this stack}
+
+Three facts, each verifiable rather than assumed:
+
+\begin{itemize}
+  \item The rig of Chapter~\ref{ch:sitl} runs \textbf{PX4}. uXRCE-DDS is PX4's
+        native transport, and PX4's parameters are exposed as ROS~2 parameters.
+  \item The aircraft runs \textbf{ArduCopter~3.6.12}, whose interface is
+    \textbf{MAVLink} over a serial or UDP port. There is no uXRCE-DDS client in
+        that firmware to attach to.
+  \item ArduPilot's parameter interface is \texttt{PARAM\_SET} on a MAVLink
+        link, with the type trap recorded in Chapter~\ref{ch:params}: a
+        \texttt{REAL32} write is silently ignored by this firmware, so a write
+        is not complete until it is read back.
+\end{itemize}
+
+So the ROS~2 route in this project is a \emph{monitor}, which is the role
+Chapter~\ref{ch:sitl} actually gives it. A parameter changed from a shell must
+travel over MAVLink, and Operation~\ref{sec:ops1} therefore uses the boot-file
+route, where ArduPilot itself reads and applies the values before any link
+exists.
+
+\subsection{What ROS~2 does add, and it is worth having}
+
+What the host buys is not parameter injection but \textbf{evidence}: one process
+can watch every relevant value at once, timestamp it, and compare it with the
+same value on the aircraft. The pattern is the one the aircraft work already
+uses, a listener rather than a dashboard, because
+Chapter~\ref{ch:pizerolink} records interfaces that were declared healthy and
+were not.
+
+\begin{lstlisting}[style=sh, caption={Reading state from the host. Read, never assumed.}]
+# on the ROS 2 host, while the SITL autopilot is running
+ros2 topic echo /fmu/out/vehicle_status --once
+ros2 topic echo /fmu/out/vehicle_local_position --once
+\end{lstlisting}
+
+And for the aircraft, the equivalent read is the same question asked over its
+own transport, which is what \texttt{tools/param\_backup.py} does: it fetches
+all 831 values and compares the count against the one the aircraft itself
+announces, so an incomplete read is reported as incomplete rather than saved
+with a reassuring total.
+
+\subsection{The honest summary of this operation}
+
+\begin{table}[htbp]
+\centering
+\caption{What Operation~5 establishes.}
+\label{tab:ops5claims}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.44\linewidth}>{\raggedright\arraybackslash}p{0.46\linewidth}@{}}
+\toprule
+\textbf{Claim} & \textbf{Evidence} \\
+\midrule
+The aircraft's configuration can start a simulation & 831 of 831 parameters loaded at boot \\
+ROS~2 cannot set ArduCopter parameters in this project & PX4/uXRCE-DDS is the pair that supports it; ArduCopter~3.6.12 has no uXRCE-DDS client \\
+A parameter write is not done until read back & \texttt{REAL32} is silently dropped by this firmware (Ch.~\ref{ch:params}) \\
+The host is a monitor, not a controller & it was built and verified as a telemetry consumer only \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{note}[title={Why this belongs here rather than in Chapter~\ref{ch:sitl}}]
+Chapter~\ref{ch:sitl} made a claim about a controller closing a loop on a
+substituted plant, and bounded it. This operation makes a smaller claim about a
+different thing: which direction the interface carries. Placing it beside the
+operations keeps the bounded claim and the caveat in one place, so a reader
+cannot take ``ROS~2 in the loop'' to mean ``ROS~2 driving the autopilot''.
+\end{note}
+
 \section{Prior art worth taking from}\label{sec:ops:prior}
 
 The repositories that matter for this project, and what each contributes:

@@ -107,12 +107,18 @@ check-proximity:
 # Uses the virtualenv if one exists (see docs/BUILD.md), else system python.
 PYTEST := $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
 
+# ROS Jazzy installs a pytest plugin (launch_testing) that fails to import
+# without `lark`; autoloading it makes pytest exit before running a test, so
+# `make test` reports a failure that is an environment fault, not the project's.
+# Block autoload and allowlist only what the project uses (pytest-cov for --cov).
+PYTEST_ENV := PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 PYTEST_PLUGINS=pytest_cov
+
 test:
 	@echo "== compiling Python"
 	@python3 -m py_compile $$(find code scripts -name '*.py' -not -path '*/__pycache__/*')
 	@echo "   ok"
 	@echo "== unit tests"
-	@$(PYTEST) -m pytest tests/ -q
+	@env $(PYTEST_ENV) $(PYTEST) -m pytest tests/ -q
 	@echo "== smoke tests (no hardware required)"
 	@python3 code/sdr/band3_sweep.py --selftest --out /tmp/_repo_selftest.csv | tail -1
 	@python3 code/sdr/link_manager.py --once --log /tmp/_repo_mapek.csv | head -1
@@ -120,7 +126,7 @@ test:
 
 ## coverage: unit tests with a coverage report and a minimum threshold
 coverage:
-	@$(PYTEST) -m pytest tests/ --cov --cov-report=term-missing
+	@env $(PYTEST_ENV) $(PYTEST) -m pytest tests/ --cov --cov-report=term-missing
 
 ## hw-tests: the per-component suite in hardware/
 # By default only checks that need no part attached. HW=1 includes the tests
@@ -129,10 +135,10 @@ coverage:
 hw-tests:
 	@if [ "$(HW)" = "1" ]; then \
 	  echo "== hardware tests (parts must be attached)"; \
-	  $(PYTEST) -m pytest hardware/ -v -m "hardware or not hardware"; \
+	  env $(PYTEST_ENV) $(PYTEST) -m pytest hardware/ -v -m "hardware or not hardware"; \
 	else \
 	  echo "== hardware tests (no part required)"; \
-	  $(PYTEST) -m pytest hardware/ -v; \
+	  env $(PYTEST_ENV) $(PYTEST) -m pytest hardware/ -v; \
 	fi
 
 ## deps-check: fail if test packages are installed outside pyproject.toml
