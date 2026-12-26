@@ -134,6 +134,151 @@ shape as the interface findings of Chapter~\ref{ch:evaluation}: two components
 agreeing on a repository until one of them was checked.
 \end{corrected}
 
+\subsection{The mechanism behind the conflict: three ways to trust a repository}
+
+The conflict is not an APT bug. It is the visible edge of a migration that the
+Debian packaging ecosystem has been performing for a decade, and understanding
+it removes the temptation to ``fix'' it by deleting whichever file the error
+names.
+
+APT must know, for each repository, \emph{which key} signs its metadata. That
+trust has been expressed in three successive mechanisms, and all three still
+work:
+
+\begin{table}[htbp]
+\centering
+\caption{The three signing mechanisms, their scope, and their status.}
+\label{tab:sitl:trust}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.19\linewidth}>{\raggedright\arraybackslash}p{0.25\linewidth}>{\raggedright\arraybackslash}p{0.26\linewidth}>{\raggedright\arraybackslash}p{0.22\linewidth}@{}}
+\toprule
+\textbf{Mechanism} & \textbf{Where the key lives} & \textbf{Scope of trust} & \textbf{Status} \\
+\midrule
+legacy keyring & \texttt{/etc/apt/trusted.gpg} & \textbf{every} repository on the machine & deprecated; warns \\
+apt-key & same global file, managed by a tool & every repository & removed in Debian 12 and Ubuntu 24.04 \\
+per-repository & named by \texttt{signed-by=} in the source line & only that repository & current practice \\
+deb822 \texttt{.sources} & embedded in the file, or referenced & only that file & current, package-managed \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Three consequences follow, and each one was met in this session.
+
+\paragraph{One global keyring trusts everything.} A key in
+\texttt{/etc/apt/trusted.gpg} is accepted as a signer for \emph{any} repository.
+The Mono project's key was stored there, which is why \texttt{apt} printed:
+
+\begin{lstlisting}[style=sh, caption={The deprecation warning, verbatim.}]
+W: https://download.mono-project.com/repo/ubuntu/dists/stable/InRelease:
+   Key is stored in legacy trusted.gpg keyring
+   (/etc/apt/trusted.gpg), see the DEPRECATION section in apt-key(8).
+\end{lstlisting}
+
+The warning is accurate and the fix is a narrowing of trust, not a deletion: the
+key moves to \texttt{/etc/apt/keyrings/mono-project.gpg} and the source line
+names it.
+
+\paragraph{The same URI declared twice is an error, not a preference.} This is
+\texttt{c48}. The package-managed \texttt{ros2.sources} is a symlink:
+
+\begin{lstlisting}[style=sh, caption={The symlink that must not be removed.}]
+ros2.sources -> /usr/share/ros-apt-source/ros2.sources
+\end{lstlisting}
+
+Because the package owns that target, any future \texttt{apt} upgrade of
+\texttt{ros2-apt-source} rewrites it. Deleting it therefore fixes the symptom
+until the next upgrade and then reintroduces the conflict --- a repair that
+expires. Deleting the legacy \texttt{ros2.list} is permanent.
+
+\paragraph{Trust can be narrowed by architecture as well as by key.} A source
+line may carry several options, and they compose:
+
+\begin{lstlisting}[style=sh, caption={One line, three independent constraints.}]
+deb [arch=amd64 signed-by=/etc/apt/keyrings/mono-project.gpg] \
+    https://download.mono-project.com/repo/ubuntu stable-focal main
+\end{lstlisting}
+
+\texttt{arch=amd64} says this repository serves only 64-bit packages;
+\texttt{signed-by=} says only this key may sign it. Each addresses a different
+warning, and this project needed both.
+
+\subsection{Four warnings from one \texttt{apt update}, and which matter}
+
+The session that produced this chapter began with a single command producing
+four distinct messages. Separating them is the whole of the work.
+
+\begin{table}[htbp]
+\centering
+\caption{The four classes of message, their meaning, and their disposition.}
+\label{tab:sitl:aptwarn}
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}p{0.34\linewidth}>{\raggedright\arraybackslash}p{0.34\linewidth}@{}}
+\toprule
+\textbf{Message} & \textbf{What it means} & \textbf{Disposition} \\
+\midrule
+\texttt{Key is stored in legacy trusted.gpg} & trust is global, not per-repository & migrate the key, name it in the source line \\
+\texttt{Skipping acquire \ldots\ architecture i386} & an enabled architecture a repository does not serve & \texttt{arch=amd64} on that source, or drop i386 \\
+\texttt{os-prober will not be executed} & GRUB will not search for other operating systems & cosmetic unless dual-booting \\
+\texttt{snapd.service is a disabled or a static unit} & snapd is socket-activated, not started at boot & nothing; this is normal \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{finding}[title={Two of the four are not faults at all}]
+The \texttt{os-prober} and \texttt{snapd} messages describe correct behaviour on
+a single-boot Ubuntu system. A session spent ``fixing'' them is a session spent
+changing working configuration. The test for which is which is not the
+severity word --- none of the four is an error --- but whether the message
+describes something that is wrong for \emph{this} machine.
+\end{finding}
+
+\subsection{The \texttt{i386} decision, and why it could not simply be removed}
+
+The obvious repair for the architecture notices is
+\texttt{dpkg --remove-architecture i386}. It was not taken, and the reason
+matters for a rig whose host also runs ROS and Gazebo.
+
+\begin{lstlisting}[style=sh, caption={Checking before changing architecture policy.}]
+dpkg --print-foreign-architectures      # i386 enabled
+dpkg -l | grep ':i386' | wc -l          # installed 32-bit packages
+\end{lstlisting}
+
+The machine carries 32-bit Mesa and \texttt{libc6:i386}: part of the graphics
+stack that Steam and some Electron applications require. Removing the
+architecture would not uninstall them, but it would leave packages depending on
+an architecture \texttt{apt} no longer resolves. The narrower repair ---
+\texttt{arch=amd64} on the two repositories that lack 32-bit packages --- fixes
+the notices without touching what is installed.
+
+\begin{note}[title={Narrow the claim, not the system}]
+The same principle appears three times in this chapter: \texttt{signed-by=}
+narrows \emph{which key}, \texttt{arch=amd64} narrows \emph{which architecture},
+and \texttt{--add-param-file} (Chapter~\ref{ch:sitlops}) narrows \emph{which
+parameters} a simulation runs with. In each case the correct repair is to
+restrict the declaration, not to remove the capability.
+\end{note}
+
+\subsection{The final state, and how it was proved}
+
+\begin{lstlisting}[style=sh, caption={What remains after the migration.}]
+$ ls /etc/apt/keyrings/
+mono-project.gpg            # named by the Mono source line
+$ ls -l /etc/apt/sources.list.d/ | grep -iE 'mono|qgis|ros'
+mono-official-stable.list   # deb [arch=amd64 signed-by=...]
+qgis.list                   # deb [arch=amd64]
+ros2.sources                # symlink, package-managed
+$ sudo apt update
+... Fetched 20.5 kB in 2s ... All packages are up to date.
+\end{lstlisting}
+
+\begin{finding}[title={The verification is the absence of four lines}]
+The success criterion was not a new feature but the disappearance of specific
+output: no \texttt{legacy trusted.gpg}, no \texttt{Skipping acquire}, no
+\texttt{Conflicting values}, and \texttt{ros2 pkg list} still returning 294.
+A cleanup that removes warnings has to prove it removed nothing else, and the
+package count is the instrument that shows it.
+\end{finding}
+
 \subsection{A locale rejected for an invisible reason}
 
 \texttt{locale-gen} refused a string that printed correctly:
@@ -203,9 +348,172 @@ Development tools         & \texttt{ros-dev-tools}, \texttt{colcon}/\texttt{rosd
 Locale                    & all \texttt{LC\_*} categories & \texttt{en\_US.UTF-8} \\
 Auto-source               & one active line in \texttt{.bashrc}, clean-shell test & verified \\
 Gazebo Harmonic           & \texttt{gz sim --versions} & 8.16.0 \\
+\texttt{apt} sources      & \texttt{apt update} with no warnings or notices & clean \\
+Signing                   & Mono key named by \texttt{signed-by=}; QGIS/Mono \texttt{arch=amd64} & migrated \\
+Disk                      & \texttt{df -h /} & 78\,\% \\
 \bottomrule
 \end{tabular}
 \end{table}
+
+\section{Host maintenance: the rig is only as good as its host}\label{sec:sitl:hostmaint}
+
+A simulation rig is a stack of packages that must install, and an installer fails
+for reasons that have nothing to do with robotics. This section records the
+host-level work because each item is a precondition, not an optimisation: a full
+disk stops a kernel update, a restricted privilege tree stops \texttt{sudo}, and
+an unrestored snapshot stops the next session.
+
+\subsection{The disk, which is a correctness problem}
+
+The host reached a state that looked like a tooling fault and was not:
+
+\begin{lstlisting}[style=sh, caption={The condition that preceded several failures.}]
+$ df -h /
+/dev/sda3        97G   87G  5.1G  95% /
+$ df -h /boot
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/sda3        97G   87G  5.1G  95% /
+\end{lstlisting}
+
+The second command appears to return nothing useful and is in fact the
+explanation: \texttt{/boot} is not a separate partition. It lives on \texttt{/},
+so a full root filesystem is a full \texttt{/boot}, and the failure it produces
+is not a warning but a kernel update that cannot write an initramfs.
+
+\begin{finding}[title={A disk at 95\,\% is not a performance issue, it is a failure waiting for an update}]
+The reading was taken because a kernel upgrade was pending. Had it not been,
+the next \texttt{apt upgrade} would have filled the remaining 5.1\,GB and left a
+partially written image. This is the same class of latent fault as an
+unidentified plant: the system works until the one operation that needs the
+missing resource.
+\end{finding}
+
+\begin{corrected}[title={Corrected earlier statement; number c52: \texttt{/boot} is not a separate partition}]
+The first reading of \texttt{df -h /boot} appeared to return a duplicate of the
+root filesystem and was taken as a command that had failed to do anything
+useful. It had succeeded: the output \emph{is} the root filesystem, because
+\texttt{/boot} is a directory on it. The conclusion drawn from the wrong reading
+would have been that the boot partition was healthy while the root filesystem
+was at 95\,\%. There is one filesystem here, and it carries both.
+\end{corrected}
+
+\paragraph{The space was in caches, not in work.} The reclaim was found by
+measuring rather than guessing, and the categories are worth stating because
+they recur on any Ubuntu research machine:
+
+\begin{table}[htbp]
+\centering
+\caption{Where the space was, and whether reclaiming it can affect an
+experiment.}
+\label{tab:sitl:disk}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.26\linewidth}>{\raggedright\arraybackslash}p{0.12\linewidth}>{\raggedright\arraybackslash}p{0.50\linewidth}@{}}
+\toprule
+\textbf{Category} & \textbf{Approx.} & \textbf{Effect on reproducibility} \\
+\midrule
+snap download cache and disabled revisions & \SI{6}{GB} & none; re-downloadable and versioned \\
+containerd/Docker images and layers & \SI{2}{GB} & none if not needed; rebuildable from Dockerfiles \\
+flatpak unused runtimes & \SI{2}{GB} & none if the app is unused \\
+\texttt{git gc} on the two large repositories & \SI{3}{GB} & none; history is unchanged \\
+Python environments & \SI{12}{GB} & \textbf{can break a build}; see below \\
+\texttt{\textasciitilde/.platformio}, Arduino caches & \SI{4}{GB} & none; refetched on next build \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{note}[title={The one category that is not a cache}]
+The Python environments were the largest single item and the only one that
+required a decision. \texttt{venv-ardupilot} is the environment the ArduPilot
+build actually invokes: deleting it breaks the build, while removing unused
+machine-learning packages from inside it does not, because the ArduPilot build
+does not import them. The test before deleting anything from an environment is
+an import test, not a guess:
+
+\begin{lstlisting}[style=sh, caption={Does the venv still do its job?}]
+~/venv-ardupilot/bin/python -c "import pymavlink, MAVProxy; print('venv ok')"
+\end{lstlisting}
+\end{note}
+
+The result was \SI{87}{GB} to \SI{71}{GB} used, \SI{5.1}{GB} to \SI{22}{GB}
+free, 95\,\% to 78\,\%. The number matters less than the procedure: measure, group
+by whether the item is reproducible, and keep the decision for the group that is
+not.
+
+\subsection{A privilege flag that survives the obvious repair}
+
+This is the most transferable item in the chapter, because it defeats the
+reflexive fix. \texttt{sudo} refused to run:
+
+\begin{lstlisting}[style=sh, caption={The failure, and the check that explains it.}]
+$ sudo apt install -y build-essential
+sudo: The "no new privileges" flag is set, which prevents sudo from
+      running as root.
+
+$ grep NoNewPrivs /proc/self/status
+NoNewPrivs:     1
+\end{lstlisting}
+
+The instinct is to clear the flag. It cannot be cleared: \texttt{no\_new\_privs}
+is inherited across \texttt{fork} and \texttt{exec} and is never dropped by a
+child. The repair is therefore not to modify the current process but to
+\emph{start a new process tree from outside the one that carries the flag}, and
+finding which tree that is requires looking upward:
+
+\begin{lstlisting}[style=sh, caption={Locating the origin, not the victim.}]
+grep NoNewPrivs /proc/1/status     # 0 => the system is not restricted
+grep NoNewPrivs /proc/$$/status    # 1 => something between PID 1 and the shell
+echo "$TERM_PROGRAM"               # vscode / cursor => an editor terminal
+\end{lstlisting}
+
+\begin{finding}[title={A restricted terminal is a measurement instrument with a bias}]
+An editor launched from a desktop icon hands \texttt{no\_new\_privs} to its
+integrated terminal. Every command run there inherits a restriction the tool
+imposes, not one the system has. The diagnostic is therefore the ancestor chain,
+not the failing command, and the repair is a different terminal --- usually
+launched from a \emph{system} terminal so that the editor itself does not carry
+the flag downwards.
+
+This is the same defect this thesis records elsewhere in a different costume:
+the instrument carrying the fault. A router that reads the wrong port makes a
+healthy receiver look frozen (Chapter~\ref{ch:pizerolink}); a terminal inside a
+restricted tree makes a healthy \texttt{sudo} look broken.
+\end{finding}
+
+\subsection{What proves the host survived its own cleanup}
+
+Removing snaps, runtimes and caches is an operation that can succeed and still
+have broken something. The acceptance test is therefore a list of checks that
+can each fail, and it ends with a reboot, because a session that has not
+restarted has not proved anything about boot.
+
+\begin{table}[htbp]
+\centering
+\caption{The host acceptance checks, and the failure each one catches.}
+\label{tab:sitl:hostcheck}
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.40\linewidth}>{\raggedright\arraybackslash}p{0.52\linewidth}@{}}
+\toprule
+\textbf{Check} & \textbf{Failure it catches} \\
+\midrule
+\texttt{dpkg --audit}, \texttt{apt check} & a package left half-installed by an interrupted upgrade \\
+\texttt{systemctl --failed}, \texttt{systemctl --user --failed} & a unit that depended on a removed runtime \\
+\texttt{journalctl -p err -b} & a boot error naming a deleted file \\
+\texttt{snap connections firefox} & a snap whose provider was removed \\
+import test in the venv & an environment stripped past what the build needs \\
+\texttt{ros2 pkg list | wc -l} & a middleware layer lost during cleanup \\
+\texttt{df -h /} and \texttt{df -i /} & space or inodes still exhausted \\
+reboot, then repeat & anything that only works because the old kernel or session was loaded \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{finding}[title={The cleanup is finished when the count is unchanged}]
+The convincing evidence was not that the system booted; it was that the numbers
+that describe the work were identical afterwards: 294 ROS~2 packages, a clean
+\texttt{apt update}, and an ArduPilot environment that could still import its own
+MAVLink libraries. A machine that boots but has lost a toolchain is a machine
+that has moved its failure, not removed it.
+\end{finding}
 
 \section{The plant: two Gazebos cannot both be \texttt{gz}}\label{sec:sitl:plant}
 
