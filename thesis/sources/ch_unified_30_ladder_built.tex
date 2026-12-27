@@ -1,0 +1,364 @@
+\chapter{The X-in-the-loop ladder, built}\label{ch:ladder2}
+
+Chapter~\ref{ch:hil} theorised the MIL--SIL--PIL--HIL ladder and placed the
+project on it. Chapter~\ref{ch:sitl} built the top of the ladder for a
+\emph{different} autopilot. This chapter is the construction plan for the rungs
+the project actually owns, on the autopilot it actually flies, with the
+mechanism for each and the defect each one is aimed at.
+
+\begin{note}[title={Why a plan is a chapter and not a list}]
+Every rung below is stated with an input, an observable and a pass criterion.
+A rung without a pass criterion is a demonstration, and this project has
+already paid for confusing the two (Chapter~\ref{ch:evaluation}).
+\end{note}
+
+\section{What exists, and what each rung is missing}\label{sec:ladder2:audit}
+
+The work so far maps onto the ladder unevenly. The column that matters is the
+last: what the artefact \emph{cannot} answer.
+
+\begin{table}[htbp]
+\centering
+\caption{Existing artefacts against the ladder. ``State'' is what was built;
+``cannot answer'' is the question that forces the next rung.}
+\label{tab:ladder2:audit}
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.26\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}p{0.26\linewidth}>{\raggedright\arraybackslash}p{0.25\linewidth}@{}}
+\toprule
+\textbf{Artefact} & \textbf{Rung} & \textbf{What it proved} & \textbf{What it cannot answer} \\
+\midrule
+Python 6-DOF (\ref{ch:dynamics}) & MIL & a plant behaves plausibly & anything about the controller \\
+golden reference (\ref{ch:goldenref}) & data & streams align in time & how the vehicle responds to a command \\
+replay harness (\ref{ch:validation}) & PIL & the law on real samples & behaviour on a plant that reacts \\
+parity test (\ref{ch:rate}) & PIL & arithmetic matches & timing under load \\
+SERIAL4 link (\ref{ch:pico}) & HIL-lite & frames cross both ways & what happens when they stop \\
+SITL rig (\ref{ch:sitl}) & HIL, closed & a closed loop holds time & this aircraft (\ref{ch:sitl2}) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{finding}[title={The gap is a single missing arrow}]
+The 6-DOF model can act. The controller can compute. Nothing connects them. The
+controller's output is replayed \emph{against} recorded data instead of
+\emph{into} a plant, which is why the ratchet of Chapter~\ref{ch:validation}
+could be found but not explained: a replay cannot diverge, so it cannot show how
+divergence happens.
+\end{finding}
+
+\section{Rung 1: MIL --- close the loop in one process}\label{sec:ladder2:mil}
+
+This is the cheapest rung and the one that addresses the project's most
+important finding. \texttt{code/quadcopter\_sim.py} already integrates a
+quaternion rigid body with a motor lag and a mixer; \texttt{code/mrac\_math.cpp}
+already computes the law. The missing work is a loop.
+
+\begin{lstlisting}[style=py, caption={The MIL loop, in the shape the repository already supports.}]
+# the plant already exists; the controller already exists
+from quadcopter_sim import Drone            # 6-DOF, T_m, mixer M4
+# the law is C++; expose it to python (ctypes / pybind) or re-implement
+# mrac_math.cpp in python for MIL only -- parity is rung 3's job, not this one
+
+dt = 1.0 / 400.0                            # the rate the firmware runs at
+for k in range(N):
+    u   = mrac.step(rate_command(k), omega[k])   # law output
+    y   = plant.step(u, dt)                      # plant output
+    omega[k+1] = y[0]
+\end{lstlisting}
+
+\begin{table}[htbp]
+\centering
+\caption{The MIL rung: input, observable, pass criterion.}
+\label{tab:ladder2:mil}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.16\linewidth}>{\raggedright\arraybackslash}p{0.74\linewidth}@{}}
+\toprule
+Input & a roll-rate command profile; a ground-handling bias profile for the ratchet \\
+Observable & \texttt{u}, $\theta_x$, $\theta_r$, $x_m$ at every step, plus the time to reach the clamp \\
+Pass & two runs, differing only in the leak term $\sigma$, must give different gain trajectories. If they do not, the loop is not exercising the law \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{finding}[title={What this rung can settle, and it is not small}]
+The ratchet was found at \SI{42}{min} of ordinary bias and at \SI{0.3}{s} at
+peak rotation. A closed MIL loop can reproduce \emph{both} in minutes, because
+the bias can be held indefinitely without an aircraft. That converts the
+project's most important finding from an observation about a log into a
+property of a system that can be perturbed.
+\end{finding}
+
+\section{Rung 2: SIL --- run the firmware, not a copy of it}\label{sec:ladder2:sil}
+
+MIL uses a re-implementation of the law, which reintroduces exactly the risk the
+parity test was built to remove. SIL runs the \emph{real} firmware code against
+the plant.
+
+The mechanism exists and was verified in this project's own toolchain: the
+FreeRTOS kernel carried in \texttt{\textasciitilde/pico/FreeRTOS-Kernel}
+includes a POSIX port, at
+\texttt{portable/ThirdParty/GCC/Posix}. The plan is therefore not QEMU.
+
+\begin{table}[htbp]
+\centering
+\caption{Two routes to SIL, and why the POSIX port is preferred here.}
+\label{tab:ladder2:silroutes}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.31\linewidth}>{\raggedright\arraybackslash}p{0.19\linewidth}@{}}
+\toprule
+\textbf{Route} & \textbf{What runs} & \textbf{What it preserves} & \textbf{Cost} \\
+\midrule
+POSIX port & the firmware's tasks and the law, native x86 & task timing, the 400\,Hz loop, the clamp, the NaN path & low; a second CMake target \\
+QEMU RP2040 & the ARM image & instruction set, memory map & high; no RP2350 model, peripherals absent \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{finding}[title={SIL is where the two bugs that mattered become regression tests}]
+Chapter~\ref{ch:rate} found a loop that ran at half rate
+(\texttt{configTICK\_RATE\_HZ} = 1000 with a \SI{2}{ms} tick step) and a clamp
+that propagated NaN. Both are properties of the firmware's \emph{structure}, and
+both can be asserted in SIL without an aircraft:
+
+\begin{lstlisting}[style=sh, caption={Two assertions that would have caught them.}]
+# 1. the loop period, measured not nominal
+assert abs(measured_period - 0.0025) < 1e-5      # 400 Hz, from the tick count
+
+# 2. a NaN input must not produce a NaN output
+assert not isnan(law.step(rate=float('nan'), omega=0.0))
+\end{lstlisting}
+
+The first is the bug; the second is the fix that was transcribed from
+ArduPilot's \texttt{constrain\_float}.
+\end{finding}
+
+\section{Rung 3: PIL --- the real Pico against a simulated plant}\label{sec:ladder2:pil}
+
+Here the firmware runs on the RP2350 and the plant runs on the host. The link
+already exists: SERIAL4 carries the Pico's values to the Pixhawk at
+\SI{115200}{bit/s}, source system id 250, and \texttt{mrac\_cr} was measured
+tracking the live roll rate. What changes is the peer: instead of the Pixhawk
+publishing attitude, a host publishes simulated attitude and consumes the
+Pico's command.
+
+\begin{lstlisting}[style=sh, caption={The PIL wiring: the same serial, a different peer.}]
+# host: simulated plant, speaking the Pico's MAVLink dialect
+python3 code/pil_plant.py --port /dev/ttyPICO --baud 115200 \
+        --plant code/quadcopter_sim.py --rate 400
+# Pico: unchanged firmware, shadow mode, now driving a plant that reacts
+\end{lstlisting}
+
+\begin{table}[htbp]
+\centering
+\caption{What each rung can and cannot show about the same law.}
+\label{tab:ladder2:compare}
+\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+ & \textbf{MIL} & \textbf{SIL} & \textbf{PIL} \\
+\midrule
+arithmetic of the law & copy & real & real \\
+timing of the loop & modelled & measured & measured \\
+actuator latency & absent & modelled & real serial \\
+divergence possible & yes & yes & yes \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{note}[title={The PIL rung is the one that has never been attempted}]
+Chapter~\ref{ch:notready} records that the Pico has never commanded anything.
+PIL does not change that: the Pico still commands a plant, not an ESC. But it
+changes what the command is worth, because for the first time the law is
+counterfactual --- its output would have changed the next input.
+\end{note}
+
+\section{Rung 4: HIL --- the Pixhawk, and the fault list}\label{sec:ladder2:hil}
+
+ArduPilot 3.6 supports this rung, and the evidence is in this tree rather than in
+a document: \texttt{Tools/autotest/sim\_vehicle.py} accepts \texttt{-H, --hil},
+and \texttt{SITL\_State.cpp} is compiled with \texttt{HIL\_MODE} defined for
+that build. The aircraft's own firmware, in HIL mode, receives sensor data over
+MAVLink from a simulated plant.
+
+\subsection{The faults, which the tree also supplies}
+
+The SILT parameter table in \texttt{libraries/SITL/SITL.cpp} of this
+repository is the fault-injection menu. Every entry below is present in
+\textbf{this} version, which corrects a common assumption that 3.6 lacks them.
+
+\begin{table}[htbp]
+\centering
+\caption{The thesis's hardware-found defects, and the parameter in this tree
+that reproduces each.}
+\label{tab:ladder2:faults}
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.26\linewidth}>{\raggedright\arraybackslash}p{0.30\linewidth}>{\raggedright\arraybackslash}p{0.36\linewidth}@{}}
+\toprule
+\textbf{Defect found on hardware} & \textbf{Injection} & \textbf{What is being tested} \\
+\midrule
+\SI{9818}{m} altitude from a compass fault & \texttt{SIM\_MAG\_ERROR}, \texttt{SIM\_MAG\_ALY}, \texttt{SIM\_MAG\_MOT} & EKF2 mag gates; arming refusal \\
+indoor GPS drift corrupting velocity & \texttt{SIM\_GPS\_DRIFTALT}, \texttt{SIM\_GPS\_NOISE} & the \texttt{EK2\_GPS\_TYPE} 3$\to$1 mechanism \\
+GPS loss at altitude & \texttt{SIM\_GPS\_DISABLE}, \texttt{SIM\_GPS\_BYTELOSS} & failsafe selection and recovery \\
+barometer glitch & \texttt{SIM\_BARO\_GLITCH}, \texttt{SIM\_BARO\_DRIFT} & height and vertical-velocity gates \\
+LiDAR connector dropout & \texttt{SIM\_RNGFND\_FAIL} if present, else stop the topic & rangefinder failsafe \\
+RC receiver freeze & \texttt{SIM\_RC\_FAIL} & \texttt{FS\_THR\_*}, \texttt{COM\_RC\_IN\_MODE} \\
+battery and 4S misidentification & \texttt{SIM\_BATT\_VOLTAGE} & \texttt{BATT\_FS\_*}, threshold behaviour \\
+one output losing authority & \texttt{SIM\_ENGINE\_FAIL}, \texttt{SIM\_ENGINE\_MUL} & the flip signature (\ref{ch:sitlops}) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{corrected}[title={Corrected earlier statement; number c53: the fault list was assumed, now read}]
+Chapter~\ref{ch:sitl2} proposed a fault-injection table by reasoning about what
+a simulator ought to be able to do. The table above was produced by reading
+\texttt{SITL.cpp} in this repository instead. Two differences matter: the
+parameters are present in \texttt{Copter-3.6}, contrary to a claim repeated in
+several forum threads; and one proposed row, the LiDAR dropout, has no obvious
+\texttt{SIM\_*} parameter in this version, so its injection is a topic-level
+substitution rather than a simulator fault. A table derived from the source is
+shorter and more useful than one derived from expectations.
+\end{corrected}
+
+\subsection{The parameter dump as an executable audit}
+
+Chapter~\ref{ch:params} found the aircraft unsafe by reading 831 parameters.
+The same dump turns the audit into a script: load it, run SITL, and record which
+preflight gates fire.
+
+\begin{lstlisting}[style=sh, caption={The audit, executed rather than read.}]
+sim_vehicle.py -v ArduCopter -f quad -H --console \
+  --add-param-file=params/arducopter_3.6.12_pre_flash_usb.parm
+# then, for each finding in the audit:
+#   arm attempt -> record the refusal text
+#   compare with the finding written in the thesis
+\end{lstlisting}
+
+\begin{finding}[title={An audit that cannot be re-run is a document; an audit that can is a test}]
+Every row of \texttt{tab:subsystems} in Chapter~\ref{ch:scope} names an
+observation. Loading the dump into SITL converts the arming-related rows into
+assertions: \texttt{FS\_THR\_VALUE} above the stick minimum must refuse, a
+disabled \texttt{ARMING\_CHECK} must not. A finding that fails to reproduce is
+more interesting than one that does, because it means the hardware and the dump
+disagree --- which is \S6 of Chapter~\ref{ch:notready} in another form.
+\end{finding}
+
+\section{Rung 5: regression, in continuous integration}\label{sec:ladder2:ci}
+
+A rung that is run once is a result. A rung that is run on every change is a
+safety net, and the project has four defects that a cheap assertion would have
+caught.
+
+\begin{table}[htbp]
+\centering
+\caption{Defects that inspection found, and the assertion that would have found
+them mechanically.}
+\label{tab:ladder2:regress}
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.28\linewidth}>{\raggedright\arraybackslash}p{0.30\linewidth}>{\raggedright\arraybackslash}p{0.30\linewidth}@{}}
+\toprule
+\textbf{Defect} & \textbf{How it was found} & \textbf{Assertion} \\
+\midrule
+loop at half rate & inspection of the tick count & measured period $=$ \SI{2.5}{ms} \\
+NaN clamp & a NaN reached the output & NaN in, finite out \\
+gain ratchet & a long run by hand & gain bounded over \SI{42}{min} of bias \\
+bridge reported success falsely & reading the line that printed it & the success line must be reachable only on a reply \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The fourth row is the pattern, not a test: a message that cannot fail is worse
+than no message. The assertion is that the success path is \emph{conditional on
+an observed reply}, which is a structural property and can be checked by
+inspection once and enforced by a test thereafter.
+
+\begin{note}[title={What belongs in CI, and what cannot}]
+Headless SITL (\texttt{--no-map --no-console}) runs in a container, so the
+parameter-loaded arming assertions and the SIL loop test can run on every push.
+Timing-sensitive rungs cannot: a shared runner has no real-time guarantee, so a
+period assertion there measures the runner. The rule is that CI enforces
+\emph{logic} and the bench enforces \emph{timing} --- and a CI failure about
+timing should be treated as a flaky test, not a regression.
+\end{note}
+
+\section{Sweeps: turning single points into a surface}\label{sec:ladder2:sweeps}
+
+Several conclusions in this thesis rest on one run. A sweep replaces each with a
+region, and the cost is machine time rather than flight time.
+
+\begin{table}[htbp]
+\centering
+\caption{Four sweeps, the question each answers, and the axis that varies.}
+\label{tab:ladder2:sweeps}
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.18\linewidth}>{\raggedright\arraybackslash}p{0.30\linewidth}>{\raggedright\arraybackslash}p{0.30\linewidth}>{\raggedright\arraybackslash}p{0.14\linewidth}@{}}
+\toprule
+\textbf{Sweep} & \textbf{Axis} & \textbf{Question} & \textbf{Cost} \\
+\midrule
+EKF & \texttt{EK2\_MAG\_TYPE} $\in \{0,1,5\}$ $\times$ \texttt{EK2\_GPS\_TYPE} & which set arms indoors and outdoors & minutes per point \\
+arming gates & \texttt{COM\_ARM\_*}, \texttt{CBRK\_*} & which gate is load-bearing & seconds per point \\
+MRAC & $\sigma$, adaptation gain, clamp & where the ratchet stops & MIL, no hardware \\
+propulsion & mass, thrust curve, pack voltage & the factor-of-three inconsistency & seconds per point \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{finding}[title={The propulsion sweep is a recomputation, not a simulation}]
+Chapter~\ref{ch:powersim} found the original hover analysis internally
+inconsistent by a factor of three. That discrepancy does not need SITL to
+resolve: it is arithmetic over a thrust model, and the sweep over mass and pack
+voltage shows which combination the recorded current is consistent with. SITL is
+for dynamics; the propulsion question is a spreadsheet with a boundary
+condition.
+\end{finding}
+
+\section{Multi-vehicle: testing the architecture the thesis argues for}\label{sec:ladder2:multi}
+
+Chapters~\ref{ch:scope} and~\ref{ch:evaluation} argue for a distributed
+architecture and record that it was built but never demonstrated. Multi-vehicle
+SITL is the cheapest way to exercise the part that \emph{can} be exercised now:
+the transport, the router, and the failure of a peer.
+
+\begin{table}[htbp]
+\centering
+\caption{What two simulated vehicles can test without a second airframe.}
+\label{tab:ladder2:multi}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.32\linewidth}>{\raggedright\arraybackslash}p{0.56\linewidth}@{}}
+\toprule
+\textbf{Test} & \textbf{What it exercises} \\
+\midrule
+two instances, separate \texttt{sysid} & that the router does not merge streams \\
+kill one instance mid-mission & the heartbeat-wait fix of Chapter~\ref{ch:pizerolink} \\
+inject \SI{200}{ms} latency on one link & whether a timeout is a design decision or an accident \\
+duplicate \texttt{sysid} on purpose & the diagnostic, not the fix \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{The ladder, as an order of work}\label{sec:ladder2:order}
+
+\begin{table}[htbp]
+\centering
+\caption{The rungs in the order that makes each one possible, with what each
+unblocks.}
+\label{tab:ladder2:order}
+\small
+\begin{tabular}{@{}cl>{\raggedright\arraybackslash}p{0.30\linewidth}>{\raggedright\arraybackslash}p{0.34\linewidth}@{}}
+\toprule
+& \textbf{Rung} & \textbf{Needs} & \textbf{Unblocks} \\
+\midrule
+1 & MIL & nothing new; the plant and the law exist & the ratchet as a testbed \\
+2 & SIL & a second CMake target (POSIX FreeRTOS) & timing and NaN as assertions \\
+3 & PIL & the SERIAL4 link, already verified & counterfactual control \\
+4 & HIL + faults & \texttt{sim\_vehicle.py -H}, the 831-parameter dump & the hardware fault list \\
+5 & CI & rungs 1--2 headless & regression on every change \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{finding}[title={The order is chosen so that each rung's failure is cheaper than the last}]
+MIL fails in a Python exception. SIL fails at an assertion. PIL fails at a
+serial timeout. HIL fails at a preflight gate. Only the last of those can damage
+hardware, and by the time it is reached the law has already been shown to
+survive four cheaper failures. That ordering, not the number of rungs, is what
+the ladder is for.
+\end{finding}
