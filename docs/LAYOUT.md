@@ -24,6 +24,7 @@
 │   ├── PLANT_ID.md            measuring k and tau from a flight log
 │   ├── FIRMWARE_BUILD.md      building ArduPilot 3.6 on a modern host
 │   ├── ARMING.md              the sequence that gets the aircraft to arm
+│   ├── SITL_REPLAY.md         replaying the aircraft's params in 4.6.3 SITL
 │   ├── DOCKER.md              reproducing CI in a container
 │   └── LAYOUT.md              this file
 │

@@ -5,6 +5,45 @@ count are stated per release because they change.
 
 ---
 
+## Unreleased — 2026-12-28
+
+**The parameter set was replayed in SITL: it does not flip the vehicle, and the
+replay needs an overlay the projection cannot contain.**
+
+### A parameter file carries hardware facts, not only settings
+
+- **`tools/sitl_launch_param.py` added**, with 10 tests in
+  `tests/test_sitl_launch_param.py`. It writes the small overlay the 4.6.3
+  simulator needs on top of `params/sitl_4.6_from_aircraft.parm`: a live compass
+  slot, ground contact enabled, and the standard X servo order.
+- **Why it is separate.** `COMPASS_USE 1` names the aircraft's magnetometer and
+  is correct there; SITL's slot 0 magnetometer reports zeros, so the same value
+  makes pre-arm refuse. `SERVO2_FUNCTION 36` names the aircraft's wiring and is
+  correct there; SITL's X airframe is wired 1,2,3,4, so the same value leaves
+  the mixer and the physics disagreeing. Neither is a defect and neither is
+  portable. The new rule is in `docs/SITL_REPLAY.md`.
+- **`docs/SITL_REPLAY.md` added** with the full launch command and the four
+  ways a SITL run misleads: a stale `eeprom.bin`, `-f quad` selecting the PLUS
+  physics model, `SIM_GND_BEHAV=-1` letting the vehicle fall through the ground,
+  and `param set` applied too late to fix a yaw solved at boot.
+
+### What the replay measured
+
+- The 644-parameter projection loads faithfully (`QUAD/X`, 1368 announced),
+  arms under full checks (`ARMING_CHECK 1`, `base_mode 217`), and boots level
+  (`ATTITUDE roll 0.0008 pitch 0.026`).
+- **No takeoff flipped.** Attitude stayed within 1.7 degrees in every run, the
+  opposite of logs 4/5/6 where pitch was already +119 to +435 degrees at the
+  first high-motor sample.
+- The one event that resembles the aircraft's failure was
+  `EKF2 IMU0 MAG1 in-flight yaw alignment complete`: an estimator re-solving
+  yaw because the compass disagreed, the same structure `c#26` recorded.
+- **Conclusion, recorded in `NOTES/OPEN_WORK.md`:** SITL can test the
+  estimator precondition for the flip, not the flip. The plant is not this
+  aircraft and the remaining differences are not tuning differences.
+
+---
+
 ## 1.2.0 — 2026-12-03
 
 **322 pages · 41 chapters · 6 appendices (A–F) · 35 cited sources · 24 corrections.**

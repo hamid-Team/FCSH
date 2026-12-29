@@ -39,6 +39,56 @@ PARAMS_DIR = ROOT / "params"
 MIN_COMPLETE = 500
 
 
+def check_overlay() -> int:
+    """The SITL overlay must not carry the aircraft's hardware identity.
+
+    The overlay exists because COMPASS_USE and SERVO*_FUNCTION are true of the
+    aircraft and false of the simulator. A future edit that adds COMPASS_DEV_ID*
+    would recreate the "Compass not calibrated" pre-arm failure, and one that
+    copies 33,36,34,35 back would recreate the mixer/physics mismatch. Both are
+    silent in a file, so they are refused here.
+    """
+    # Use whatever resolves first, so a test can point the check at a mutated
+    # copy. The shipped gate still resolves ROOT/tools.
+    import importlib.util
+    import os
+
+    override = os.environ.get("SITL_LAUNCH_PARAM_PATH")
+    if override:
+        spec = importlib.util.spec_from_file_location("sitl_launch_param", override)
+        slp = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(slp)
+    else:
+        import sitl_launch_param as slp
+
+    fails = 0
+    body = slp.parse_parm(slp.overlay_text(keep_hover_throttle=True))
+    for name in body:
+        if name.startswith("COMPASS_DEV_ID") or name.startswith("INS_") or name.startswith("CAL_"):
+            print(
+                f"  [FAIL] overlay carries hardware identity {name}; "
+                "identity is not portable (see docs/SITL_REPLAY.md)"
+            )
+            fails += 1
+    if (
+        body.get("SERVO1_FUNCTION"),
+        body.get("SERVO2_FUNCTION"),
+        body.get("SERVO3_FUNCTION"),
+        body.get("SERVO4_FUNCTION"),
+    ) != ("33", "34", "35", "36"):
+        print("  [FAIL] overlay does not restore the standard X servo order")
+        fails += 1
+    if body.get("COMPASS_USE") != "0":
+        print("  [FAIL] overlay selects SITL compass slot 0, which reports zeros")
+        fails += 1
+    if body.get("SIM_GND_BEHAV") != "1":
+        print("  [FAIL] overlay does not enable the ground contact model")
+        fails += 1
+    if not fails:
+        print(f"  [PASS] SITL overlay: {len(body)} parameters, portable facts only")
+    return fails
+
+
 def check_absent_list() -> int:
     """The 'absent in 4.8' report is a measurement, so it must stay consistent
     with the two .parm files it was derived from. If either file is replaced
@@ -61,8 +111,10 @@ def check_absent_list() -> int:
     b = pb.parse(newer.read_text())
     actual = len(pb.missing(a, b))
     if names != actual:
-        print(f"  [FAIL] {report.name} lists {names} absent names but the two backups "
-              f"differ by {actual}; regenerate the report")
+        print(
+            f"  [FAIL] {report.name} lists {names} absent names but the two backups "
+            f"differ by {actual}; regenerate the report"
+        )
         return 1
     print(f"  [PASS] {report.name}: {names} absent names, consistent with the backups")
     return 0
@@ -77,15 +129,23 @@ def main() -> int:
     # of what a firmware holds, not restorable backups, so they are counted but
     # not held to the header/comma format.
     CAPTURED = {"sitl_arducopter_4.6.3_runtime.parm"}
-    backups = sorted(
-        p for p in PARAMS_DIR.glob("*.parm")
-        if p.name not in DERIVED and p.name not in CAPTURED
-    ) if PARAMS_DIR.is_dir() else []
+    backups = (
+        sorted(
+            p for p in PARAMS_DIR.glob("*.parm") if p.name not in DERIVED and p.name not in CAPTURED
+        )
+        if PARAMS_DIR.is_dir()
+        else []
+    )
+    fails = check_overlay()
     if not backups:
         print("SKIP  no backup in params/ yet -- nothing to check (not a pass)")
-        return 0
+        return fails
 
-    fails = check_absent_list()
+    # `+=`, not `=`: the first version of this line discarded check_overlay()'s
+    # count, so a malformed overlay printed FAIL and the gate still exited 0.
+    # Found by mutating the servo order and watching the exit code, not by
+    # reading the diff.
+    fails += check_absent_list()
     for path in backups:
         rel = path.relative_to(ROOT)
         try:
@@ -109,6 +169,7 @@ def main() -> int:
 
     # A captured dump must at least be parseable by the same reader the tool uses.
     import importlib.util as _ilu
+
     _spec = _ilu.spec_from_file_location("param_port", ROOT / "tools" / "param_port.py")
     _mod = _ilu.module_from_spec(_spec)
     _spec.loader.exec_module(_mod)
@@ -129,8 +190,10 @@ def main() -> int:
     proj = ROOT / "params" / "sitl_4.6_from_aircraft.parm"
     if proj.exists():
         import importlib.util
+
         spec = importlib.util.spec_from_file_location(
-            "param_port", ROOT / "tools" / "param_port.py")
+            "param_port", ROOT / "tools" / "param_port.py"
+        )
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
         aircraft = mod.read_parm(mod.AIRCRAFT)
@@ -143,8 +206,7 @@ def main() -> int:
         if proj.read_text(encoding="utf-8") == fresh:
             print(f"  [PASS] {proj.name}: projection is current")
         else:
-            print(f"  [FAIL] {proj.name}: stale -- rerun "
-                  f"tools/param_port.py --emit-param {proj}")
+            print(f"  [FAIL] {proj.name}: stale -- rerun tools/param_port.py --emit-param {proj}")
             fails += 1
 
     print()
