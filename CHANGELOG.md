@@ -46,6 +46,35 @@ airframe.
 
 ---
 
+## Unreleased — 2026-12-29 (bench test)
+
+**Tested on the aircraft: the compass hypothesis is dead, and props-off cannot
+answer the motor question.**
+
+- **The SITL compass lead is refuted.** Spooled the aircraft to 1600 us for 20 s
+  with props off: **zero `yaw alignment` messages**, compass healthy throughout
+  (`CMP:n=2 mG 572-589`, `CMP0 h=1 mG=591`, `CMP1 h=1 mG=627`). The
+  `in-flight yaw alignment` seen in SITL does not happen at spin-up on the
+  aircraft. The compass is not the fault.
+- **Props-off motor outputs are not evidence.** C2/C3 (the pitch pair) railed
+  near 1950 while C1/C4 sat near 1250, with the frame at **pitch 3.2 deg**. That
+  is the controller nulling a real offset it cannot achieve without air.
+  The front-left power path needs **load** to test.
+- **The frame rests 3.2 deg nose-up.** Roll settles to 0.24 deg, pitch does not.
+  Level it before the props-on test; a 2 deg starting offset is now an abort
+  condition.
+- **The receiver failsafe is real.** A `PreArm: Radio failsafe on` refusal with
+  `rssi 0` blocked every arm until the transmitter was powered. `FS_THR_ENABLE 1`
+  works when the link is *absent*; its blind spot (a freeze above 975 does not
+  fire) remains.
+- **MRAC wound to its rail** (`u=-1384.651 e=276.910` at n≈384k) during the
+  failed-arm attempts, then returned to `u=-0.000` when the link recovered. In
+  shadow mode (`tx=5.000 tr=5.000`) it never reached the motors, but the ratchet
+  is live.
+- **Not run:** the props-on hover. The pack read 10.8 V against a 12.3 V gate.
+
+---
+
 ## 1.2.0 — 2026-12-03
 
 **322 pages · 41 chapters · 6 appendices (A–F) · 35 cited sources · 24 corrections.**

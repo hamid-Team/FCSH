@@ -67,15 +67,33 @@ level ground, clear space, 1–2 seconds.
 | `VIBE`     | `VibeX/Y/Z`     | your aircraft ran 1.2–1.5 at rest; watch for a climb |
 | `MSG`      | text            | **`EKF… in-flight yaw alignment complete`** — see §4 |
 
-### The specific thing SITL flagged
+### The compass lead: tested on the aircraft 2026-12-29 — eliminated
 
 In the simulator, `EKF2 IMU0 MAG0 in-flight yaw alignment complete` fired as
-thrust came on. It was harmless there because the vehicle was level. On your
-aircraft a yaw re-solve at that moment is a **tilt command**.
+thrust came on, which raised the hypothesis that a yaw re-solve at spin-up is a
+tilt command.
 
-**Search the log for `yaw alignment`. If it appears within a second of motors
-spinning up, stop the programme and investigate the compass before any further
-flight.** That is the one hypothesis this session added.
+**Tested on the aircraft, props off, spooled to 1600 us for 20 s: zero
+`yaw alignment` messages.** The compass was healthy throughout
+(`CMP:n=2 mG 572-589`, `CMP0 h=1 mG=591`, `CMP1 h=1 mG=627`). The hypothesis is
+withdrawn. **The compass is not the fault.**
+
+### What props-off testing cannot tell you
+
+With props off there is no load and the frame cannot level, so the controller
+rails its correction against a stationary airframe. Measured: C2 and C3 (the
+pitch pair) sat near 1950 while C1 and C4 sat near 1250, with the frame at
+**pitch 3.2 deg**. That is the controller correctly nulling a real offset it
+cannot achieve — not a motor fault.
+
+**Do not read props-off motor outputs as evidence about the front-left power
+path.** That fault needs load.
+
+### The frame's resting pitch is a precondition
+
+Measured 2026-12-29: roll settles to 0.24 deg but **pitch sits at 3.2 deg**.
+Level the frame on a spirit level before the props-on test. A test started from
+a 3 deg offset begins with the controller correcting a tilt nobody caused.
 
 ---
 
@@ -85,6 +103,7 @@ flight.** That is the one hypothesis this session added.
 
 | #   | Condition            | Threshold                                                      |
 | --- | -------------------- | -------------------------------------------------------------- |
+| 0   | **Starting pitch**   | more than **2°** from level before arming — fix the surface first |
 | 1   | **Attitude**         | roll **or** pitch exceeds **15°** (a third of your 45° limit)  |
 | 2   | **M4 vs the rest**   | M4 at idle (~1120 µs) while M1–M3 are above 1400               |
 | 3   | **Divergence**       | any roll rate sustained above ~100 °/s                         |
@@ -104,9 +123,8 @@ recoverable by cutting throttle.
 
 | Outcome                                               | Conclusion                                     | Next                                                                     |
 | ----------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------ |
-| M4 tracks M1–M3, lifts level, **no yaw re-alignment** | parameters and motors sound                    | longer _brief_ hover in clear ground; the radio remains the open blocker |
-| M4 tracks, lifts level, **yaw re-aligns at spin-up**  | **compass/estimator** is the lead, not the ESC | log the compass behaviour, fix before more flight                        |
-| M4 drops to idle, frame rolls left                    | front-left power path confirmed bad under load | replace the 4-in-1 ESC                                                   |
+| M4 tracks M1–M3, lifts level | parameters and motors sound | longer _brief_ hover in clear ground; the radio is the remaining blocker |
+| M4 drops to idle, frame rolls left | front-left power path confirmed bad under load | diagnose that channel under load before replacing anything |
 | Anything else                                         | log it                                         | diagnose from the log before any repeat                                  |
 
 ---

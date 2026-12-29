@@ -109,17 +109,22 @@ including during the balanced hover. That is the opposite of the aircraft logs
 4/5/6, where pitch was already +119.2, +126.6 and +435.4 degrees at the first
 high-motor sample.
 
-**One event still needs explaining.** During the takeoff the estimator emitted
+**One event was seen, and it was tested on the aircraft — it does not
+reproduce.**
+
+During the SITL takeoff the estimator emitted
 
 ```
 EKF2 IMU0 MAG0 in-flight yaw alignment complete
 ```
 
-The hover survived it: the EKF re-solved yaw and kept flying. On a level
-vehicle that is harmless. On an airframe that can tilt, a yaw re-solve at the
-moment thrust comes on is a tilt command, and that is the structure `c#26`
-recorded for the frozen receiver and compass. **This is the line to chase on the
-hardware.**
+That raised the hypothesis that a yaw re-solve at spin-up is a tilt command on
+an airframe that can tilt. **Tested on the aircraft 2026-12-29, props off,
+spooled to 1600 us for 20 s: zero `yaw alignment` messages**, with the compass
+healthy throughout (`CMP:n=2 mG 572-589`, `CMP0 h=1 mG=591`, `CMP1 h=1 mG=627`).
+
+**The hypothesis is withdrawn. The compass is not the fault.** It is recorded
+here so the next reader does not spend the same time on it.
 
 ## What this does and does not prove
 
