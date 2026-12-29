@@ -72,8 +72,14 @@ def main() -> int:
     # A derived projection is not a backup: it is generated from two files that
     # are themselves gated, and it is checked for drift at the end of this run.
     DERIVED = {"sitl_4.6_from_aircraft.parm"}
+    # Captured dumps come from MAVProxy's own `mav.parm`, which is
+    # whitespace-separated and carries no param_backup header. They are evidence
+    # of what a firmware holds, not restorable backups, so they are counted but
+    # not held to the header/comma format.
+    CAPTURED = {"sitl_arducopter_4.6.3_runtime.parm"}
     backups = sorted(
-        p for p in PARAMS_DIR.glob("*.parm") if p.name not in DERIVED
+        p for p in PARAMS_DIR.glob("*.parm")
+        if p.name not in DERIVED and p.name not in CAPTURED
     ) if PARAMS_DIR.is_dir() else []
     if not backups:
         print("SKIP  no backup in params/ yet -- nothing to check (not a pass)")
@@ -101,6 +107,22 @@ def main() -> int:
             continue
         print(f"  [PASS] {rel}: {len(b)} parameters")
 
+    # A captured dump must at least be parseable by the same reader the tool uses.
+    import importlib.util as _ilu
+    _spec = _ilu.spec_from_file_location("param_port", ROOT / "tools" / "param_port.py")
+    _mod = _ilu.module_from_spec(_spec)
+    _spec.loader.exec_module(_mod)
+    for name in sorted(CAPTURED):
+        path = PARAMS_DIR / name
+        if not path.exists():
+            continue
+        n = len(_mod.read_parm(path))
+        if n < MIN_COMPLETE:
+            print(f"  [FAIL] {name}: {n} parameters, under {MIN_COMPLETE}")
+            fails += 1
+        else:
+            print(f"  [PASS] {name}: {n} parameters (captured dump)")
+
     # The projected file is generated, so it can drift from the two files it was
     # derived from. A stale projection is worse than none: it looks like the
     # aircraft's configuration and is not.
@@ -112,8 +134,11 @@ def main() -> int:
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
         aircraft = mod.read_parm(mod.AIRCRAFT)
-        target = mod.read_parm(mod.TARGET_DEFAULTS)
-        result = mod.port(aircraft, target)
+        # Against the firmware that RUNS, not the other dump: the first version
+        # of this gate used TARGET_DEFAULTS and blessed a projection that had
+        # already dropped ANGLE_MAX.
+        target = mod.read_parm(mod.TARGET_46)
+        result = mod.port(aircraft, target, mod.renames_for("3.6", "4.6"))
         fresh = mod.emit(aircraft, result["survive"], result["renamed"])
         if proj.read_text(encoding="utf-8") == fresh:
             print(f"  [PASS] {proj.name}: projection is current")
