@@ -25,6 +25,7 @@
 │   ├── FIRMWARE_BUILD.md      building ArduPilot 3.6 on a modern host
 │   ├── ARMING.md              the sequence that gets the aircraft to arm
 │   ├── SITL_REPLAY.md         replaying the aircraft's params in 4.6.3 SITL
+│   ├── BENCH_CHECKLIST.md     one-page sheet for the props-on hover test
 │   ├── DOCKER.md              reproducing CI in a container
 │   └── LAYOUT.md              this file
 │

@@ -70,10 +70,11 @@ is meant to find.
 
 ## The known hazards, stated
 
-- **No radio failsafe.** If the RC link freezes (recurring, c26) the aircraft
-  keeps whatever throttle it last had. Mitigation: the aircraft is restrained
-  and the _bench_ limits it; the operator holds the transmitter; a second person
-  is ready to pull the battery. This is the residual risk the operator accepts.
+- **No radio failsafe above 975 us.** If the RC link freezes (recurring, c26)
+  the aircraft keeps whatever throttle it last had, because `FS_THR_VALUE 975`
+  only fires below that. Mitigation: the aircraft is free and the _brief hold_
+  limits it; the operator holds the transmitter; a second person is ready to
+  pull the battery. This is the residual risk the operator accepts.
 - **Front-left may drop.** That is what we are testing. With the aircraft
   restrained it should tilt, not fly away — but a tilting frame with props on can
   strike the restraint or ground. Restraint must allow tilt without prop contact.
@@ -85,7 +86,8 @@ is meant to find.
 1. Charge to >= 12.3 V. Re-verify pre-conditions 1–9 above.
 2. Props **off**: run the four-corner test; confirm 1->FR, 2->RL, 3->FL, 4->RR and
    correct spin. Props **on**: confirm CW/CCW and curved-up.
-3. Aircraft **restrained**. Open the modern GCS; tick nothing (SIM off). Confirm
+3. Aircraft **free to tilt** (NOT clamped -- see the 2026-12-24 correction above).
+   Open the modern GCS; tick nothing (SIM off). Confirm
    **real attitude** on the ADI — tilt the frame gently and see it move.
 4. Arm (throttle down, switch solid). Confirm **ARMED** and real attitude.
 5. **Raise throttle slowly to just above lift** (~35-45%; MOT_THST_HOVER reads
