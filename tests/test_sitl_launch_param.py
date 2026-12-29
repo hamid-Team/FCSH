@@ -19,16 +19,21 @@ sys.path.insert(0, str(ROOT / "tools"))
 import sitl_launch_param as slp  # noqa: E402
 
 
-def test_compass_selects_a_live_slot_not_slot_zero():
-    """Slot 0 is SITL's dead magnetometer (RAW_IMU reports 0,0,0).
+def test_overlay_carries_no_compass_parameters_at_all():
+    """The overlay must not name a compass slot, a device or a calibration.
 
-    Selecting it makes the EKF unable to solve yaw and the pre-arm check refuse
-    with "Check mag field: 0". The overlay must turn it off.
+    Measured 2026-12-29: with NO COMPASS_* carried, SITL brings up MAG0 itself
+    (`RAW_IMU xmag 224 ymag 80 zmag -528`, magnitude ~580), solves yaw, and arms
+    under full checks. With the aircraft's COMPASS_* block carried, RAW_IMU
+    reports 0,0,0 and pre-arm refuses with "Check mag field: 0".
+
+    The slot number was investigated first and was a red herring: selecting slot
+    0 after removing the device IDs and offsets also arms. So the assertion is
+    "carries none", not "selects the right slot".
     """
-    body = slp.parse_parm(slp.overlay_text())
-    assert body["COMPASS_USE"] == "0"
-    assert body["COMPASS_USE2"] == "1"
-    assert body["COMPASS_USE3"] == "1"
+    body = slp.parse_parm(slp.overlay_text(keep_hover_throttle=True))
+    carried = [n for n in body if n.startswith("COMPASS_")]
+    assert carried == [], f"overlay carries compass parameters: {carried}"
 
 
 def test_servo_mapping_is_standard_x_not_the_aircraft_wiring():
@@ -79,20 +84,20 @@ def test_hover_throttle_is_emitted_on_request():
     assert body["MOT_THST_HOVER"] == "0.5"
 
 
-def test_overlay_never_carries_compass_identity():
-    """COMPASS_DEV_ID* are hardware serial numbers.
+def test_overlay_carries_no_sensor_identity_or_calibration():
+    """Device IDs, offsets and calibration values describe one physical sensor.
 
-    Carrying the aircraft's device IDs into the simulator produced a *different*
-    pre-arm failure ("Compass not calibrated"), because the ID selected a slot
-    the simulator had no calibration for. Identity is not a setting.
+    The exact failure this prevents: the aircraft's COMPASS_DEV_ID names a
+    device SITL does not have, so its driver never attaches to the magnetometer
+    SITL does populate, and the field reads zero. Identity is not a setting.
     """
-    text = slp.overlay_text(keep_hover_throttle=True)
-    for line in text.splitlines():
-        if line.startswith("#") or not line.strip():
-            continue
-        name = line.split(",", 1)[0]
-        assert not name.startswith("COMPASS_DEV_ID"), name
-        assert not name.startswith("INS_"), name
+    body = slp.parse_parm(slp.overlay_text(keep_hover_throttle=True))
+    for name in body:
+        for prefix in slp.FORBIDDEN_PREFIXES:
+            assert not name.startswith(prefix), (
+                f"overlay carries {name}; {prefix}* is hardware identity or "
+                "calibration and is not portable (see docs/SITL_REPLAY.md)"
+            )
 
 
 def test_every_line_is_name_value():
@@ -121,7 +126,9 @@ def test_writes_the_file_and_refuses_to_write_a_broken_one(tmp_path, monkeypatch
     out = tmp_path / "launch.parm"
     assert slp.main(["-o", str(out)]) == 0
     assert out.exists()
-    assert slp.parse_parm(out.read_text())["COMPASS_USE"] == "0"
+    written = slp.parse_parm(out.read_text())
+    assert written["SIM_GND_BEHAV"] == "1"
+    assert not [n for n in written if n.startswith("COMPASS_")]
 
     # A malformed overlay must not reach disk: parse_parm is called before write.
     monkeypatch.setattr(slp, "overlay_text", lambda *a, **k: "BROKEN_LINE\n")

@@ -5,42 +5,44 @@ count are stated per release because they change.
 
 ---
 
-## Unreleased — 2026-12-28
+## Unreleased — 2026-12-29
 
-**The parameter set was replayed in SITL: it does not flip the vehicle, and the
-replay needs an overlay the projection cannot contain.**
+**Replayed in SITL, the aircraft's parameters climb to 3.0 m and hold it. The
+flip is not in the parameter set.**
 
-### A parameter file carries hardware facts, not only settings
+### The hover
 
-- **`tools/sitl_launch_param.py` added**, with 10 tests in
-  `tests/test_sitl_launch_param.py`. It writes the small overlay the 4.6.3
-  simulator needs on top of `params/sitl_4.6_from_aircraft.parm`: a live compass
-  slot, ground contact enabled, and the standard X servo order.
-- **Why it is separate.** `COMPASS_USE 1` names the aircraft's magnetometer and
-  is correct there; SITL's slot 0 magnetometer reports zeros, so the same value
-  makes pre-arm refuse. `SERVO2_FUNCTION 36` names the aircraft's wiring and is
-  correct there; SITL's X airframe is wired 1,2,3,4, so the same value leaves
-  the mixer and the physics disagreeing. Neither is a defect and neither is
-  portable. The new rule is in `docs/SITL_REPLAY.md`.
-- **`docs/SITL_REPLAY.md` added** with the full launch command and the four
-  ways a SITL run misleads: a stale `eeprom.bin`, `-f quad` selecting the PLUS
-  physics model, `SIM_GND_BEHAV=-1` letting the vehicle fall through the ground,
-  and `param set` applied too late to fix a yaw solved at boot.
+`takeoff 3` reached `LOCAL_POSITION_NED z = -2.993` at `VFR_HUD throttle 38`,
+`alt_error -0.0027` (2.7 mm), `ATTITUDE roll 0.003 pitch 0.029`, all four servo
+outputs `1590/1590/1591/1590`, `VIBRATION 0.006/0.005/0.007` with no clipping.
+The projection loads faithfully (644 carried, `QUAD/X`, 1368 announced) and arms
+under full checks.
 
-### What the replay measured
+### The overlay, and what it had wrong
 
-- The 644-parameter projection loads faithfully (`QUAD/X`, 1368 announced),
-  arms under full checks (`ARMING_CHECK 1`, `base_mode 217`), and boots level
-  (`ATTITUDE roll 0.0008 pitch 0.026`).
-- **No takeoff flipped.** Attitude stayed within 1.7 degrees in every run, the
-  opposite of logs 4/5/6 where pitch was already +119 to +435 degrees at the
-  first high-motor sample.
-- The one event that resembles the aircraft's failure was
-  `EKF2 IMU0 MAG1 in-flight yaw alignment complete`: an estimator re-solving
-  yaw because the compass disagreed, the same structure `c#26` recorded.
-- **Conclusion, recorded in `NOTES/OPEN_WORK.md`:** SITL can test the
-  estimator precondition for the flip, not the flip. The plant is not this
-  aircraft and the remaining differences are not tuning differences.
+`tools/sitl_launch_param.py` writes eight lines the simulator needs on top of
+the projection: ground contact, the X frame, and the standard servo order. The
+aircraft's `SERVO1..4_FUNCTION = 33,36,34,35` is real wiring, not a typo, and it
+makes the mixer and the simulator's physics disagree.
+
+**Corrected 2026-12-29:** an earlier version of this overlay also set
+`COMPASS_USE 0 / USE2 1 / USE3 1`. That was based on a wrong diagnosis. With no
+compass parameters carried, SITL brings up MAG0 itself, reads a field of
+magnitude about 580, and arms; setting `COMPASS_USE 1` afterwards also arms. The
+cause was never the slot. It is the aircraft's `COMPASS_*` block — the device
+IDs and offsets — which stops the driver attaching to the magnetometer the
+simulator populates. The rule is **carry no `COMPASS_*`**, and the tool now
+writes none, with tests and a gate that refuse any that appear.
+
+### What is still different from the aircraft
+
+The estimator emitted `EKF2 IMU0 MAG0 in-flight yaw alignment complete` during
+the takeoff. The hover survived it because the vehicle was level. A yaw re-solve
+at the moment thrust comes on is a tilt command on an airframe that can tilt,
+which is the structure `c#26` recorded — and it is the line worth chasing on the
+hardware. SITL has no clamp, no front-left power path, and different mass and
+props, so the free-to-tilt bench remains the only test that loads the real
+airframe.
 
 ---
 

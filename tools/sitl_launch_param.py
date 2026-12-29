@@ -22,10 +22,12 @@ Loading the aircraft projection into ArduCopter 4.6.3 SITL reproduced two
 distinct failures, both caused by carrying a sensor/frame fact that was true on
 the aircraft and false in the simulator:
 
-  1. COMPASS_USE=1 selects SITL's MAG0, whose magnetometer channel is dead
-     (it reports 0,0,0). The pre-arm check refuses: "Check mag field: 0".
-     Selecting the slot SITL actually populates (use2=1, and use3=1 for the
-     third source) lets the EKF solve yaw and the vehicle arm.
+  1. The aircraft's COMPASS_* block -- its device IDs, offsets and orientation
+     -- describes one physical magnetometer. Carried into the simulator it
+     leaves RAW_IMU reporting 0,0,0, and pre-arm refuses with
+     "Check mag field: 0". (The slot number was investigated first and was a
+     red herring: COMPASS_USE=1 into slot 0 works fine once the device IDs and
+     offsets are gone.) The fix is to carry no COMPASS_* at all.
 
   2. SERVO1..4_FUNCTION = 33,36,34,35 assigns motors 1,4,2,3 to outputs 1..4.
      That is a real aircraft wiring order. The stock SITL X airframe has the
@@ -42,7 +44,7 @@ WHAT THIS TOOL EMITS
 
 A small .parm file, sorted, one NAME,VALUE per line, that the launch adds AFTER
 the projection, so it wins. It contains only:
-  * the compass slot selection used by the simulator,
+  * (nothing about the compass -- it is deliberately not touched),
   * the ground-contact model, because SIM_GND_BEHAV=-1 leaves the vehicle free
     to fall through the ground plane,
   * the frame and servo mapping restored to the simulator's own layout,
@@ -63,15 +65,26 @@ import argparse
 import sys
 from pathlib import Path
 
-# Compass slots. SITL populates SCALED_IMU2 (slot 1) and SCALED_IMU3 (slot 2);
-# slot 0's RAW_IMU magnetometer is dead and reports zeros, which fails the
-# pre-arm "Check mag field" test. Selecting 1 and 2 gives the EKF two live
-# sources to disagree about, which is the point: one bad compass is visible.
-COMPASS = {
-    "COMPASS_USE": "0",
-    "COMPASS_USE2": "1",
-    "COMPASS_USE3": "1",
-}
+# No compass parameters at all -- deliberately empty, and it must stay empty.
+#
+# The earlier version of this file wrote COMPASS_USE/2/3 to select "a live
+# slot". That was based on a wrong diagnosis and is now removed. Measured on
+# 2026-12-29: with no COMPASS_* carried, SITL brings up MAG0 by itself
+# (RAW_IMU xmag 224 ymag 80 zmag -528, magnitude ~580), solves yaw, and arms
+# under full checks. With the aircraft's COMPASS_* block carried, RAW_IMU
+# reports 0,0,0 and pre-arm refuses with "Check mag field: 0".
+#
+# The slot number was never the cause. COMPASS_DEV_ID and the offsets were: a
+# device ID naming hardware SITL does not have stops the driver attaching to
+# the sensor SITL does populate. So the rule is not "pick another slot", it is
+# "carry none" -- see COMPASS and FORBIDDEN below.
+COMPASS: dict[str, str] = {}
+
+# Names that must never be written to the overlay. A device ID, an offset or a
+# calibration value describes one physical sensor and is meaningless, or
+# actively harmful, on another. Kept as data so the test and the gate can both
+# assert it without repeating the list.
+FORBIDDEN_PREFIXES = ("COMPASS_", "INS_", "CAL_")
 
 # Ground contact. -1 is not a contact mode the terrestrial simulator honours;
 # with it the vehicle can pass through the ground plane and "SIM Hit ground"

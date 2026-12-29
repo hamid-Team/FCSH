@@ -64,7 +64,7 @@ def check_overlay() -> int:
     fails = 0
     body = slp.parse_parm(slp.overlay_text(keep_hover_throttle=True))
     for name in body:
-        if name.startswith("COMPASS_DEV_ID") or name.startswith("INS_") or name.startswith("CAL_"):
+        if any(name.startswith(p) for p in slp.FORBIDDEN_PREFIXES):
             print(
                 f"  [FAIL] overlay carries hardware identity {name}; "
                 "identity is not portable (see docs/SITL_REPLAY.md)"
@@ -78,8 +78,10 @@ def check_overlay() -> int:
     ) != ("33", "34", "35", "36"):
         print("  [FAIL] overlay does not restore the standard X servo order")
         fails += 1
-    if body.get("COMPASS_USE") != "0":
-        print("  [FAIL] overlay selects SITL compass slot 0, which reports zeros")
+    carried = [n for n in body if n.startswith("COMPASS_")]
+    if carried:
+        print(f"  [FAIL] overlay carries compass parameters {carried}; "
+              "carry none (measured 2026-12-29, see docs/SITL_REPLAY.md)")
         fails += 1
     if body.get("SIM_GND_BEHAV") != "1":
         print("  [FAIL] overlay does not enable the ground contact model")

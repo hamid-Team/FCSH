@@ -66,7 +66,7 @@ def test_overlay_failure_changes_the_exit_code(tmp_path, monkeypatch):
 
 
 def test_overlay_check_would_catch_a_carried_device_id(tmp_path):
-    """COMPASS_DEV_ID* must never appear in the overlay.
+    """COMPASS_* must never appear in the overlay.
 
     Carrying the aircraft's device IDs into SITL produced a pre-arm failure
     ("Compass not calibrated"), because the ID selects a slot the simulator has
@@ -76,8 +76,8 @@ def test_overlay_check_would_catch_a_carried_device_id(tmp_path):
     tools.mkdir()
     tool = (ROOT / "tools" / "sitl_launch_param.py").read_text()
     mutated = tool.replace(
-        "COMPASS = {",
-        'COMPASS = {\n    "COMPASS_DEV_ID": "466441",',
+        "COMPASS: dict[str, str] = {}",
+        'COMPASS: dict[str, str] = {"COMPASS_USE": "1"}',
     )
     assert mutated != tool
     (tools / "sitl_launch_param.py").write_text(mutated)
@@ -93,4 +93,4 @@ def test_overlay_check_would_catch_a_carried_device_id(tmp_path):
         env=env,
     )
     assert r.returncode != 0, r.stdout
-    assert "identity" in r.stdout
+    assert "compass" in r.stdout.lower() or "identity" in r.stdout
