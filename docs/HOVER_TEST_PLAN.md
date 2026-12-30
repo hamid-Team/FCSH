@@ -10,8 +10,8 @@ Every change below carries the measurement behind it.
 
 ## Why this test
 
-The only remaining unknown in the flight path is the **front-left channel of
-the 4-in-1 ESC**, which on the flight logs dropped to idle while the other three
+The only remaining unknown in the flight path is the **front-left ESC**, which
+on the flight logs dropped to idle while the other three
 were commanded high, rolling the aircraft right-to-left. Every bench test since
 (single-motor, props off) has been unable to reproduce it, because a props-off
 motor draws almost no current and cannot show the fault. The one condition that
@@ -113,7 +113,7 @@ is meant to find.
 | Outcome                            | Conclusion                                             | Next                                                                               |
 | ---------------------------------- | ------------------------------------------------------ | ---------------------------------------------------------------------------------- |
 | M4 tracks M1-M3, frame lifts level | front-left fault NOT present when restrained           | a slightly longer low hover in a clear area; still no failsafe, keep it held/brief |
-| M4 drops to idle, frame rolls left | the front-left ESC channel is confirmed bad under load | replace the 4-in-1 ESC (already the standing recommendation)                       |
+| M4 drops to idle, frame rolls left | the front-left ESC is confirmed bad under load | swap that arm's ESC for a spare (they are four separate units, not a 4-in-1)        |
 | Other anomaly                      | log it                                                 | diagnose from the log before any repeat                                            |
 
 ## After the test, regardless of outcome

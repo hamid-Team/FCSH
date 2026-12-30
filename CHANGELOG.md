@@ -75,6 +75,39 @@ answer the motor question.**
 
 ---
 
+## Unreleased — 2026-12-29 (airframe correction)
+
+**The aircraft has four separate arm ESCs, not a 4-in-1 — and the servo mapping
+is a harness correction, not a defect.**
+
+- **Airframe identified:** Holybro **X500 V2 ARF** — 500 mm frame, **2216 KV920**
+  motors, **four separate BLHeli_S 20A ESCs on the arms** with XT30 plugs,
+  1045 propellers, XT60 PDB. User-confirmed: *"there are four individual ESCs
+  on the arms."*
+- **Seven references corrected.** The record said *"the 4-in-1 ESC"* in
+  `NOTES/OPEN_WORK.md` (×5) and `docs/HOVER_TEST_PLAN.md` (×2). Six rows are
+  now amended in place rather than rewritten, so the original claim and the
+  correction are both visible.
+- **What survives:** "all four channels hold 1800 PWM for 10 s" is still true,
+  and it was four separate units each tracking its command — a stronger result
+  than the 4-in-1 framing implied. The withdrawn "replace the 4-in-1 ESC"
+  recommendation stays withdrawn, with the accurate reason: there was no single
+  unit to replace.
+- **The servo mapping is now explicable.** ArduPilot's Quad-X order is fixed
+  (1 front-right CCW, 2 rear-left CCW, 3 front-left CW, 4 rear-right CW); the
+  X500 arms are pre-wired in a physical order that does not match. Writing
+  `SERVO1..4 = 33,36,34,35` assigns outputs 1-4 to motors **1,4,2,3**, which is a
+  deliberate correction for that harness. The earlier framing — "aircraft-
+  specific wiring that is wrong in SITL" — was right about SITL and wrong to
+  imply a defect.
+- **New open question, stated as open:** the X500 V2 ARF is rated for a **4S**
+  battery, while the recorded thresholds (`BATT_LOW_VOLT 10.5`,
+  `BATT_CRT_VOLT 10.0`) and the measured 10.83 V are **3S** numbers. Either the
+  pack is a 3S in a 4S-rated kit (a thrust-margin mismatch) or a 4S pack read
+  10.83 V (severely discharged). Unresolved.
+
+---
+
 ## 1.2.0 — 2026-12-03
 
 **322 pages · 41 chapters · 6 appendices (A–F) · 35 cited sources · 24 corrections.**
