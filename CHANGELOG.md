@@ -135,6 +135,29 @@ right; the airframe is under-powered for the pack, not the reverse.**
 
 ---
 
+## Unreleased — 2026-12-29 (battery gate corrected)
+
+**A full 3S pack reads 11.9 V on this aircraft. The "12.3 V gate" was my error
+and it blocked the test repeatedly.**
+
+- Operator-confirmed: the **3S 5200 pack reads 11.9 V when fully charged**,
+  consistent with the repo's own 2026-12-22 reading of **11.796 V
+  (3.932 V/cell)**.
+- **My error:** I treated 4.20 V/cell (12.6 V) as the full point, so I reported
+  11.92 V as "94.6% of full / not charged" and refused the props-on test on that
+  basis — five times. The measurement was right and I kept overriding it with a
+  nominal figure. That is the same pattern as the compass retractions: reasoning
+  from an expected value instead of the reading.
+- **The gate is now "fully charged and balanced"**, judged by the charger's own
+  full indication and the balance lead (cells within ~10 mV and stable), not by
+  a voltage threshold. `HOVER_TEST_PLAN.md` and `BENCH_CHECKLIST.md` corrected.
+- **Unchanged and not negotiable:** `BATT_LOW_VOLT 10.5` and `BATT_CRT_VOLT 10.0`
+  stay. Lowering a low-voltage threshold to start a test is forbidden. At 11.9 V
+  the pack is 1.4 V above `BATT_LOW_VOLT` — enough margin for a 1–2 second
+  props-on test; what is limited is duration, not whether the test may begin.
+
+---
+
 ## 1.2.0 — 2026-12-03
 
 **322 pages · 41 chapters · 6 appendices (A–F) · 35 cited sources · 24 corrections.**

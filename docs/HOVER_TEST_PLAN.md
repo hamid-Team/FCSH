@@ -22,7 +22,7 @@ condition, briefly, with the aircraft restrained and every failure watched.
 
 | #   | Condition                                                                                                                                  | How verified                                                              |
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
-| 1   | **Battery >= 4.10 V/cell at rest (>= 12.3 V), charger reporting DONE** | `SYS_STATUS` plus the charger. A balanced 3S LiPo reaches 12.6 V; 3.84 V/cell is ~72 %, i.e. still charging, not a ceiling. Read the balance lead if any doubt — measured 2026-12-23: 3.838/3.840/3.841 V, spread 3 mV |
+| 1   | **Battery fully charged and balanced, charger reporting DONE** | `SYS_STATUS` plus the charger and the balance lead. **Corrected 2026-12-29: this pack reads 11.9 V (3.97 V/cell) when FULL.** A 3S pack is not obliged to reach 4.20 V/cell; treating 12.3 V as the gate wrongly reported a full pack as uncharged and blocked the test repeatedly. The test is balance and stability (cells within ~10 mV), not a voltage target. Measured 2026-12-23 balance: 3.838/3.840/3.841 V, spread 3 mV |
 | 2   | **IMU healthy** — `SYS_STATUS` bits 1 (gyro) and 2 (accel)                                                                                 | measured 2026-12-23: gyro/accel/mag/battery healthy, `ATTITUDE` producing |
 | 3   | **Pre-arm PASSES**                                                                                                                         | `MAV_CMD_RUN_PREARM_CHECKS`, no `PreArm:` text                            |
 | 4   | **Props on, all four, correct CW/CCW, curved side up, nuts firm, retainers fitted**                                                        | physical check, per arm                                                   |
@@ -83,7 +83,7 @@ is meant to find.
 
 ## Procedure (brief, low)
 
-1. Charge to >= 12.3 V. Re-verify pre-conditions 1–9 above.
+1. Charge to full (charger DONE) and check balance. Re-verify pre-conditions 1–9 above.
 2. Props **off**: run the four-corner test; confirm 1->FR, 2->RL, 3->FL, 4->RR and
    correct spin. Props **on**: confirm CW/CCW and curved-up.
 3. Aircraft **free to tilt** (NOT clamped -- see the 2026-12-24 correction above).

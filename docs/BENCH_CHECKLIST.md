@@ -32,8 +32,20 @@ level ground, clear space, 1–2 seconds.
 
 ### Charging and pre-arm
 
-- Pack **≥ 12.3 V (4.10 V/cell)**, charger reporting **DONE**. Read the balance
-  lead if unsure — 3.84 V/cell means still charging, not a ceiling.
+- Pack **fully charged**, charger reporting **DONE**. Read the balance lead if
+  unsure — all three cells within ~10 mV of each other and stable is the test,
+  **not a voltage target**.
+
+  **Corrected 2026-12-29:** an earlier version of this sheet demanded
+  ">= 12.3 V (4.10 V/cell)". That was wrong for this aircraft. **The operator's
+  3S 5200 pack reads 11.9 V when fully charged** (3.97 V/cell), and the repo's
+  own record already shows 11.796 V after charging on 2026-12-22. A 3S pack is
+  not obliged to reach 4.20 V/cell, and treating 12.3 V as the gate wrongly
+  reported a full pack as uncharged — repeatedly, and it blocked the test each
+  time.
+
+  **The gate is "full and balanced", not a voltage number.** Use the charger's
+  own "full" indication and the balance lead.
 - `ARMING_CHECK 1` — all checks on. Do not disable it to get airborne.
 - `ANGLE_MAX 4500` (45°) — this is your tilt limit and your abort reference.
 - `COMPASS_USE 1`, `AHRS_EKF_TYPE 2`, `EK3_ENABLE 0` — as flown.
@@ -104,6 +116,7 @@ a 3 deg offset begins with the controller correcting a tilt nobody caused.
 | #   | Condition            | Threshold                                                      |
 | --- | -------------------- | -------------------------------------------------------------- |
 | 0   | **Starting pitch**   | more than **2°** from level before arming — fix the surface first |
+| 0b  | **Battery low/critical** | leave `BATT_LOW_VOLT 10.5` / `BATT_CRT_VOLT 10.0` as they are — lowering them to start a test is forbidden |
 | 1   | **Attitude**         | roll **or** pitch exceeds **15°** (a third of your 45° limit)  |
 | 2   | **M4 vs the rest**   | M4 at idle (~1120 µs) while M1–M3 are above 1400               |
 | 3   | **Divergence**       | any roll rate sustained above ~100 °/s                         |
