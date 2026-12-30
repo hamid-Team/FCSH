@@ -108,6 +108,33 @@ is a harness correction, not a defect.**
 
 ---
 
+## Unreleased — 2026-12-29 (3S pack on a 4S airframe)
+
+**The aircraft runs a 3S pack on an X500 V2 rated for 4S. The thresholds are
+right; the airframe is under-powered for the pack, not the reverse.**
+
+- Operator-confirmed: the fitted pack is **3S**. The X500 V2 ARF is specified
+  for **4S**, with 2216 KV920 motors and 1045 props.
+- So `BATT_LOW_VOLT 10.5` and `BATT_CRT_VOLT 10.0` are **correct 3S numbers** and
+  need no change. The earlier open question — "3S in a 4S kit, or a flat 4S
+  pack?" — resolves to the first.
+- `MOT_THST_HOVER 0.272` was learned on this aircraft with this pack, so it is
+  honest for the 3S configuration. It is a **high hover fraction**, which leaves
+  little authority for attitude correction.
+- **Why it matters and what it does not prove:** a small thrust margin is exactly
+  the condition in which a weak motor, a weak ESC, or an estimator-requested
+  correction cannot be arrested — the shape of every recorded flip. It does not
+  prove the pack caused them; it bounds what a hover test can show. **A
+  successful 3S hover is a success at the margin, not evidence of margin.**
+- 10.83 V is **3.61 V/cell** — about a third of usable capacity, well below the
+  12.3 V (4.10 V/cell) bench gate. Charging is still required before any
+  props-on test.
+- **Recommendation, not measured:** to fly the airframe as designed, fit a **4S**
+  pack and raise `BATT_LOW_VOLT` to about 14.0 V and `BATT_CRT_VOLT` to about
+  13.2 V. That is an airframe configuration change, not a parameter fix.
+
+---
+
 ## 1.2.0 — 2026-12-03
 
 **322 pages · 41 chapters · 6 appendices (A–F) · 35 cited sources · 24 corrections.**
