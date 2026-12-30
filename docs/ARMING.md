@@ -459,6 +459,16 @@ Wait for `Armed` in the status text, then disarm:
 # same command with the first parameter 0 instead of 1
 ```
 
+### Run the attitude gate before you arm
+
+A pre-arm pass does not check the attitude estimate. Run
+`code/attitude_gate.py` with the airframe level and props off; it exits non-zero
+if the estimate is more than 10 degrees from level. See §7 for why.
+
+```bash
+python3 code/attitude_gate.py --device /dev/ttyUSB0 --baud 57600
+```
+
 ### A pre-arm that passes does not prove the arm will
 
 Measured 2026-12-08. The pre-arm check reported silence — nothing to block on —
@@ -514,6 +524,78 @@ EOF
 `FAILSAFE/FROZEN` with transmitter power on is an RF or receiver fault. No
 parameter fixes it, and arming cannot be made to work around it without
 disabling the check that exists to catch exactly this.
+
+---
+
+## §7 The attitude gate — check this before every arm
+
+**Added 2026-12-29 after reading the flight logs.** This is the cheapest check in
+the document and it would have prevented every recorded flip.
+
+### The finding it comes from
+
+In three separate flights, the accelerometer said the airframe was flat and the
+attitude estimate said it was nearly upside down:
+
+| Log | Date | accelerometer tilt from vertical | `ATT` estimate |
+| --- | --- | --- | --- |
+| `00000009` | 2026-12-24 | **0.6 deg** | **137.5 deg** |
+| `00000013` | 2026-12-29 | **1.4 deg** | **181.3 deg** |
+| `00000015` | 2026-12-29 | **0.6 deg** | **144.7 deg** |
+
+The controller then did what it should: it saw a 145 degree error and commanded
+motors 1 and 4 to the rail (`1933 / 1859`) with 2 and 3 at idle. On a level
+aircraft that command **drives it over**, and it did, within two seconds.
+
+The estimated attitude was wrong **before** arming. The pre-arm check does not
+look at it. So it must be looked at by hand.
+
+### The check
+
+With the aircraft **visibly level on the bench** and **propellers off**:
+
+```bash
+python3 -c "
+from pymavlink import mavutil
+import math
+m = mavutil.mavlink_connection('/dev/ttyUSB0', baud=57600)   # SiK
+m.wait_heartbeat(timeout=10)
+for _ in range(10):
+    a = m.recv_match(type='ATTITUDE', blocking=True, timeout=2)
+    if a:
+        print('roll %6.1f  pitch %6.1f'
+              % (math.degrees(a.roll), math.degrees(a.pitch)))
+"
+```
+
+| `ATT` reads | Action |
+| --- | --- |
+| within **10 deg** of level | proceed |
+| **more than 10 deg** while the airframe is visibly level | **DO NOT ARM** |
+
+### If it fails
+
+1. **Reboot the flight controller** and read it again. An estimator that
+   initialised wrong often initialises right on the second attempt.
+2. **Watch for `AK09916: Reset Failed`** in the boot messages. In `00000015`
+   this appeared at 3.30 s: the Pixhawk 2.4.8 internal compass failed to
+   initialise. With `AHRS_EKF_TYPE 2`, `EK3_ENABLE 0` and no yaw reference, the
+   estimator can settle on a wrong orientation and then trust it.
+3. **If it persists, do not fly it.** A wrong attitude estimate is not a
+   parameter to tune; it is a sensor or estimator fault that will produce the
+   same flip again.
+
+### Why a tilt test is not enough
+
+Tilting the airframe by hand and watching the attitude follow proves the
+estimate **tracks motion**. It does not prove the estimate is **correct** — an
+inverted estimate also tracks motion, just in the wrong frame. The test that
+matters is the absolute reading while the airframe is level and still.
+
+### Related
+
+* `data/flip_logs/` holds the extract and a README with the per-log numbers.
+* `NOTES/OPEN_WORK.md` records the finding and what it rules out.
 
 ---
 

@@ -220,6 +220,24 @@ airframe was level, and the controller drove it over.**
 
 ---
 
+## Unreleased — 2026-12-29 (attitude gate)
+
+**A pre-arm check that the pre-arm check forgot: refuse to arm on a wrong
+attitude estimate.**
+
+- `code/attitude_gate.py` reads `ATTITUDE`, compares the tilt magnitude against a
+  10 degree limit, and exits non-zero if it is exceeded. 7 tests pin the
+  threshold against the three estimates that preceded the recorded flips
+  (137.5, 181.3, 144.7 degrees) so it cannot drift into accepting them.
+- `docs/ARMING.md` §7 added: the finding, the check, and what to do when it
+  fails. Includes the note that **a tilt test is not enough** — an inverted
+  estimate also tracks motion, just in the wrong frame; only the absolute
+  reading on a level, still airframe is evidence.
+- Verified against the aircraft 2026-12-29: `roll 0.2 pitch 3.4 tilt 3.4` →
+  `PROCEED`, exit 0.
+
+---
+
 ## 1.2.0 — 2026-12-03
 
 **322 pages · 41 chapters · 6 appendices (A–F) · 35 cited sources · 24 corrections.**
