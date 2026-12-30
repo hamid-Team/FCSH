@@ -547,8 +547,11 @@ The controller then did what it should: it saw a 145 degree error and commanded
 motors 1 and 4 to the rail (`1933 / 1859`) with 2 and 3 at idle. On a level
 aircraft that command **drives it over**, and it did, within two seconds.
 
-The estimated attitude was wrong **before** arming. The pre-arm check does not
-look at it. So it must be looked at by hand.
+The estimated attitude was wrong **before** arming, and it stayed wrong for a
+long time: in `00000015`, `ATT` pitch held at **137.5–144.4°** across the **60
+seconds before any throttle**, while the accelerometer reported a level airframe
+throughout. The pre-arm check does not look at the estimate. So it must be
+looked at by hand — and doing so would have prevented all three flips.
 
 ### The check
 
