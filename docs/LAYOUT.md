@@ -26,6 +26,7 @@
 │   ├── ARMING.md              the sequence that gets the aircraft to arm
 │   ├── SITL_REPLAY.md         replaying the aircraft's params in 4.6.3 SITL
 │   ├── BENCH_CHECKLIST.md     one-page sheet for the props-on hover test
+│   ├── EKF_INIT_TEST.md       EKF2 vs EKF3 attitude initialisation test
 │   ├── DOCKER.md              reproducing CI in a container
 │   └── LAYOUT.md              this file
 │

@@ -238,6 +238,25 @@ attitude estimate.**
 
 ---
 
+## Unreleased — 2026-12-29 (EKF initialisation test)
+
+**A controlled EKF2-vs-EKF3 test for the fault that precedes the flips, with the
+EKF2 arm measured and the EKF3 arm deliberately not run.**
+
+- `code/ekf_init_test.py` records one row per estimator with the number of power
+  cycles observed, and appends "not a population — read as 'not reproduced'" to
+  any row with fewer than five boots. 9 tests enforce that discipline, including
+  one that refuses a zero-boot row.
+- `docs/EKF_INIT_TEST.md` states the procedure for both arms and what each
+  outcome may and may not be read as. **A pass is not a fix**: the fault is
+  intermittent and the same aircraft reads 3.4° on EKF2 today.
+- **EKF2 baseline measured:** `worst tilt 3.4 deg` over 12 samples → `PROCEED`.
+  Recorded in `data/ekf_init_test.json`.
+- **EKF3 arm not run.** It changes `EK3_ENABLE` and `AHRS_EKF_TYPE` on the flight
+  controller and is left to the operator.
+
+---
+
 ## 1.2.0 — 2026-12-03
 
 **322 pages · 41 chapters · 6 appendices (A–F) · 35 cited sources · 24 corrections.**

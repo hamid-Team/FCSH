@@ -29,6 +29,7 @@ an honest index of everything that was retracted.
 | Replay its params in SITL | [`docs/SITL_REPLAY.md`](docs/SITL_REPLAY.md)            |
 | Test a hardware part     | [`hardware/README.md`](hardware/README.md)               |
 | Run the bench hover test | [`docs/BENCH_CHECKLIST.md`](docs/BENCH_CHECKLIST.md)     |
+| Test the estimator startup | [`docs/EKF_INIT_TEST.md`](docs/EKF_INIT_TEST.md)       |
 | Know what is still wrong | [`NOTES/OPEN_WORK.md`](NOTES/OPEN_WORK.md)               |
 
 ## What this project is

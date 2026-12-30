@@ -1,0 +1,40 @@
+{
+  "config_at_test": {
+    "AHRS_EKF_TYPE": 2,
+    "EK3_ENABLE": 0,
+    "EK2_ENABLE": 1,
+    "ARMING_CHECK": 1,
+    "COMPASS_USE": 1
+  },
+  "failed_flights": [
+    {
+      "log": "00000009",
+      "date": "2026-12-24",
+      "accel_tilt": 0.6,
+      "estimate": 137.5
+    },
+    {
+      "log": "00000013",
+      "date": "2026-12-29",
+      "accel_tilt": 1.4,
+      "estimate": 181.3
+    },
+    {
+      "log": "00000015",
+      "date": "2026-12-29",
+      "accel_tilt": 0.6,
+      "estimate": 144.7
+    }
+  ],
+  "limit_deg": 10.0,
+  "rows": [
+    {
+      "estimator": "EKF2",
+      "worst_tilt_deg": 3.4,
+      "boots_observed": 1,
+      "outcome": "PROCEED",
+      "conclusion": "passed the gate -- only 1 boot(s); not a population, read as 'not reproduced'"
+    }
+  ],
+  "note": "One reading per estimator per power cycle. The recorded failures were intermittent, so a pass is 'not reproduced', never 'fixed'."
+}
