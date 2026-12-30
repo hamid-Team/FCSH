@@ -92,14 +92,24 @@ withdrawn. **The compass is not the fault.**
 
 ### What props-off testing cannot tell you
 
-With props off there is no load and the frame cannot level, so the controller
-rails its correction against a stationary airframe. Measured: C2 and C3 (the
-pitch pair) sat near 1950 while C1 and C4 sat near 1250, with the frame at
-**pitch 3.2 deg**. That is the controller correctly nulling a real offset it
-cannot achieve — not a motor fault.
+With props off there is no load, so the outputs only show what the controller
+commands, not what the ESCs deliver under current.
 
-**Do not read props-off motor outputs as evidence about the front-left power
-path.** That fault needs load.
+**Measured twice, with different results, and the difference matters:**
+
+| Run | Transmitter | Mean spread C1-C4 | Reading |
+| --- | --- | --- | --- |
+| earlier | **OFF** (`rssi 0`) | **334 us** | contaminated by a failsafe state |
+| 2026-12-29 | live | **40 us** | genuine command symmetry |
+
+With a live transmitter the four outputs were **1223 / 1262 / 1262 / 1223** —
+each diagonal pair identical to the microsecond. **Do not quote the 334 us
+figure**; it was a measurement of a failsafe, not of the ESCs.
+
+**The useful conclusion: at no load all four channels command equal thrust and
+no channel is weak.** That does not extend to load. Three props-off tests now
+agree, so if a fault exists it is load-dependent and only the props-on test can
+reach it.
 
 ### The frame's resting pitch is a precondition
 

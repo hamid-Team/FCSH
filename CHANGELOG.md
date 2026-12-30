@@ -158,6 +158,32 @@ and it blocked the test repeatedly.**
 
 ---
 
+## Unreleased — 2026-12-29 (props-off re-run with a live transmitter)
+
+**All four ESC outputs are symmetric to the microsecond per pair. The earlier
+334 us spread was transmitter-off contamination.**
+
+- Safety switch cleared → `ARM ACCEPTED`, `base_mode 209`, `M:arm=1 spool=1`.
+- Spooled 1000→1600 us in 50 us steps, held 20 s, disarmed. 55 servo samples,
+  48 with motors on.
+- Outputs: **C1 1223, C4 1223** and **C2 1262, C3 1262** — each diagonal pair
+  identical. Mean spread **40 us**, max 189. Vibration max 0.50/0.42/0.41.
+  Attitude max roll 0.25°.
+- **Correction to my own earlier figure:** the previous props-off run reported
+  334 us mean spread, and I attributed it to the controller nulling a 3.2°
+  frame offset. The mechanism was right but the magnitude was contaminated —
+  the **transmitter was off** for that run, so the FC was also in a failsafe
+  state. With a live transmitter the same test gives **40 us**. The 334 us
+  number must not be quoted as an ESC measurement.
+- **Compass negative confirmed a second time:** `yaw alignment` 0 through a full
+  spool with a live transmitter, matching the first aircraft run. The SITL lead
+  is refuted twice on hardware.
+- **What remains:** the front-left path under **load**. Three props-off tests now
+  agree the channels are clean without load. Frame pitch 2.46–2.63° is still
+  above the 2.0° start gate.
+
+---
+
 ## 1.2.0 — 2026-12-03
 
 **322 pages · 41 chapters · 6 appendices (A–F) · 35 cited sources · 24 corrections.**
