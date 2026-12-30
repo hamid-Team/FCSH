@@ -184,6 +184,42 @@ and it blocked the test repeatedly.**
 
 ---
 
+## Unreleased — 2026-12-29 (root cause from the flight logs)
+
+**The flip is an estimator fault: the attitude estimate was inverted while the
+airframe was level, and the controller drove it over.**
+
+- Read from the SD card (`APM/LOGS`), not inferred. At the moment throttle was
+  applied, `ACC1` reported gravity straight down Z (`AccX`/`AccY` ~0,
+  `AccZ` ~−10 m/s²) — a level airframe to within **0.6–1.4°** — while `ATT`
+  reported:
+
+  | Log | accel tilt | ATT estimate |
+  | --- | --- | --- |
+  | `00000009` (24 Dec) | 0.6° | **137.5°** |
+  | `00000013` (29 Dec) | 1.4° | **181.3°** |
+  | `00000015` (29 Dec) | 0.6° | **144.7°** |
+
+- **Mechanism, at 0.2 s resolution in `00000015`:** roll 17.8° → 28.1° as
+  current rose 3.1 → 9.7 A; the controller was driven to
+  `C1 1933 C2 1120 C3 1248 C4 1859` — a full correction against a 145° reported
+  error; roll reached 2401° within 2 s. **The controller was not faulty; its
+  input was.**
+- **Probable cause in the same boot:** `AK09916: Reset Failed` at 3.30 s (the
+  internal compass failed to initialise) and `EKF=0` at 9.32 s. With
+  `AHRS_EKF_TYPE 2` and `EK3_ENABLE 0` and no yaw reference, the estimator can
+  settle on a wrong orientation and then trust it.
+- **This agrees with the 2026-12-24 clamp test:** a clamped frame cannot move to
+  correct a wrong estimate, so the estimate stays wrong and the controller keeps
+  commanding. That finding now has a mechanism.
+- **Ruled out as causes:** parameter file (SITL), compass slot (twice on
+  hardware), ESC channels (three times without load), pack (1.02 V sag at 30 A;
+  the flip began at 9.7 A), frame tilt.
+- Evidence extract committed at `data/flip_logs/`; raw logs not committed
+  (4.5 GB).
+
+---
+
 ## 1.2.0 — 2026-12-03
 
 **322 pages · 41 chapters · 6 appendices (A–F) · 35 cited sources · 24 corrections.**
