@@ -318,9 +318,14 @@ stack, and is the correct repair.
 \subsection{A worked test that could fail}
 
 The project already has one device that has caused a vision problem and one that
-has not: the camera adapter turned out to be a display board, not a camera, so
-the Pi Zero produced no image. The simulator cannot test that (it is a hardware
-identity question), but it can test the next question in the chain:
+has not. This paragraph originally named the camera as the failure --- the
+adapter was a display board, so the Pi Zero produced no image. That is now
+superseded: the camera has since been shown to work, and erratum~c53 records the
+measurement. The paragraph is kept because the reasoning that follows does not
+depend on which device failed, only on the fact that one did.
+
+The simulator cannot test a hardware identity question, but it can test the next
+question in the chain:
 
 \begin{finding}[title={The image test worth running first}]
 Configure a camera on the simulated airframe, run a detector on the H.264
@@ -330,6 +335,47 @@ two different positions is reading a frozen buffer --- the vision equivalent of
 the receiver that holds one frame, and a failure this project has already met
 once in another subsystem.
 \end{finding}
+
+\begin{corrected}[title={Corrected earlier statement; number c53: the camera works, and the Pi Zero does produce an image}]
+This chapter, and the defect register that fed it, recorded the camera as a
+device that could not work: the 22-pixel-to-15-pixel adapter in use was marked
+\texttt{RPi0/DISPLAY} and \texttt{CM0/DISPLAY}, a display (DSI) board whose
+routing never carries the sensor's I\textsuperscript{2}C, so the driver's
+\texttt{-121} was read as the expected result and the camera as untested.
+
+On 2026-12-31 the camera was tested on the live Pi (kernel 6.12.93) and
+\textbf{it works}. Three measurements, each of which could have failed:
+
+\begin{itemize}
+\item \texttt{rpicam-hello --list-cameras} returns
+      \textbf{\texttt{0 : imx219 [3280x2464 10-bit RGGB]}}, which is this
+      project's own stated success criterion for the sensor;
+\item \texttt{rpicam-still} at 1640$\times$1232 produced a \SI{275}{\kilo\byte}
+      JPEG that was retrieved and \emph{looked at}: a correctly exposed image of
+      the room, luminance mean 118.6 and standard deviation 53.1, so neither
+      blank nor synthetic;
+\item the project's own \texttt{pi/video\_stream.py} streamed \emph{unmodified}
+      from the Pi to the ground station at \textbf{\SI{4}{fps} and
+      \SIrange{71}{96}{kbit\per\second}} at 352$\times$256 --- the figures the
+      script was written for.
+\end{itemize}
+
+The driver is bound to \texttt{/base/soc/i2c0mux/i2c@1/imx219@10} and both
+camera I\textsuperscript{2}C buses report \emph{device busy}, that is, claimed
+by the driver rather than absent.
+
+\textbf{What this correction does not claim to know.} Whether the adapter was
+replaced between 22 and 31 December, or whether the \texttt{DISPLAY} marking
+was misread, cannot be recovered from these measurements, and the record does
+not guess. What it does say is that \textbf{the camera must no longer be listed
+as a device needing a CSI adapter}, because a working sensor now sits behind
+that claim.
+
+\textbf{What remains unproven is separate and is not softened by this:} the
+figures above are over the local network, not over LTE; the run lasted about
+twelve seconds; and the camera has never been carried in flight, because the
+aircraft has not yet hovered.
+\end{corrected}
 
 \section{Operation 4: run it faster than real time}\label{sec:ops4}
 
