@@ -201,6 +201,135 @@ The internal compass had previously logged \texttt{AK09916 Reset Failed}. With
 mechanism by which a physically dead sensor becomes a flight-critical fault
 while every individual parameter looks reasonable.
 
+
+\section{The cause of the flips: a faulty IMU, and how it was found}
+\label{sec:imu-fault}
+
+This section records the result the chapter above did not have. The audit said
+the integrations were correct and the aircraft unsafe for three specific
+reasons. Six flips later, the reason for the flips themselves is known, and it
+is not any of the three: \textbf{IMU~1 reports rate data that is wrong under
+motion}, and the attitude estimate therefore walks away from truth whenever the
+airframe moves.
+
+\subsection{The evidence from the flight logs}
+
+Three flights, three different days. At the moment throttle was applied the
+accelerometer reported the airframe flat while the attitude estimate reported
+it inverted:
+
+\begin{table}[htbp]
+\centering
+\caption{Accelerometer against the attitude estimate at the moment of throttle
+application. The accelerometer gives gravity directly: \texttt{AccX} and
+\texttt{AccY} near zero with \texttt{AccZ} near $-9.8$~m/s$^2$ is a level
+board.}
+\label{tab:imu-evidence}
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Log} & \textbf{Date} & \textbf{Accel tilt from vertical} & \textbf{\texttt{ATT} estimate} \\
+\midrule
+\texttt{00000009} & 2026-12-24 & \SI{0.6}{\degree}  & \SI{137.5}{\degree} (roll 21.4, pitch 135.8) \\
+\texttt{00000013} & 2026-12-29 & \SI{1.4}{\degree}  & \SI{181.3}{\degree} (roll 13.3, pitch 180.8) \\
+\texttt{00000015} & 2026-12-29 & \SI{0.6}{\degree}  & \SI{144.7}{\degree} (roll 1.3, pitch 144.7) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+In \texttt{00000015} the estimate held between \SI{137.5}{\degree} and
+\SI{144.4}{\degree} for the full \SI{60}{\second} before the motors first
+exceeded \SI{1050}{\micro\second}, while the accelerometer reported a level
+airframe throughout. The estimate was wrong \emph{before} arming, and the pre-arm
+check does not inspect it. When throttle came on the controller saw a
+\SI{145}{\degree} error and did what it should: motors 1 and 4 to the rail
+($1933$ and $1859$), motors 2 and 3 to idle. On a level aircraft that command
+drives it over, and it did, within two seconds.
+
+\subsection{The static tests all passed, and that was the problem}
+
+Every check that can be made without moving the airframe passed. The
+accelerometer scale was correct (\texttt{INS\_ACCSCAL} between $0.990$ and
+$0.999$), the gyro offsets small (\texttt{INS\_GYROFFS} from $-0.039$ to
+$0.059$), the trim negligible, the orientation zero, EKF2 running and the
+compass healthy. An armed spool to \SI{1300}{\micro\second} with the propellers
+off held the estimate within \SI{0.37}{\degree}. \textbf{A stationary test
+cannot see a motion-dependent fault}, and the record had been treating those
+stationary results as evidence that the estimator was sound.
+
+\subsection{The measurement that found it}
+
+Tilting the airframe by hand with the propellers off, and reading the estimate,
+with IMU~1 as the only source (\texttt{INS\_USE2 = 0}):
+
+\begin{center}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+\textbf{Step} & \textbf{roll} & \textbf{pitch} \\
+\midrule
+still          & $-0.3$ & $+3.2$ \\
+front lifted $\approx$\SI{10}{\degree} & $-111$ & $+85$ \\
+set down       & $-122$ & $-84$ \\
+flat again     & $\mathbf{-179}$ & $+1.9$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Roll walked from zero to ninety to \textbf{one hundred and seventy-nine degrees
+and never returned}. Nothing in the estimator subtracted motion. On the same
+airframe, after \texttt{INS\_USE2 = 1} and a reboot, three consecutive runs gave:
+
+\begin{center}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+\textbf{Run} & \textbf{front lifted} & \textbf{after setting down} & \textbf{final} \\
+\midrule
+1        & $+14.2$ & $-8.3$            & $\mathbf{+2.8}$ \\
+repeat 1 & $+15.8$ & $-9.7$ at \SI{90}{\second}  & $\mathbf{+2.8}$ \\
+repeat 2 & $+14.7$ & $-11.4$ at \SI{120}{\second} & $\mathbf{+3.0}$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Every run tracked the motion in the correct direction and every run returned to
+the resting value; roll stayed within \SI{1.4}{\degree} throughout. Convergence
+took anywhere from under thirty seconds to over two minutes, so the pass
+condition is ``returns to baseline, measured over up to three minutes'', not
+``returns quickly''.
+
+The archived logs corroborate it directly. Comparing \texttt{GYR1} with
+\texttt{GYR2} in \texttt{00000015} gives a disagreement of
+\SI{0.014}{rad/s} at rest but up to \SI{10.76}{rad/s} during motion: the two
+IMUs read the same when the airframe is still and completely differently when it
+moves. That is why every static check passed and every flight flipped.
+
+\subsection{What this does not settle}
+
+\texttt{INS\_USE2 = 1} makes the estimator \emph{blend} both IMUs rather than
+exclude the faulty one, so a good sensor is being averaged with a bad one. That
+is a working mitigation, not a clean exclusion. Running on IMU~2 alone is the
+cleaner configuration and has not been tested; it also removes the fallback if
+IMU~2 fails. And the aircraft has not been flown with the change.
+
+\subsection{The check that would have prevented all three flips}
+
+Because the estimate is already wrong before arming, a single reading on a level
+airframe is sufficient to catch it. \texttt{code/attitude\_gate.py} reads
+\texttt{ATTITUDE}, compares the tilt magnitude against a \SI{10}{\degree} limit
+and refuses if exceeded. On the three recorded flights it would have read
+\SI{137}{\degree}, \SI{181}{\degree} and \SI{145}{\degree} respectively and
+reported \texttt{DO NOT ARM}. The repository's checklist
+(\texttt{docs/ARMING.md}, section~7) now carries both that check and the
+hand-tilt test, with the note that a static reading alone is not evidence.
+
+\begin{corrected}[title={Corrected earlier statement; number c54: the estimate ``holds within \SI{0.37}{\degree} under load''}]
+An armed spool with the propellers off measured the estimate holding within
+\SI{0.37}{\degree}, and this was recorded as evidence that the estimator was
+sound. It was evidence only that current and motor vibration do not disturb it.
+The same estimator, hand-tilted \SI{10}{\degree}, walked roll
+$0\to90\to175$~degrees and did not return. \textbf{A stationary test cannot see a
+motion-dependent fault}, and the earlier reading was too generous.
+\end{corrected}
+
 \section{RC input and failsafe}
 
 \begin{table}[htbp]

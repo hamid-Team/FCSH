@@ -39,6 +39,58 @@ PARAMS_DIR = ROOT / "params"
 MIN_COMPLETE = 500
 
 
+def check_overlay() -> int:
+    """The SITL overlay must not carry the aircraft's hardware identity.
+
+    The overlay exists because COMPASS_USE and SERVO*_FUNCTION are true of the
+    aircraft and false of the simulator. A future edit that adds COMPASS_DEV_ID*
+    would recreate the "Compass not calibrated" pre-arm failure, and one that
+    copies 33,36,34,35 back would recreate the mixer/physics mismatch. Both are
+    silent in a file, so they are refused here.
+    """
+    # Use whatever resolves first, so a test can point the check at a mutated
+    # copy. The shipped gate still resolves ROOT/tools.
+    import importlib.util
+    import os
+
+    override = os.environ.get("SITL_LAUNCH_PARAM_PATH")
+    if override:
+        spec = importlib.util.spec_from_file_location("sitl_launch_param", override)
+        slp = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(slp)
+    else:
+        import sitl_launch_param as slp
+
+    fails = 0
+    body = slp.parse_parm(slp.overlay_text(keep_hover_throttle=True))
+    for name in body:
+        if any(name.startswith(p) for p in slp.FORBIDDEN_PREFIXES):
+            print(
+                f"  [FAIL] overlay carries hardware identity {name}; "
+                "identity is not portable (see docs/SITL_REPLAY.md)"
+            )
+            fails += 1
+    if (
+        body.get("SERVO1_FUNCTION"),
+        body.get("SERVO2_FUNCTION"),
+        body.get("SERVO3_FUNCTION"),
+        body.get("SERVO4_FUNCTION"),
+    ) != ("33", "34", "35", "36"):
+        print("  [FAIL] overlay does not restore the standard X servo order")
+        fails += 1
+    carried = [n for n in body if n.startswith("COMPASS_")]
+    if carried:
+        print(f"  [FAIL] overlay carries compass parameters {carried}; "
+              "carry none (measured 2026-12-29, see docs/SITL_REPLAY.md)")
+        fails += 1
+    if body.get("SIM_GND_BEHAV") != "1":
+        print("  [FAIL] overlay does not enable the ground contact model")
+        fails += 1
+    if not fails:
+        print(f"  [PASS] SITL overlay: {len(body)} parameters, portable facts only")
+    return fails
+
+
 def check_absent_list() -> int:
     """The 'absent in 4.8' report is a measurement, so it must stay consistent
     with the two .parm files it was derived from. If either file is replaced
@@ -61,20 +113,41 @@ def check_absent_list() -> int:
     b = pb.parse(newer.read_text())
     actual = len(pb.missing(a, b))
     if names != actual:
-        print(f"  [FAIL] {report.name} lists {names} absent names but the two backups "
-              f"differ by {actual}; regenerate the report")
+        print(
+            f"  [FAIL] {report.name} lists {names} absent names but the two backups "
+            f"differ by {actual}; regenerate the report"
+        )
         return 1
     print(f"  [PASS] {report.name}: {names} absent names, consistent with the backups")
     return 0
 
 
 def main() -> int:
-    backups = sorted(PARAMS_DIR.glob("*.parm")) if PARAMS_DIR.is_dir() else []
+    # A derived projection is not a backup: it is generated from two files that
+    # are themselves gated, and it is checked for drift at the end of this run.
+    DERIVED = {"sitl_4.6_from_aircraft.parm"}
+    # Captured dumps come from MAVProxy's own `mav.parm`, which is
+    # whitespace-separated and carries no param_backup header. They are evidence
+    # of what a firmware holds, not restorable backups, so they are counted but
+    # not held to the header/comma format.
+    CAPTURED = {"sitl_arducopter_4.6.3_runtime.parm"}
+    backups = (
+        sorted(
+            p for p in PARAMS_DIR.glob("*.parm") if p.name not in DERIVED and p.name not in CAPTURED
+        )
+        if PARAMS_DIR.is_dir()
+        else []
+    )
+    fails = check_overlay()
     if not backups:
         print("SKIP  no backup in params/ yet -- nothing to check (not a pass)")
-        return 0
+        return fails
 
-    fails = check_absent_list()
+    # `+=`, not `=`: the first version of this line discarded check_overlay()'s
+    # count, so a malformed overlay printed FAIL and the gate still exited 0.
+    # Found by mutating the servo order and watching the exit code, not by
+    # reading the diff.
+    fails += check_absent_list()
     for path in backups:
         rel = path.relative_to(ROOT)
         try:
@@ -95,6 +168,48 @@ def main() -> int:
             fails += 1
             continue
         print(f"  [PASS] {rel}: {len(b)} parameters")
+
+    # A captured dump must at least be parseable by the same reader the tool uses.
+    import importlib.util as _ilu
+
+    _spec = _ilu.spec_from_file_location("param_port", ROOT / "tools" / "param_port.py")
+    _mod = _ilu.module_from_spec(_spec)
+    _spec.loader.exec_module(_mod)
+    for name in sorted(CAPTURED):
+        path = PARAMS_DIR / name
+        if not path.exists():
+            continue
+        n = len(_mod.read_parm(path))
+        if n < MIN_COMPLETE:
+            print(f"  [FAIL] {name}: {n} parameters, under {MIN_COMPLETE}")
+            fails += 1
+        else:
+            print(f"  [PASS] {name}: {n} parameters (captured dump)")
+
+    # The projected file is generated, so it can drift from the two files it was
+    # derived from. A stale projection is worse than none: it looks like the
+    # aircraft's configuration and is not.
+    proj = ROOT / "params" / "sitl_4.6_from_aircraft.parm"
+    if proj.exists():
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location(
+            "param_port", ROOT / "tools" / "param_port.py"
+        )
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        aircraft = mod.read_parm(mod.AIRCRAFT)
+        # Against the firmware that RUNS, not the other dump: the first version
+        # of this gate used TARGET_DEFAULTS and blessed a projection that had
+        # already dropped ANGLE_MAX.
+        target = mod.read_parm(mod.TARGET_46)
+        result = mod.port(aircraft, target, mod.renames_for("3.6", "4.6"))
+        fresh = mod.emit(aircraft, result["survive"], result["renamed"])
+        if proj.read_text(encoding="utf-8") == fresh:
+            print(f"  [PASS] {proj.name}: projection is current")
+        else:
+            print(f"  [FAIL] {proj.name}: stale -- rerun tools/param_port.py --emit-param {proj}")
+            fails += 1
 
     print()
     if fails:

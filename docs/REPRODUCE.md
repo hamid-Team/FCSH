@@ -30,6 +30,19 @@ is that map. Where a claim cannot be regenerated here, it says so.
 | LTE RTT and goodput vs distance | `python3 code/sdr/aerial_ue_bench.py --iface ppp0` | not yet captured (needs a live LTE context) |
 | Autonomic manager decisions | `python3 code/sdr/link_manager.py --once` | `mapek.csv` written at run time |
 
+## Parameter transfer to a simulator
+
+| Claim | Regenerate with | Data |
+|---|---|---|
+| The aircraft's 3.6.12 parameters projected onto 4.6.3 (644 carried, 187 lost) | `python3 tools/param_port.py` | `params/sitl_4.6_from_aircraft.parm` |
+| The simulator-side overlay the projection requires (compass slot, ground model, X servo order) | `python3 tools/sitl_launch_param.py -o /tmp/sitl_launch.parm` | written at run time |
+| The whole replay, launch command included | `docs/SITL_REPLAY.md` | — |
+
+The projection and the overlay are separate by design: the first is the
+aircraft's settings, the second is what the simulator's own hardware requires.
+Merging them would hide which values were the aircraft's and which were the
+simulator's.
+
 ## What cannot be reproduced from this repository
 
 These are stated as gaps rather than hidden:

@@ -459,6 +459,16 @@ Wait for `Armed` in the status text, then disarm:
 # same command with the first parameter 0 instead of 1
 ```
 
+### Run the attitude gate before you arm
+
+A pre-arm pass does not check the attitude estimate. Run
+`code/attitude_gate.py` with the airframe level and props off; it exits non-zero
+if the estimate is more than 10 degrees from level. See §7 for why.
+
+```bash
+python3 code/attitude_gate.py --device /dev/ttyUSB0 --baud 57600
+```
+
 ### A pre-arm that passes does not prove the arm will
 
 Measured 2026-12-08. The pre-arm check reported silence — nothing to block on —
@@ -514,6 +524,199 @@ EOF
 `FAILSAFE/FROZEN` with transmitter power on is an RF or receiver fault. No
 parameter fixes it, and arming cannot be made to work around it without
 disabling the check that exists to catch exactly this.
+
+---
+
+## §6a `PreArm: Logging failed` — the card can read and still refuse writes
+
+Measured 2026-12-30. The aircraft listed all 15 logs on the SD card, `df` showed
+**26 GB free of 30 GB**, and arming was still refused with:
+
+```
+PreArm: Logging failed
+```
+
+The cause was not space. It was a **dirty bit** on the FAT filesystem, left by
+removing the card, or cutting power, while it was writing:
+
+```
+$ sudo umount /media/mohammed/ARDU
+$ sudo fsck.vfat -a /dev/mmcblk0p1
+
+Dirty bit is set. Fs was not properly unmounted and some data may be corrupt.
+ Automatically removing dirty bit.
+Reclaimed 534 unused clusters (8749056 bytes) in 11 chains.
+*** Filesystem was changed ***
+```
+
+After the repair, arming succeeded. **A card with the dirty bit set mounts and
+reads normally, so every check short of an actual write says the card is fine.**
+
+`fsck` also reported a one-byte difference between the boot sector and its
+backup and declined to fix it ("mostly harmless"). Leave it alone.
+
+**Prevention:** power the aircraft off and wait a few seconds before removing
+the card. Never pull it while the board is powered.
+
+---
+
+## §6b GPS reports no satellites while the module LED shows a fix
+
+Measured 2026-12-31. The aircraft showed `G:NO_FIX sats=0`, `fix_type 1` and
+`eph 9999` in every log since 2026-12-24, while the GPS module's own LED was
+**solid** — the module believed it had a fix.
+
+### The boot message is the only evidence, and it is only on the SD card
+
+`GPS 1: probing for u-blox at ...` and `GPS 1: detected as u-blox at ...` are
+emitted **before the telemetry port opens**. They never appear over a SiK radio.
+Read them from the `.BIN` `MSG` records instead:
+
+```python
+from pymavlink import mavutil
+m = mavutil.mavlink_connection("/media/mohammed/ARDU/APM/LOGS/00000026.BIN")
+while True:
+    r = m.recv_match(type="MSG")
+    if r is None: break
+    if "GPS" in r.Message: print(r.Message)
+```
+
+What it showed here:
+
+| Log | GPS message | `sats` |
+| --- | --- | --- |
+| `00000024` | **none** (wrong 9600 baud had been set) | 0 |
+| `00000025` | `detected as u-blox at 115200 baud` | 0 |
+| `00000026` | `detected as u-blox at 115200 baud` | 0 |
+
+**Detected and talking, but never reporting satellites.** That is the signature
+of `GPS_TYPE 1` (Auto) looping through every protocol without settling.
+
+### The fix
+
+```
+GPS_TYPE        1 -> 2      u-blox explicit, no protocol loop
+SERIAL3_BAUD    115         the M8N's real rate (NOT 9600)
+GPS_SAVE_CFG    0           stop reconfiguring the module each boot
+```
+
+Result: `fix_type 3`, sats 6 then 7, `eph 251`, a real position — within seconds.
+
+**Do not assume 9600.** This module runs at **115200**. Setting 9600 produced no
+GPS message at all, which is how the wrong value was found.
+
+---
+
+## §7 The attitude gate — check this before every arm
+
+**Added 2026-12-29 after reading the flight logs.** This is the cheapest check in
+the document and it would have prevented every recorded flip.
+
+### The finding it comes from
+
+In three separate flights, the accelerometer said the airframe was flat and the
+attitude estimate said it was nearly upside down:
+
+| Log | Date | accelerometer tilt from vertical | `ATT` estimate |
+| --- | --- | --- | --- |
+| `00000009` | 2026-12-24 | **0.6 deg** | **137.5 deg** |
+| `00000013` | 2026-12-29 | **1.4 deg** | **181.3 deg** |
+| `00000015` | 2026-12-29 | **0.6 deg** | **144.7 deg** |
+
+The controller then did what it should: it saw a 145 degree error and commanded
+motors 1 and 4 to the rail (`1933 / 1859`) with 2 and 3 at idle. On a level
+aircraft that command **drives it over**, and it did, within two seconds.
+
+The estimated attitude was wrong **before** arming, and it stayed wrong for a
+long time: in `00000015`, `ATT` pitch held at **137.5–144.4°** across the **60
+seconds before any throttle**, while the accelerometer reported a level airframe
+throughout. The pre-arm check does not look at the estimate. So it must be
+looked at by hand — and doing so would have prevented all three flips.
+
+### The check
+
+With the aircraft **visibly level on the bench** and **propellers off**:
+
+```bash
+python3 -c "
+from pymavlink import mavutil
+import math
+m = mavutil.mavlink_connection('/dev/ttyUSB0', baud=57600)   # SiK
+m.wait_heartbeat(timeout=10)
+for _ in range(10):
+    a = m.recv_match(type='ATTITUDE', blocking=True, timeout=2)
+    if a:
+        print('roll %6.1f  pitch %6.1f'
+              % (math.degrees(a.roll), math.degrees(a.pitch)))
+"
+```
+
+| `ATT` reads | Action |
+| --- | --- |
+| within **10 deg** of level | proceed |
+| **more than 10 deg** while the airframe is visibly level | **DO NOT ARM** |
+
+### If it fails
+
+1. **Reboot the flight controller** and read it again. An estimator that
+   initialised wrong often initialises right on the second attempt.
+2. **Watch for `AK09916: Reset Failed`** in the boot messages. In `00000015`
+   this appeared at 3.30 s: the Pixhawk 2.4.8 internal compass failed to
+   initialise. With `AHRS_EKF_TYPE 2`, `EK3_ENABLE 0` and no yaw reference, the
+   estimator can settle on a wrong orientation and then trust it.
+3. **If it persists, do not fly it.** A wrong attitude estimate is not a
+   parameter to tune; it is a sensor or estimator fault that will produce the
+   same flip again.
+
+### The hand-tilt test that finds it — added 2026-12-30
+
+The static reading above is necessary but **not sufficient**. A motion-dependent
+fault is invisible while the airframe is still: measured 2026-12-30, a stationary
+aircraft read 3.2 deg correctly, then a hand tilt of 10 degrees drove roll from
+0 to 90 to **175 deg and it never returned**.
+
+Run this with **propellers off, disarmed, no motors**:
+
+| Step | Do | Expect |
+| --- | --- | --- |
+| 1 | hands off, still, 8 s | roll ~0, pitch ~3 |
+| 2 | lift the **front** ~10 deg, hold 6 s | pitch rises **by about 10** (not 85) |
+| 3 | set it down, hands off, **up to 3 minutes** | **return to the step 1 values** |
+
+**The pass condition is step 3.** A healthy estimator returns. The measured
+failure did not: roll went 0 -> 90 -> 175 across steps 1-3 and stayed there.
+
+**Allow up to 3 minutes for step 3.** Measured 2026-12-30 over three runs with the
+fix in place, convergence took between **under 30 seconds and over 2 minutes**.
+A 30-second window will call a healthy estimator a failure — that happened here
+and was wrong.
+
+Run `code/attitude_gate.py` between steps, or read `ATTITUDE` directly.
+
+### The outcome that fixed it
+
+With `INS_USE 1` / `INS_USE2 0` (IMU1 only) the tilt test failed as above. After
+`INS_USE2 1` and a reboot, the same movements gave pitch +14.2 then -8.3 then
+**back to +2.8**, with roll within 1 degree throughout. **IMU1 was faulty under
+motion; enabling IMU2 fixed the estimate.** Cross-checked in the archived logs:
+`GYR1` and `GYR2` agree to 0.014 rad/s at rest but disagree up to **10.76 rad/s**
+during motion.
+
+**A reboot is required after changing `INS_USE2`.** And note the caveat recorded
+in `NOTES/OPEN_WORK.md`: this blends both IMUs rather than excluding the faulty
+one, so it is a working mitigation, not a clean exclusion.
+
+### Why a tilt test is not enough
+
+Tilting the airframe by hand and watching the attitude follow proves the
+estimate **tracks motion**. It does not prove the estimate is **correct** — an
+inverted estimate also tracks motion, just in the wrong frame. The test that
+matters is the absolute reading while the airframe is level and still.
+
+### Related
+
+* `data/flip_logs/` holds the extract and a README with the per-log numbers.
+* `NOTES/OPEN_WORK.md` records the finding and what it rules out.
 
 ---
 

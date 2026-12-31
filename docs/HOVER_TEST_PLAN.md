@@ -10,8 +10,8 @@ Every change below carries the measurement behind it.
 
 ## Why this test
 
-The only remaining unknown in the flight path is the **front-left channel of
-the 4-in-1 ESC**, which on the flight logs dropped to idle while the other three
+The only remaining unknown in the flight path is the **front-left ESC**, which
+on the flight logs dropped to idle while the other three
 were commanded high, rolling the aircraft right-to-left. Every bench test since
 (single-motor, props off) has been unable to reproduce it, because a props-off
 motor draws almost no current and cannot show the fault. The one condition that
@@ -22,7 +22,7 @@ condition, briefly, with the aircraft restrained and every failure watched.
 
 | #   | Condition                                                                                                                                  | How verified                                                              |
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
-| 1   | **Battery >= 4.10 V/cell at rest (>= 12.3 V), charger reporting DONE** | `SYS_STATUS` plus the charger. A balanced 3S LiPo reaches 12.6 V; 3.84 V/cell is ~72 %, i.e. still charging, not a ceiling. Read the balance lead if any doubt — measured 2026-12-23: 3.838/3.840/3.841 V, spread 3 mV |
+| 1   | **Battery fully charged and balanced, charger reporting DONE** | `SYS_STATUS` plus the charger and the balance lead. **Corrected 2026-12-29: this pack reads 11.9 V (3.97 V/cell) when FULL.** A 3S pack is not obliged to reach 4.20 V/cell; treating 12.3 V as the gate wrongly reported a full pack as uncharged and blocked the test repeatedly. The test is balance and stability (cells within ~10 mV), not a voltage target. Measured 2026-12-23 balance: 3.838/3.840/3.841 V, spread 3 mV |
 | 2   | **IMU healthy** — `SYS_STATUS` bits 1 (gyro) and 2 (accel)                                                                                 | measured 2026-12-23: gyro/accel/mag/battery healthy, `ATTITUDE` producing |
 | 3   | **Pre-arm PASSES**                                                                                                                         | `MAV_CMD_RUN_PREARM_CHECKS`, no `PreArm:` text                            |
 | 4   | **Props on, all four, correct CW/CCW, curved side up, nuts firm, retainers fitted**                                                        | physical check, per arm                                                   |
@@ -70,10 +70,11 @@ is meant to find.
 
 ## The known hazards, stated
 
-- **No radio failsafe.** If the RC link freezes (recurring, c26) the aircraft
-  keeps whatever throttle it last had. Mitigation: the aircraft is restrained
-  and the _bench_ limits it; the operator holds the transmitter; a second person
-  is ready to pull the battery. This is the residual risk the operator accepts.
+- **No radio failsafe above 975 us.** If the RC link freezes (recurring, c26)
+  the aircraft keeps whatever throttle it last had, because `FS_THR_VALUE 975`
+  only fires below that. Mitigation: the aircraft is free and the _brief hold_
+  limits it; the operator holds the transmitter; a second person is ready to
+  pull the battery. This is the residual risk the operator accepts.
 - **Front-left may drop.** That is what we are testing. With the aircraft
   restrained it should tilt, not fly away — but a tilting frame with props on can
   strike the restraint or ground. Restraint must allow tilt without prop contact.
@@ -82,10 +83,11 @@ is meant to find.
 
 ## Procedure (brief, low)
 
-1. Charge to >= 12.3 V. Re-verify pre-conditions 1–9 above.
+1. Charge to full (charger DONE) and check balance. Re-verify pre-conditions 1–9 above.
 2. Props **off**: run the four-corner test; confirm 1->FR, 2->RL, 3->FL, 4->RR and
    correct spin. Props **on**: confirm CW/CCW and curved-up.
-3. Aircraft **restrained**. Open the modern GCS; tick nothing (SIM off). Confirm
+3. Aircraft **free to tilt** (NOT clamped -- see the 2026-12-24 correction above).
+   Open the modern GCS; tick nothing (SIM off). Confirm
    **real attitude** on the ADI — tilt the frame gently and see it move.
 4. Arm (throttle down, switch solid). Confirm **ARMED** and real attitude.
 5. **Raise throttle slowly to just above lift** (~35-45%; MOT_THST_HOVER reads
@@ -111,7 +113,7 @@ is meant to find.
 | Outcome                            | Conclusion                                             | Next                                                                               |
 | ---------------------------------- | ------------------------------------------------------ | ---------------------------------------------------------------------------------- |
 | M4 tracks M1-M3, frame lifts level | front-left fault NOT present when restrained           | a slightly longer low hover in a clear area; still no failsafe, keep it held/brief |
-| M4 drops to idle, frame rolls left | the front-left ESC channel is confirmed bad under load | replace the 4-in-1 ESC (already the standing recommendation)                       |
+| M4 drops to idle, frame rolls left | the front-left ESC is confirmed bad under load | swap that arm's ESC for a spare (they are four separate units, not a 4-in-1)        |
 | Other anomaly                      | log it                                                 | diagnose from the log before any repeat                                            |
 
 ## After the test, regardless of outcome
