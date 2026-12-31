@@ -95,3 +95,19 @@ def test_cli_returns_nonzero_when_refused(monkeypatch):
 
     rc = ag.main(["--device", "/dev/null", "--samples", "1"])
     assert rc == 1
+
+
+def test_settle_constants_come_from_measurement():
+    """The settle window reflects how long the estimate actually takes.
+
+    Measured 2026-12-30: convergence ranged from under 30 s to over 2 minutes
+    after a 10 degree hand tilt. A 30 s window is therefore too short.
+    """
+    assert ag.SETTLE_SECONDS >= 120
+    assert ag.SETTLE_BAND_DEG <= 2.0
+
+
+def test_settled_requires_a_quiet_sequence():
+    assert not ag.settled([-11.4, -8.0, -3.0]), "still converging, not settled"
+    assert ag.settled([3.02, 3.03, 3.01]), "quiet readings are settled"
+    assert not ag.settled([3.0]), "too few samples to call it settled"

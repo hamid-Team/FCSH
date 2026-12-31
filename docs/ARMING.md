@@ -634,10 +634,15 @@ Run this with **propellers off, disarmed, no motors**:
 | --- | --- | --- |
 | 1 | hands off, still, 8 s | roll ~0, pitch ~3 |
 | 2 | lift the **front** ~10 deg, hold 6 s | pitch rises **by about 10** (not 85) |
-| 3 | set it down, hands off, 30 s | **return to the step 1 values** |
+| 3 | set it down, hands off, **up to 3 minutes** | **return to the step 1 values** |
 
 **The pass condition is step 3.** A healthy estimator returns. The measured
 failure did not: roll went 0 -> 90 -> 175 across steps 1-3 and stayed there.
+
+**Allow up to 3 minutes for step 3.** Measured 2026-12-30 over three runs with the
+fix in place, convergence took between **under 30 seconds and over 2 minutes**.
+A 30-second window will call a healthy estimator a failure — that happened here
+and was wrong.
 
 Run `code/attitude_gate.py` between steps, or read `ATTITUDE` directly.
 

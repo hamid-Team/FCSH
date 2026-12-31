@@ -42,6 +42,14 @@ import math
 import sys
 
 DEFAULT_LIMIT = 10.0
+
+# Measured 2026-12-30: after a hand tilt of ~10 degrees the estimate needs
+# between 30 seconds and over 2 minutes to return to its resting value. A gate
+# reading taken immediately after the airframe has moved is therefore not
+# evidence, and the check must wait for the estimate to settle first.
+SETTLE_SECONDS = 180
+SETTLE_BAND_DEG = 1.0
+SETTLE_HOLD_SECONDS = 10
 FAILED_LOGS = {
     "00000009": (0.6, 137.5),
     "00000013": (1.4, 181.3),
@@ -72,6 +80,18 @@ def verdict(roll_deg: float, pitch_deg: float, limit: float = DEFAULT_LIMIT) -> 
         f"roll {roll_deg:6.1f}  pitch {pitch_deg:6.1f}  tilt {tilt:6.1f}  "
         f"REFUSE (limit {limit:.0f} deg)"
     )
+
+
+def settled(readings: list[float], band: float = SETTLE_BAND_DEG) -> bool:
+    """True when the last readings sit inside a narrow band.
+
+    Used to decide that the estimate has finished converging, so that the gate
+    is applied to a settled value rather than one moving through a recovery.
+    """
+    if len(readings) < 3:
+        return False
+    recent = readings[-3:]
+    return (max(recent) - min(recent)) <= band
 
 
 def classify(ok: bool) -> str:

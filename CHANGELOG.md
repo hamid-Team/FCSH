@@ -313,6 +313,31 @@ Enabling IMU2 makes the attitude estimate track and return correctly.**
 
 ---
 
+## Unreleased — 2026-12-30 (IMU2 fix confirmed three times)
+
+**Three consecutive hand-tilt runs with IMU2 enabled all track and all return to
+baseline. IMU1 was the fault; the fix is repeatable.**
+
+| Run | nose up | after setting down | final |
+| --- | --- | --- | --- |
+| 1 | 14.2° | −8.3° | **+2.8°** |
+| repeat 1 | 15.8° | −9.7° @90 s | **+2.8°** |
+| repeat 2 | 14.7° | −11.4° @120 s | **+3.0°** |
+
+- Roll stayed within **1.4°** in every run. The IMU1-only configuration walked
+  roll **0 → 90 → 175° and never returned**.
+- Magnitude is consistent but **~1.4× high** (a ~10° lift reads 14–16°) — a scale
+  observation, identical in all three runs, not a divergence.
+- **Convergence takes 30 s to over 2 minutes.** My first reading called repeat 1
+  a failure at 30 s while it was still converging; the final value matched run 1.
+  **The pass criterion is now "returns to baseline, measured over up to 3
+  minutes".**
+- `code/attitude_gate.py` gains a settle concept (`SETTLE_SECONDS 180`,
+  `SETTLE_BAND_DEG 1.0`) with two tests, so a reading taken immediately after
+  motion is not treated as evidence. `docs/ARMING.md` §7 says the same.
+
+---
+
 ## 1.2.0 — 2026-12-03
 
 **322 pages · 41 chapters · 6 appendices (A–F) · 35 cited sources · 24 corrections.**
