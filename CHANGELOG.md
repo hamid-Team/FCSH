@@ -429,6 +429,49 @@ seconds. The first genuine repair of the session.**
 
 ---
 
+## Unreleased — 2026-12-31 (session summary: one fix, one blocker)
+
+**GPS fixed. Receiver identified as the blocking fault. Eight estimator
+hypotheses tested and excluded. Two arming scripts left the aircraft armed.**
+
+### Fixed
+
+- **GPS now works.** `GPS_TYPE 1` (auto) never settled on this M8N; `GPS_TYPE 2`
+  (u-blox explicit) plus `SERIAL3_BAUD 115` (115200) and `GPS_SAVE_CFG 0` gave
+  `fix_type 3`, **12 satellites, eph 93**, a real stable position, within seconds.
+  Documented in `docs/ARMING.md` §6b.
+- **Method finding that made the diagnosis possible:** boot messages
+  (`GPS 1: detected as u-blox at 115200 baud`) are emitted **before the telemetry
+  port opens** and are invisible over SiK. They exist only in the SD log's `MSG`
+  records. An hour was spent guessing bauds because of this. **My change to
+  9600 was wrong** and broke a working detection; it is reverted and recorded.
+
+### Blocking
+
+- **The receiver dropped link 7 times in one session.** Each occasion blocked an
+  arm with `PreArm: Radio failsafe on`. Both attempts at the outdoor armed log
+  failed because of it. `FS_THR_ENABLE 1` does fire correctly through the
+  frame-timeout path, but in flight that means an unplanned RTL. **Recommendation:
+  replace the receiver before any further armed test.**
+
+### Excluded as causes of the estimator inversion
+
+Compass slot; pack sag; receiver failsafe; IMU1; IMU2; time drift while powered;
+handling motion before arming; GPS fusion. Eight hypotheses, each tested against
+measurement, each refuted. The fault remains unexplained: **three flight logs show
+the estimate inverted (188°/196°/194°) while `ACC1` reports a level airframe and
+`GYR1` reports zero rate**, and no bench condition reproduces it.
+
+### Process failure, recorded rather than hidden
+
+**Two scripts armed the aircraft and did not disarm it** — one had no disarm call,
+the other was killed by a timeout before its `finally` block. Both required a
+forced disarm. `docs/BENCH_CHECKLIST.md` and `NOTES/OPEN_WORK.md` now state that
+**arming must be initiated by the operator with a hand on the transmitter**, never
+by an unattended script.
+
+---
+
 ## 1.2.0 — 2026-12-03
 
 **322 pages · 41 chapters · 6 appendices (A–F) · 35 cited sources · 24 corrections.**

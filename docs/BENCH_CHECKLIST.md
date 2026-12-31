@@ -119,6 +119,19 @@ a 3 deg offset begins with the controller correcting a tilt nobody caused.
 
 ---
 
+## 2b. Arming is the operator's action, never a script's
+
+Measured 2026-12-31: two test scripts armed the aircraft and failed to disarm it.
+One had no disarm call; the other was killed by an execution timeout before its
+`finally` block could run. Both ended with **`base_mode 209` and motors at idle**,
+recovered only by a forced disarm.
+
+**Therefore:** the person holding the transmitter arms and disarms. A script may
+read, log and cut throttle, but it must not be the only thing that can disarm.
+
+**If a script does arm**, it must finish well inside its own timeout, and the
+operator must watch `base_mode` throughout.
+
 ## 3. Abort — the numbers
 
 **Cut throttle to zero, then disarm.** In this order:
