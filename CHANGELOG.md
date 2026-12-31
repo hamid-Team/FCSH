@@ -497,6 +497,41 @@ separated my tooling from the aircraft.
 
 ---
 
+## Unreleased — 2026-12-31 (armed with GPS fix: estimate holds)
+
+**Eleventh condition tested, eleventh pass. The fault only differs in one
+respect from every test that passes: the aircraft's wheels are off the ground.**
+
+- **Armed outdoors with a real GPS fix** (`fix_type 3`, 13 sats, `eph 73`), props
+  off, 80 seconds logged. `ATT` range **roll 0.7–1.4°, pitch 4.1–4.7°; span 0.73 /
+  0.62°.** Disarmed cleanly, no forced disarm needed.
+- **This closes "GPS fusion corrupts the estimate":** with a 3D fix, thirteen
+  satellites and the EKF origin set, the estimate does not move.
+- **Every bench-reachable condition now passes:**
+
+  | Condition | Result |
+  | --- | --- |
+  | Disarmed, 30 min powered | ✅ |
+  | Armed, no GPS, 90 s | ✅ |
+  | **Armed, GPS fix, 80 s** | ✅ |
+  | Handled then placed | ✅ |
+  | Hand-tilted, 4 runs | ✅ tracks and returns |
+
+- **The three flight logs still fail** — estimate at 188/196/194° with `ACC1`
+  level and `GYR1` at zero rate.
+- **Conclusion, stated as a conclusion:** the fault is not reproducible on the
+  bench and may only appear when the airframe leaves contact with the ground —
+  the one condition that cannot be tested safely, and the one that has crashed
+  the aircraft three times.
+
+### What this session produced overall
+
+One real repair (GPS), one withdrawn fault (the receiver — my tooling caused the
+apparent drops), eleven passing estimator conditions, ten wrong hypotheses, and
+one unexplained fault that survives every safe test.
+
+---
+
 ## 1.2.0 — 2026-12-03
 
 **322 pages · 41 chapters · 6 appendices (A–F) · 35 cited sources · 24 corrections.**
