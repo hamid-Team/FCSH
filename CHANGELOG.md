@@ -387,6 +387,28 @@ equivalent in behaviour and clears the pre-arm refusal.**
 
 ---
 
+## Unreleased — 2026-12-31 (correction: the receiver failsafe works)
+
+**I recorded that the aircraft was unflyable because the receiver holds `ch3` at
+1000 on link loss. That was wrong. The failsafe has two triggers, and the second
+one fires on frame timeout regardless of throttle value.**
+
+- `ArduCopter/radio.cpp` in the 3.6.12 tree has **two** paths:
+  `set_throttle_and_failsafe()` for `throttle_pwm < failsafe_throttle_value`, and
+  `Copter::read_radio()` for **no RC frame within `rc().get_fs_timeout_ms()`**.
+  The second calls `set_failsafe_radio(true)` without looking at `ch3` at all.
+- **Observed, not inferred:** with the transmitter off the aircraft emitted
+  `PreArm: Radio failsafe on`. I saw that message and dismissed it because I was
+  fixed on the threshold.
+- **Consequence:** `FS_THR_ENABLE 1` (RTL) will fire on link loss. **The receiver
+  is not a flight blocker.** Changing the transmitter's stored failsafe value from
+  1142 to 1000 was worth doing but was never required.
+- **Method lesson, the third of its kind this session:** I tested one mechanism
+  and concluded about the system. One `grep` in `ArduCopter/radio.cpp` before
+  declaring a hardware blocker would have saved several exchanges.
+
+---
+
 ## 1.2.0 — 2026-12-03
 
 **322 pages · 41 chapters · 6 appendices (A–F) · 35 cited sources · 24 corrections.**
