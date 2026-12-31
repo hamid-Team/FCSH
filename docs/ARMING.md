@@ -621,6 +621,39 @@ for _ in range(10):
    parameter to tune; it is a sensor or estimator fault that will produce the
    same flip again.
 
+### The hand-tilt test that finds it — added 2026-12-30
+
+The static reading above is necessary but **not sufficient**. A motion-dependent
+fault is invisible while the airframe is still: measured 2026-12-30, a stationary
+aircraft read 3.2 deg correctly, then a hand tilt of 10 degrees drove roll from
+0 to 90 to **175 deg and it never returned**.
+
+Run this with **propellers off, disarmed, no motors**:
+
+| Step | Do | Expect |
+| --- | --- | --- |
+| 1 | hands off, still, 8 s | roll ~0, pitch ~3 |
+| 2 | lift the **front** ~10 deg, hold 6 s | pitch rises **by about 10** (not 85) |
+| 3 | set it down, hands off, 30 s | **return to the step 1 values** |
+
+**The pass condition is step 3.** A healthy estimator returns. The measured
+failure did not: roll went 0 -> 90 -> 175 across steps 1-3 and stayed there.
+
+Run `code/attitude_gate.py` between steps, or read `ATTITUDE` directly.
+
+### The outcome that fixed it
+
+With `INS_USE 1` / `INS_USE2 0` (IMU1 only) the tilt test failed as above. After
+`INS_USE2 1` and a reboot, the same movements gave pitch +14.2 then -8.3 then
+**back to +2.8**, with roll within 1 degree throughout. **IMU1 was faulty under
+motion; enabling IMU2 fixed the estimate.** Cross-checked in the archived logs:
+`GYR1` and `GYR2` agree to 0.014 rad/s at rest but disagree up to **10.76 rad/s**
+during motion.
+
+**A reboot is required after changing `INS_USE2`.** And note the caveat recorded
+in `NOTES/OPEN_WORK.md`: this blends both IMUs rather than excluding the faulty
+one, so it is a working mitigation, not a clean exclusion.
+
 ### Why a tilt test is not enough
 
 Tilting the airframe by hand and watching the attitude follow proves the

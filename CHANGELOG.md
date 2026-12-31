@@ -280,6 +280,39 @@ within 0.37°, which every flipped flight lacked.**
 
 ---
 
+## Unreleased — 2026-12-30 (root cause: IMU1 faulty under motion)
+
+**The flips are caused by a faulty IMU1, not by parameters, pack or ESC.
+Enabling IMU2 makes the attitude estimate track and return correctly.**
+
+- **Measured with props off, by hand-tilting, IMU1 only (`INS_USE2 0`):**
+  baseline roll −0.3 / pitch +3.2 → nose up → **−111 / +85** → down →
+  **−122 / −84** → flat → **−179**. Roll walked 0→90→175 and **never returned**.
+- **After `INS_USE2 1` and a reboot, the same movements:** baseline +0.04 / +2.71
+  → nose up **+0.2 / +14.2** → down +1.1 / −8.3 → 30 s still **+0.2 / +2.8**,
+  i.e. **returned to baseline**. Pitch error after motion fell from ~170° to ~0°;
+  roll drift from 179° to 0.2°.
+- **Cross-check from the archived logs:** `GYR1` vs `GYR2` in `00000015` agree to
+  **0.014 rad/s at rest** but differ by up to **10.76 rad/s during motion**.
+  At rest they are identical, which is why every static check passed.
+- **Why three flips reached 137–181° on a level airframe:** any motion during
+  arming or spool-up advanced the estimate by tens of degrees, and the
+  controller then corrected a tilt that was not there.
+- **All configuration parameters are healthy and are not the cause:**
+  `AHRS_ORIENTATION 0`, `EK2_ENABLE 1`, `AHRS_EKF_TYPE 2`, `COMPASS_USE 1`,
+  `INS_ACCSCAL` 0.990–0.999, `INS_GYROFFS` −0.039…0.059, `AHRS_TRIM` −0.030…0.
+  **Hardware, not settings.**
+- **Documented:** `docs/ARMING.md` §7 now carries the hand-tilt procedure with the
+  return-to-baseline pass condition — the static reading alone misses this fault.
+- **Caveats:** `INS_USE2 1` **blends** both IMUs rather than excluding IMU1.
+  IMU2-only (`INS_USE 0`) is cleaner but untested and removes the fallback.
+  **Not yet flown**; props were off, no motor was run.
+- **Corrected:** the earlier row claiming the estimate "holds within 0.37° under
+  load" was true only while the airframe was bolted still. A stationary test
+  cannot see a motion-dependent fault.
+
+---
+
 ## 1.2.0 — 2026-12-03
 
 **322 pages · 41 chapters · 6 appendices (A–F) · 35 cited sources · 24 corrections.**
