@@ -409,6 +409,26 @@ one fires on frame timeout regardless of throttle value.**
 
 ---
 
+## Unreleased — 2026-12-31 (GPS fixed)
+
+**`GPS_TYPE 1` (auto) never settles on this M8N. `GPS_TYPE 2` gives a 3D fix in
+seconds. The first genuine repair of the session.**
+
+- **Symptom:** `G:NO_FIX sats=0` since 2026-12-24, `eph 9999`, lat/lon zero — with
+  the module's LED showing a **solid fix**.
+- **The diagnosis came from the SD card, not the radio.** Boot messages
+  (`GPS 1: detected as u-blox at ...`) are emitted before the telemetry port
+  opens and are never visible over SiK. Reading `MSG` from logs 24–26 showed the
+  module **was detected at 115200** while still reporting `sats 0` — so auto-detect
+  was looping without settling.
+- **Fix:** `GPS_TYPE 2` (u-blox explicit), `SERIAL3_BAUD 115` (115200 — **my earlier
+  change to 9600 was wrong** and broke a working detection), `GPS_SAVE_CFG 0`.
+- **Result:** `fix_type 3`, sats 6→7, `eph 251`, real stable position.
+- **Method finding:** any fault that reports at boot must be diagnosed from the
+  SD log; a telemetry link that opens afterwards cannot see those messages.
+
+---
+
 ## 1.2.0 — 2026-12-03
 
 **322 pages · 41 chapters · 6 appendices (A–F) · 35 cited sources · 24 corrections.**

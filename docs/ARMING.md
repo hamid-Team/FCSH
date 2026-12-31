@@ -560,6 +560,53 @@ the card. Never pull it while the board is powered.
 
 ---
 
+## §6b GPS reports no satellites while the module LED shows a fix
+
+Measured 2026-12-31. The aircraft showed `G:NO_FIX sats=0`, `fix_type 1` and
+`eph 9999` in every log since 2026-12-24, while the GPS module's own LED was
+**solid** — the module believed it had a fix.
+
+### The boot message is the only evidence, and it is only on the SD card
+
+`GPS 1: probing for u-blox at ...` and `GPS 1: detected as u-blox at ...` are
+emitted **before the telemetry port opens**. They never appear over a SiK radio.
+Read them from the `.BIN` `MSG` records instead:
+
+```python
+from pymavlink import mavutil
+m = mavutil.mavlink_connection("/media/mohammed/ARDU/APM/LOGS/00000026.BIN")
+while True:
+    r = m.recv_match(type="MSG")
+    if r is None: break
+    if "GPS" in r.Message: print(r.Message)
+```
+
+What it showed here:
+
+| Log | GPS message | `sats` |
+| --- | --- | --- |
+| `00000024` | **none** (wrong 9600 baud had been set) | 0 |
+| `00000025` | `detected as u-blox at 115200 baud` | 0 |
+| `00000026` | `detected as u-blox at 115200 baud` | 0 |
+
+**Detected and talking, but never reporting satellites.** That is the signature
+of `GPS_TYPE 1` (Auto) looping through every protocol without settling.
+
+### The fix
+
+```
+GPS_TYPE        1 -> 2      u-blox explicit, no protocol loop
+SERIAL3_BAUD    115         the M8N's real rate (NOT 9600)
+GPS_SAVE_CFG    0           stop reconfiguring the module each boot
+```
+
+Result: `fix_type 3`, sats 6 then 7, `eph 251`, a real position — within seconds.
+
+**Do not assume 9600.** This module runs at **115200**. Setting 9600 produced no
+GPS message at all, which is how the wrong value was found.
+
+---
+
 ## §7 The attitude gate — check this before every arm
 
 **Added 2026-12-29 after reading the flight logs.** This is the cheapest check in
