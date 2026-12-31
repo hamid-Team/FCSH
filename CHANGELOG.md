@@ -338,6 +338,31 @@ baseline. IMU1 was the fault; the fix is repeatable.**
 
 ---
 
+## Unreleased — 2026-12-30 (parameter audit; receiver failsafe fails)
+
+**Every parameter is correct except one. The receiver holds its last channel
+values when the transmitter is switched off, so no throttle failsafe can fire.**
+
+- **Full audit read from the aircraft** (`docs/PARAM_AUDIT_2026-12-30.md`):
+  frame X, outputs 33/36/34/35, `AHRS_ORIENTATION 0`, EKF2 running,
+  `INS_USE2 1` (the IMU fix), compass slot 1, `ARMING_CHECK 1`, battery failsafes
+  10.5→RTL and 10.0→Land, `ANGLE_MAX 4500`, logging on.
+- **Changed:** `PILOT_TKOFF_ALT 0 → 100`, so a bare takeoff climbs 1 m rather
+  than not climbing at all.
+- **The open blocker, measured:** transmitter OFF with the aircraft disarmed and
+  props off gave `ch1-4 1500 1500 1000 1500`, `chancount 14`, `rssi 0`. **The
+  channels do not change.** `ch3` never falls below `FS_THR_VALUE 975`, so
+  `FS_THR_ENABLE 1` never fires and no failsafe message is produced.
+- **Why it matters:** the transmitter dropped from `chancount 14` to 0 **five
+  times in one session**. In flight at 1300 µs a freeze would leave the motors at
+  1300 µs with no intervention. This is the mechanism `c#26` recorded, now
+  reproduced deliberately.
+- **The fix is on the receiver:** set its failsafe action to **"No pulses"** so
+  the stream stops. No Pixhawk parameter on 3.6.12 detects a frozen link.
+- **Do not fit propellers until this is resolved.**
+
+---
+
 ## 1.2.0 — 2026-12-03
 
 **322 pages · 41 chapters · 6 appendices (A–F) · 35 cited sources · 24 corrections.**

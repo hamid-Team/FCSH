@@ -27,6 +27,7 @@
 │   ├── SITL_REPLAY.md         replaying the aircraft's params in 4.6.3 SITL
 │   ├── BENCH_CHECKLIST.md     one-page sheet for the props-on hover test
 │   ├── EKF_INIT_TEST.md       EKF2 vs EKF3 attitude initialisation test
+│   ├── PARAM_AUDIT_2026-12-30.md  pre-flight parameter audit, receiver blocker
 │   ├── DOCKER.md              reproducing CI in a container
 │   └── LAYOUT.md              this file
 │
