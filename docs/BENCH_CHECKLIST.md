@@ -132,6 +132,23 @@ read, log and cut throttle, but it must not be the only thing that can disarm.
 **If a script does arm**, it must finish well inside its own timeout, and the
 operator must watch `base_mode` throughout.
 
+## 2c. Do not send `rc_channels_override` while testing the RC link
+
+Measured 2026-12-31: seven apparent "receiver link drops" over one session turned
+out to be caused by the test harness itself. Every `rc_channels_override` sent to
+the aircraft competes with the real receiver stream; the frames pause, the
+frame-timeout failsafe fires, and `PreArm: Radio failsafe on` appears.
+
+**A 90-second monitor with no override sent gave 122 samples, `chancount` 14
+throughout, zero drops.** The receiver was never at fault.
+
+**Rule:** if you are testing whether the RC link is stable, send nothing but
+reads. Overrides belong to motor tests, not to link tests -- and they must be
+paired with a disarm in a `finally` block.
+
+**`rssi 0` is also not a fault.** `RSSI_TYPE 0` (Disabled) means the Pixhawk does
+not read RSSI at all; the failsafe runs from the frame timeout and does not use it.
+
 ## 3. Abort — the numbers
 
 **Cut throttle to zero, then disarm.** In this order:

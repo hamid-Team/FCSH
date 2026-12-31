@@ -472,6 +472,31 @@ by an unattended script.
 
 ---
 
+## Unreleased — 2026-12-31 (correction: the receiver is NOT faulty)
+
+**I recorded the receiver as the blocking flight fault after seeing it "drop link"
+seven times. A 90-second passive monitor with no overrides shows it never dropped.
+The drops were caused by my own `rc_channels_override` commands.**
+
+- **The test:** 90 seconds, **no override sent by the test**, transmitter untouched.
+  Result: **122 RC samples, `chancount` 14 throughout, ZERO drops.**
+- **What was happening before:** each `rc_channels_override` I sent competed with
+  the real receiver stream. The frames pause, ArduPilot's frame-timeout failsafe
+  fires, and `PreArm: Radio failsafe on` appears. I then recorded that as a
+  receiver fault.
+- **`rssi 0` is also not a fault:** `RSSI_TYPE 0` (Disabled) means the Pixhawk is
+  not configured to read RSSI. The failsafe does not depend on it.
+- **Withdrawn:** the recommendation to replace the receiver. It should not be
+  replaced; there is no evidence it is faulty.
+
+### The pattern this is the tenth instance of
+
+Testing one mechanism and concluding about the system, where the mechanism was
+in my own test harness. Every one of these was settled by a measurement that
+separated my tooling from the aircraft.
+
+---
+
 ## 1.2.0 — 2026-12-03
 
 **322 pages · 41 chapters · 6 appendices (A–F) · 35 cited sources · 24 corrections.**
