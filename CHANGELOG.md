@@ -363,6 +363,30 @@ values when the transmitter is switched off, so no throttle failsafe can fire.**
 
 ---
 
+## Unreleased — 2026-12-31 (IMU2 only; `Gyros inconsistent` cleared)
+
+**The blend was carried by IMU2 alone. Setting `INS_USE 0` / `INS_USE2 1` is
+equivalent in behaviour and clears the pre-arm refusal.**
+
+- With the blend (`INS_USE2 1`, IMU1 still active) the Pixhawk began reporting
+  **`PreArm: Gyros inconsistent`** — comparing IMU1 against IMU2 and finding them
+  disagreeing. That is the flight-log finding confirmed by the flight controller
+  itself.
+- Changed to **`INS_USE 0` / `INS_USE2 1`** and power-cycled. Pre-arm afterwards
+  showed only `Throttle below Failsafe` and `Hardware safety switch`;
+  **`Gyros inconsistent` is gone**, because one active IMU leaves nothing to
+  compare.
+- **Hand-tilt:** nose up → roll 0.02–0.21, **pitch 14.5**; set down → −7.3 at
+  2 min (still converging) → **+2.90 to +3.01 at 4 min**, returned to baseline.
+- **All three configurations compared:** IMU1 only walked roll to −179° and never
+  returned; blend returned 3/3; **IMU2 only behaves identically to the blend**.
+- **Recommendation updated:** IMU2 only, not the blend. Trade-off stated: no
+  fallback if IMU2 fails.
+- Recovery is slow in every configuration (1–4 min after a 10° tilt) — a property
+  of EKF2 on 3.6.12, which is why `code/attitude_gate.py` has a settle window.
+
+---
+
 ## 1.2.0 — 2026-12-03
 
 **322 pages · 41 chapters · 6 appendices (A–F) · 35 cited sources · 24 corrections.**
