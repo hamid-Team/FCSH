@@ -387,6 +387,48 @@ superseded here. Over LTE the quality or the frame rate would have to be
 reduced, and that reduction was not tested.
 \end{corrected}
 
+\begin{finding}[title={A stream that answers 200 and delivers nothing}]
+The project's own browser stream, \texttt{pi/camera\_stream.py}, was opened
+with \texttt{cv2.VideoCapture(0)}. On this image that reports
+\texttt{isOpened() = True} with backend V4L2, and then every \texttt{read()}
+fails: \emph{Failed to allocate required memory}. The script's only check was
+\texttt{if not cap.isOpened()}, so it never raised; the capture thread produced
+no frame; and the handler sent \texttt{200 OK} with a
+\texttt{multipart/x-mixed-replace} header \emph{before} looking for a frame.
+A browser therefore received a well-formed stream containing zero bytes ---
+a blank page that looked like a running camera.
+
+The repair moves the capture to \texttt{picamera2}, the path
+\texttt{pi/video\_stream.py} already uses, and adds the guard the old script
+lacked: \textbf{no frame means 503 with a reason}, never 200. The rule is
+covered by a test that was checked the only way a guard can be: reintroduce the
+old behaviour and watch the test fail.
+
+\textbf{This is the same fault shape the project has met twice before} --- the
+receiver that holds one frame, the detector that reports the same boxes from two
+positions. The device stops producing, and nothing in the output says so.
+\end{finding}
+
+\begin{note}[title={And a host fault that is still open}]
+While the stream ran at 15 frames per second the Pi stopped answering both its
+local address and the overlay for several minutes: \texttt{ping} at 100\,\%
+loss and \texttt{ip neigh} reporting \texttt{INCOMPLETE}, that is, no reply at
+the hardware level. It came back on its own.
+
+Three explanations were offered and two were withdrawn against evidence: it was
+\emph{not} a reboot (\texttt{journalctl --list-boots} shows one boot, and
+\texttt{who -b} agrees) and \emph{not} a logged brown-out (\texttt{dmesg} has no
+under-voltage line). The third --- that a 15 frame per second,
+640$\times$480 encoder saturated the four-core board, which sat at load
+$\approx 4$ --- remains plausible and \textbf{unproven}. The light profile
+that is proven on this board, 352$\times$256 at 4 frames per second, runs at
+\SI{43}{\percent} of one core and has not dropped since.
+
+\textbf{The record does not know why the Pi vanished, and this note says so
+rather than choosing the explanation that is tidiest.}
+\end{note}
+
+
 \section{Operation 4: run it faster than real time}\label{sec:ops4}
 
 A rig used three times a week is a demo. The same rig at ten times real time is
