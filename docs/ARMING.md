@@ -527,6 +527,39 @@ disabling the check that exists to catch exactly this.
 
 ---
 
+## §6a `PreArm: Logging failed` — the card can read and still refuse writes
+
+Measured 2026-12-30. The aircraft listed all 15 logs on the SD card, `df` showed
+**26 GB free of 30 GB**, and arming was still refused with:
+
+```
+PreArm: Logging failed
+```
+
+The cause was not space. It was a **dirty bit** on the FAT filesystem, left by
+removing the card, or cutting power, while it was writing:
+
+```
+$ sudo umount /media/mohammed/ARDU
+$ sudo fsck.vfat -a /dev/mmcblk0p1
+
+Dirty bit is set. Fs was not properly unmounted and some data may be corrupt.
+ Automatically removing dirty bit.
+Reclaimed 534 unused clusters (8749056 bytes) in 11 chains.
+*** Filesystem was changed ***
+```
+
+After the repair, arming succeeded. **A card with the dirty bit set mounts and
+reads normally, so every check short of an actual write says the card is fine.**
+
+`fsck` also reported a one-byte difference between the boot sector and its
+backup and declined to fix it ("mostly harmless"). Leave it alone.
+
+**Prevention:** power the aircraft off and wait a few seconds before removing
+the card. Never pull it while the board is powered.
+
+---
+
 ## §7 The attitude gate — check this before every arm
 
 **Added 2026-12-29 after reading the flight logs.** This is the cheapest check in

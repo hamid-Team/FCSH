@@ -257,6 +257,29 @@ EKF2 arm measured and the EKF3 arm deliberately not run.**
 
 ---
 
+## Unreleased — 2026-12-30 (the estimate holds under load)
+
+**First measurement of the attitude estimate with current flowing: it holds
+within 0.37°, which every flipped flight lacked.**
+
+- Armed (`base_mode 209`), spooled 1000→1300 µs in 25 µs steps, held 3 s,
+  disarmed. Props off.
+- Pitch **3.14° before**, **3.02–3.39° during** — span **0.37°**. Roll −0.89 to
+  −0.30. Vibration max 0.76/0.42/0.88. Battery 11.70–11.84 V (0.14 V sag).
+  **No EKF messages** — no yaw realignment, no variance warning.
+- The motor asymmetry is correct behaviour: C2 (motor 4) and C3 (motor 2) high,
+  C1/C4 low — the Quad-X **pitch pair**, holding the airframe against its 3.1°
+  resting offset with no air to push against. It also confirms the
+  `SERVO1..4 = 33,36,34,35` mapping.
+- **Scope:** props off, so no lift, no motion, no torque reaction. The estimator
+  is shown immune to current and vibration, not to the airframe tilting.
+- **Also fixed this session:** `PreArm: Logging failed` was a **dirty-bit
+  filesystem**, not a full card (26 GB free). `fsck.vfat -a` reclaimed 534
+  clusters in 11 chains; arming then succeeded. Documented in
+  `docs/ARMING.md` §6a — a card can read normally and still refuse writes.
+
+---
+
 ## 1.2.0 — 2026-12-03
 
 **322 pages · 41 chapters · 6 appendices (A–F) · 35 cited sources · 24 corrections.**
