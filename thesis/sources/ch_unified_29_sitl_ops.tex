@@ -355,9 +355,12 @@ On 2026-12-31 the camera was tested on the live Pi (kernel 6.12.93) and
       the room, luminance mean 118.6 and standard deviation 53.1, so neither
       blank nor synthetic;
 \item the project's own \texttt{pi/video\_stream.py} streamed \emph{unmodified}
-      from the Pi to the ground station at \textbf{\SI{4}{fps} and
-      \SIrange{71}{96}{kbit\per\second}} at 352$\times$256 --- the figures the
-      script was written for.
+      from the Pi to the ground station at 352$\times$256 --- the format the
+      script was written for. A first run of twelve seconds gave
+      \SIrange{71}{96}{kbit\per\second}; a second run of
+      \SI{115}{\second} gave \textbf{\SI{4.0}{fps} in 23 of 29 one-second
+      intervals and a median of \SI{88}{kbit\per\second}}, with four lossy
+      intervals early and no stall. The longer run is the one to quote.
 \end{itemize}
 
 The driver is bound to \texttt{/base/soc/i2c0mux/i2c@1/imx219@10} and both
@@ -372,9 +375,16 @@ as a device needing a CSI adapter}, because a working sensor now sits behind
 that claim.
 
 \textbf{What remains unproven is separate and is not softened by this:} the
-figures above are over the local network, not over LTE; the run lasted about
-twelve seconds; and the camera has never been carried in flight, because the
-aircraft has not yet hovered.
+figures above are over the local network, not over LTE, and the camera has
+never been carried in flight, because the aircraft has not yet hovered.
+
+\textbf{And one number points the wrong way.} The cellular bearer was
+measured separately at \SI{82}{kbit\per\second}; the stream's steady state is
+a \emph{median} of \SI{88}{kbit\per\second}. The demand therefore sits
+\emph{just above} the link rather than inside it, so the original reading ---
+that the stream ``fits with essentially no margin'' --- is too generous and is
+superseded here. Over LTE the quality or the frame rate would have to be
+reduced, and that reduction was not tested.
 \end{corrected}
 
 \section{Operation 4: run it faster than real time}\label{sec:ops4}
