@@ -422,8 +422,25 @@ still vanished; and the \emph{reboot} exclusion is itself withdrawn --- it
 rested on \texttt{journalctl --list-boots} showing a single boot, but the
 journal was \texttt{Storage=volatile}, so a reboot erases the record that would
 have revealed it. An empty history and a quiet one look the same, and
-\texttt{uptime} disagreed with the clock. Persistence has since been enabled
-so that the next occurrence is provable. The third --- that a 15 frame per second,
+\texttt{uptime} disagreed with the clock.
+
+\textbf{Persistence could not be enabled, and that is recorded as a limit
+rather than a fix.} \texttt{Storage=volatile} was changed to
+\texttt{persistent} in \texttt{journald.conf}, the service restarted,
+\texttt{/var/log/journal} and its machine-id directory created, and
+\texttt{systemd-tmpfiles} run --- and journald still opens the
+\emph{runtime} journal in \texttt{/run}. The effective configuration, the
+unit's own properties (\texttt{ProtectSystem=no}, no drop-ins, no flags on
+\texttt{ExecStart}) and the filesystem permissions were each checked and each
+was correct. Five attempts failed silently and none was explained, so the
+question is left open with the evidence instead of with a sixth theory.
+
+\textbf{The consequence is stated plainly: a volatile journal makes ``no
+reboot in the log'' indistinguishable from ``no log at all''.} Every exclusion
+drawn from history tonight is therefore void. What remains is what was read
+from the live machine --- \texttt{vcgencmd get\_throttled} reporting
+\textbf{0x0}, 1.256\,V, \SI{46.2}{\celsius}, and the 45-sample watch ---
+none of which depends on the journal. The third --- that a 15 frame per second,
 640$\times$480 encoder saturated the four-core board, which sat at load
 $\approx 4$ --- remains plausible and \textbf{unproven}. Power-save was then excluded by measurement: \texttt{brcmfmac} had it enabled
 at boot, it was disabled at driver level, and \emph{the link still vanished}
