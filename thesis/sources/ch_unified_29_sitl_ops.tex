@@ -409,6 +409,33 @@ receiver that holds one frame, the detector that reports the same boxes from two
 positions. The device stops producing, and nothing in the output says so.
 \end{finding}
 
+\begin{finding}[title={The detector works, and the number that matters is its rate}]
+The vision chain was then built for real rather than borrowed from a course:
+the Pi's camera served MJPEG, the ground station parsed each JPEG out of the
+multipart body, and \texttt{yolov8n} ran on it. Over 25 frames it identified
+\textbf{the person in front of the lens in 19}, and reported \textbf{no objects}
+on the frames showing only a wall and on the two where just a forehead was in
+shot at the frame edge. It is right in both directions.
+
+\textbf{The rate is the finding.} Mean inference was
+\textbf{\SI{16.6}{\second} per frame, 0.06\,fps}, against a stream of
+\SI{4}{fps}. A synthetic benchmark on a blank image had suggested
+\SI{5.2}{\second}; real scenes carry detections, and non-maximum suppression and
+plotting scale with the number of boxes, so the honest figure is the measured
+one and the benchmark is superseded.
+
+\textbf{What that rules out is worth stating plainly.} At one position every
+\SI{16}{\second}, a person on foot covers some \SI{20}{\metre} between samples.
+A prompt such as \emph{follow the person} cannot be honoured at that rate ---
+not because the detector is wrong, but because it is three orders slower in
+time than the thing it is meant to track.
+
+\textbf{And it does not run on the aircraft.} The same convolution measured on
+the Zero 2W is \SI{2.9}{\second} for one layer, some seven times slower than
+this laptop, which puts a whole frame near two minutes. Splitting the work is
+not a preference: it is what the arithmetic allows.
+\end{finding}
+
 \begin{note}[title={And a host fault that is still open}]
 While the stream ran at 15 frames per second the Pi stopped answering both its
 local address and the overlay for several minutes: \texttt{ping} at 100\,\%

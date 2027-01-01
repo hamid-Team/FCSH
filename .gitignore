@@ -47,3 +47,6 @@ logs/
 # Pi Wi-Fi credentials never belong in git (pi/firstrun.sh reads this file)
 pi_card_boot/wifi.secret
 wifi.secret
+
+# YOLO weights are downloaded on demand, not committed
+*.pt
