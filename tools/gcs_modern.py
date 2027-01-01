@@ -66,6 +66,15 @@ try:
     import numpy as np
 
     HAVE_CV = True
+
+    # `import cv2` sets QT_QPA_PLATFORM_PLUGIN_PATH and QT_QPA_FONTDIR to its own
+    # bundled Qt, and the FIRST of those overrides the platform-plugin search
+    # completely -- QT_PLUGIN_PATH does not help against it. The bundled plugin
+    # then fails to load ("xcb ... even though it was found") and Qt aborts
+    # before any window exists. Both variables are put back to what they were
+    # before cv2 touched them, so Qt loads the plugins that belong to PyQt5.
+    os.environ.pop("QT_QPA_PLATFORM_PLUGIN_PATH", None)
+    os.environ.pop("QT_QPA_FONTDIR", None)
 except Exception:
     HAVE_CV = False
 

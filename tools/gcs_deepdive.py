@@ -436,7 +436,13 @@ def at_snapshot(port="/dev/ttyUSB2"):
             port,
         ]
     elif os.path.exists(helper):
-        cmd = ["sudo", "python3", helper, port]
+        # -n (non-interactive) is not an optimisation, it is a safety property.
+        # Called from a GUI on a 5-second timer, a bare `sudo` raises a password
+        # prompt on whatever terminal launched the window. Answering it -- or
+        # pressing Ctrl+D to dismiss it -- closes the GUI, because sudo, not the
+        # GUI, owns the foreground. With -n sudo fails immediately and the reason
+        # is shown in the tab instead of taking the window down with it.
+        cmd = ["sudo", "-n", "python3", helper, port]
     else:
         return {}, f"at_query not found at {helper}"
     try:
