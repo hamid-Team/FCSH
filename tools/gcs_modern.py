@@ -18,6 +18,7 @@ Run:
 """
 
 import argparse
+import csv
 import math
 import os
 import subprocess
@@ -697,7 +698,7 @@ class DetectionWorker(QtCore.QThread):
     The detector sends no command to any vehicle. It draws boxes and counts.
     """
 
-    annotated = QtCore.pyqtSignal(QtGui.QImage, int, float)   # frame, objects, ms
+    annotated = QtCore.pyqtSignal(QtGui.QImage, int, float, object)   # frame, n, ms, (labels, confs)
     failed = QtCore.pyqtSignal(str)
 
     def __init__(self, source, model="models/yolov8n.pt", imgsz=320, conf=0.35):
@@ -757,14 +758,19 @@ class DetectionWorker(QtCore.QThread):
                 return
             ms = (time.monotonic() - t0) * 1000.0
             drawn = result.plot()
-            n = len(result.boxes) if result.boxes is not None else 0
+            boxes = result.boxes
+            n = len(boxes) if boxes is not None else 0
+            # Carry the labels and confidences with the frame so the record is
+            # complete; a count alone cannot answer "what did it see".
+            labels = [result.names[int(c)] for c in boxes.cls] if n else []
+            confs = [float(v) for v in boxes.conf] if n else []
             self.seen += 1
             rgb = cv2.cvtColor(drawn, cv2.COLOR_BGR2RGB)
             h, w, ch = rgb.shape
             qimg = QtGui.QImage(
                 rgb.data, w, h, ch * w, QtGui.QImage.Format_RGB888
             ).copy()
-            self.annotated.emit(qimg, n, ms)
+            self.annotated.emit(qimg, n, ms, (labels, confs))
 
 
 class MjpegReader(QtCore.QThread):
@@ -1432,13 +1438,87 @@ class ModernGCS(QtWidgets.QMainWindow):
         self._vis_rate.setStyleSheet("font-family:monospace;font-size:12pt;color:#c0392b;")
         self._vision_stop()
 
-    def _on_detection(self, qimg, objects, ms):
+    # ------------------------------------------------- detection record
+    def _det_record_open(self):
+        """Open a CSV of detections beside the telemetry recorder.
+
+        A detection is only useful with the aircraft's state at the instant the
+        frame was taken. The detector runs at about 0.3 fps while telemetry
+        arrives at several hertz, so pairing them after the fact by timestamp
+        is guesswork; pairing them here, at the moment the frame is analysed,
+        is exact.
+
+        The record is deliberately separate from the telemetry CSV: detections
+        are sparse and telemetry is dense, and interleaving them would make
+        neither readable.
+        """
+        # Beside the telemetry record, under logs/, so one session's files sit
+        # together. logs/ is git-ignored.
+        path = os.path.join(
+            REPO, "logs", "detections_%s.csv" % time.strftime("%Y%m%d_%H%M%S")
+        )
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        f = open(path, "w", newline="")
+        w = csv.writer(f)
+        w.writerow(
+            [
+                "t", "timestamp", "objects", "labels", "confidences",
+                "infer_ms", "mode", "armed", "roll", "pitch", "yaw",
+                "volt", "fix", "sats", "lat", "lon", "alt",
+            ]
+        )
+        self._det_file, self._det_writer, self._det_path = f, w, path
+        self.out("detection record -> %s" % path)
+
+    def _det_record_close(self):
+        if getattr(self, "_det_file", None) is not None:
+            try:
+                self._det_file.close()
+                self.out("detection record closed")
+            except Exception:
+                pass
+        self._det_file = self._det_writer = None
+
+    def _on_detection(self, qimg, objects, ms, dets=((), ())):
+        self._last_det = dets
         self._vis_img.setPixmap(
             QtGui.QPixmap.fromImage(qimg).scaled(
                 self._vis_img.width(), self._vis_img.height(),
                 QtCore.Qt.KeepAspectRatio, QtCore.Qt.SmoothTransformation,
             )
         )
+        # Pair the detection with the aircraft state at this instant. If there
+        # is no telemetry the row still records the detection, with every
+        # aircraft field left blank -- never filled with a stale guess.
+        if getattr(self, "_det_writer", None) is not None:
+            snap = getattr(self, "_last_snap", None) or {}
+            latest = getattr(self, "_last_det", None)
+            try:
+                self._det_writer.writerow(
+                    [
+                        round(time.time(), 3),
+                        time.strftime("%Y-%m-%d %H:%M:%S"),
+                        objects,
+                        "|".join(latest[0]) if latest else "",
+                        "|".join("%.3f" % c for c in latest[1]) if latest else "",
+                        round(ms, 1),
+                        snap.get("mode", ""),
+                        int(bool(snap.get("armed", 0))),
+                        round(snap["roll"], 2) if "roll" in snap else "",
+                        round(snap["pitch"], 2) if "pitch" in snap else "",
+                        round(snap["yaw"], 2) if "yaw" in snap else "",
+                        round(snap["volt"], 2) if "volt" in snap else "",
+                        snap.get("fix", ""),
+                        snap.get("sats", ""),
+                        round(snap["lat"], 7) if "lat" in snap else "",
+                        round(snap["lon"], 7) if "lon" in snap else "",
+                        round(snap["alt"], 2) if "alt" in snap else "",
+                    ]
+                )
+                self._det_file.flush()
+            except Exception:
+                pass
+
         det = self._detector
         skipped = det.skipped if det else 0
         seen = det.seen if det else 1
@@ -1839,13 +1919,13 @@ window.setVeh=function(lat,lon){ if(!lat)return; if(window.veh)map.removeLayer(w
         )
 
     def toggle_record(self):
-        import csv
 
         if self._rec_writer is None:
             path = os.path.join(REPO, "logs", "telemetry_%s.csv" % time.strftime("%Y%m%d_%H%M%S"))
             os.makedirs(os.path.dirname(path), exist_ok=True)
             self._rec_file = open(path, "w", newline="")
             self._rec_writer = csv.writer(self._rec_file)
+            self._det_record_open()
             self._rec_writer.writerow(
                 [
                     "t",
@@ -1875,6 +1955,7 @@ window.setVeh=function(lat,lon){ if(!lat)return; if(window.veh)map.removeLayer(w
             self._rec_file.close()
             self._rec_writer = None
             self._rec_file = None
+            self._det_record_close()
             self.rec_btn.setText("Start recording")
             self.out("recording stopped")
 

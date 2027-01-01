@@ -447,6 +447,29 @@ red below one frame per second. A detection view that looks live while being
 seconds stale is the same defect as a stale telemetry value presented as
 current, which this interface already guards against.
 
+\textbf{Then the detector was asked to work on the frame the link actually
+carries, with a person standing in front of the camera,} and the answer was
+that it cannot. Across 24 analysed frames at 352$\times$256, quality 15,
+\textbf{seven contained any object (29 \%)}; at a confidence of 0.45,
+\textbf{four (17 \%)}; at 0.50, \textbf{two (8 \%)}. The true detections sat
+between \textbf{0.351 and 0.552} --- two of them a hair above the floor ---
+and the \emph{highest confidence in the entire record} was a
+\textbf{false positive:} an umbrella, at 0.521. \textbf{Half of everything
+that survives a 0.50 threshold is that error.} Raising the threshold removes
+the true detections faster than the false one, so it is not a repair; it is a
+way of hiding the problem.
+
+\textbf{This is the central conflict of the payload, and it is arithmetic.}
+What fits the radio is \SI{88}{kbit\per\second} of 352$\times$256 at quality
+15, against a bearer measured at \SI{82}{kbit\per\second} --- already at its
+edge. What the detector needs is enough pixels to be certain in, and that same
+measurement showed the larger input finding a person where the smaller found
+none. \textbf{The link budget and the detection budget are in direct
+opposition.} Either the detector sees frames the link cannot carry --- which
+means it runs where bandwidth is free --- or the vision feature is a
+demonstration rather than a payload. Saying which, rather than building
+past it, is the useful result.
+
 \textbf{A measurement that overturned the default I had written.} On the same
 live frame, a detector input of 320 pixels returned \emph{no objects} in
 \SI{3.2}{\second}, while 640 found a person in \SI{14.3}{\second}. Matching
