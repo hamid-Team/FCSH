@@ -51,3 +51,8 @@ wifi.secret
 # YOLO weights are downloaded on demand, not committed
 *.pt
 *.onnx
+
+# A calibration is a measurement of one physical camera, not source code.
+# It is produced by tools/calibrate_camera.py and must never be committed as
+# if it applied to someone else's hardware.
+config/camera_calibration.yaml
