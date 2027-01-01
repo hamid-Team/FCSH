@@ -415,10 +415,15 @@ local address and the overlay for several minutes: \texttt{ping} at 100\,\%
 loss and \texttt{ip neigh} reporting \texttt{INCOMPLETE}, that is, no reply at
 the hardware level. It came back on its own.
 
-Three explanations were offered and two were withdrawn against evidence: it was
-\emph{not} a reboot (\texttt{journalctl --list-boots} shows one boot, and
-\texttt{who -b} agrees) and \emph{not} a logged brown-out (\texttt{dmesg} has no
-under-voltage line). The third --- that a 15 frame per second,
+Four explanations were offered and three were withdrawn against evidence:
+\emph{not} a logged brown-out (\texttt{dmesg} has no under-voltage line);
+\emph{not} Wi-Fi power-save, which was disabled at driver level and the link
+still vanished; and the \emph{reboot} exclusion is itself withdrawn --- it
+rested on \texttt{journalctl --list-boots} showing a single boot, but the
+journal was \texttt{Storage=volatile}, so a reboot erases the record that would
+have revealed it. An empty history and a quiet one look the same, and
+\texttt{uptime} disagreed with the clock. Persistence has since been enabled
+so that the next occurrence is provable. The third --- that a 15 frame per second,
 640$\times$480 encoder saturated the four-core board, which sat at load
 $\approx 4$ --- remains plausible and \textbf{unproven}. Power-save was then excluded by measurement: \texttt{brcmfmac} had it enabled
 at boot, it was disabled at driver level, and \emph{the link still vanished}
@@ -432,8 +437,22 @@ accepted and never applied, so the encoder ran at the sensor's own
 in \SI{1043}{\second}, said so while the command line said 4. Every load and
 power figure taken from that run described a stream that was never light. With
 the rate now applied on the sensor, the profile is \SI{4.03}{fps} at
-\SI{23.2}{\percent} of one core, and \emph{that} run has yet to be tested for
-stability.
+\SI{23.2}{\percent} of one core.
+
+\textbf{And that profile held.} A quarter-hour watch, one sample every
+\SI{20}{\second}, recorded \textbf{45 of 45 samples answered, no failure}, with
+the frame counter rising from 164 to 3692 over \SI{882}{\second} ---
+\SI{4.00}{fps}, the rate that was actually asked for. The run immediately
+before it, the one the command line called 4 frames per second and which in
+fact ran at 28.7, dropped twice in a comparable watch.
+
+\textbf{This is a mitigation, not a diagnosis, and the distinction is kept.}
+The dropout is intermittent --- one earlier watch saw no failures at all --- so
+one clean run is \emph{consistent with} the board being overloaded and does not
+prove it. Establishing the cause would need a repeat at the higher rate showing
+the fault return, which was not done because it would take the camera down on
+purpose. The record therefore says what was observed: at 28.7 frames per second
+the Pi left both networks repeatedly; at a verified 4.0 it did not.
 
 \textbf{The record does not know why the Pi vanished, and this note says so
 rather than choosing the explanation that is tidiest.}
