@@ -459,6 +459,32 @@ that survives a 0.50 threshold is that error.} Raising the threshold removes
 the true detections faster than the false one, so it is not a repair; it is a
 way of hiding the problem.
 
+\textbf{A controlled sweep separated the two causes, and corrected the first
+explanation.} Running one photograph through a dynamic-shape graph at inputs of
+320, 416, 512 and 640 pixels returned \textbf{a bus at every size}
+(confidences 0.836, 0.854, 0.880, 0.843): \emph{resolution does not rename what
+the detector sees}. Holding the frame size fixed at 352$\times$256 and varying
+only the JPEG quality did rename it:
+
+\begin{center}
+\begin{tabular}{lcl}
+\textbf{quality} & \textbf{size} & \textbf{alleged bus} \\
+\midrule
+15 & 9\,kB & \textbf{a train}, 0.595 \\
+50 & 19\,kB & a bus, 0.506 \\
+70 & 26\,kB & a bus, 0.744 \\
+95 & 61\,kB & a bus, 0.810 \\
+\end{tabular}
+\end{center}
+
+A second class moved the same way: a dog appeared at qualities 50 to 95 and was
+absent at 15. \textbf{So it is compression, not size, that changes the
+class} --- and the quality the link streams at, 15, sits below the point where
+the class survives. The earlier comparison of 29 against 95 per cent therefore
+mixed two causes, and these two sweeps are what separates them. The first
+reading of the flip --- that a small frame renames things --- was wrong, and is
+recorded as wrong.
+
 \textbf{This is the central conflict of the payload, and it is arithmetic.}
 What fits the radio is \SI{88}{kbit\per\second} of 352$\times$256 at quality
 15, against a bearer measured at \SI{82}{kbit\per\second} --- already at its
