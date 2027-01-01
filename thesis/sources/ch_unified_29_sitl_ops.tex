@@ -490,8 +490,32 @@ the directory mid-boot came too late.
 ``cause untested''} --- one reboot settled a question five edits had not. That
 is the distinction this chapter exists to keep, and a restart is not a reboot.
 
+\textbf{It was not a restart at all.} With the journal persisting, the boot
+list showed \textbf{three boots in one evening} --- one surviving four hours and
+the next two only 25--35 minutes ---
+and the 60-second outage that had been puzzling this work was one of them.
+
+\textbf{And the reboots are not shutdowns.} A clean restart writes a page of
+\texttt{Stopping} and \texttt{Reached target} lines; these boots end at
+\texttt{packagekit.service: Deactivated successfully} and, earlier, \emph{mid
+cron job} --- cut off mid-sentence. \textbf{The power is being cut.}
+
+\textbf{This reopens an exclusion made earlier, and the error is the same one
+twice.} \texttt{vcgencmd get\_throttled} reported \texttt{0x0} and the record
+called power excluded. That register lives in RAM and is cleared by a reset, so
+a brown-out that cuts the board leaves \texttt{0x0} behind. What was measured
+was \emph{no undervoltage since the last restart} --- and this board restarts
+in clusters, three times within one half-hour after four hours of stability. \textbf{A record a restart wipes is not evidence}, which is
+precisely the lesson the volatile journal had just taught, applied to a
+different instrument and missed again.
+
+The candidate is a brown-out: the LTE modem draws two amperes through a USB
+port rated for half of one --- already a documented fault in this project ---
+and the board now also encodes four frames per second. That is a hypothesis
+awaiting a physical test, not a finding.
+
 \textbf{What this does not repair:} everything before the change is gone, so
-the Pi's earlier restarts stay unexplained. Every exclusion drawn from history
+any restart before the fix stays unexplained. Every exclusion drawn from history
 before the fix is void --- the reboot exclusion above was withdrawn for exactly
 that reason. What remains is what was read from the live machine ---
 \texttt{vcgencmd get\_throttled} reporting \textbf{0x0}, 1.256\,V,
