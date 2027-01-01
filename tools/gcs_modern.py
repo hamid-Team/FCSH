@@ -59,6 +59,8 @@ try:
 except Exception:
     HAVE_QFI = False
 
+VISION_DEFAULT_URL = "http://10.0.0.161:8080/"
+
 try:
     import cv2
     import numpy as np
@@ -668,6 +670,138 @@ class VideoThread(QtCore.QThread):
         cap.release()
 
 
+# ---------------------------------------------------------------- vision
+class DetectionWorker(QtCore.QThread):
+    """Object detection off the GUI thread, fed by the Pi's camera.
+
+    Why this is on the ground station and not the Pi: one 3x3 convolution layer
+    measured on the Zero 2W (2026-12-31) takes 2.9 s, which puts a whole
+    yolov8n frame near two minutes. Here it is a measured 16.6 s/frame.
+
+    WHY FRAMES ARE DROPPED, NOT QUEUED
+    The detector is ~65x slower than the 4 fps stream. A queue would grow
+    without bound and the view would drift minutes behind reality -- showing a
+    person where they were, not where they are. So the worker always takes the
+    newest frame and discards the rest, and the UI says how many were skipped
+    rather than pretending they were seen.
+
+    The detector sends no command to any vehicle. It draws boxes and counts.
+    """
+
+    annotated = QtCore.pyqtSignal(QtGui.QImage, int, float)   # frame, objects, ms
+    failed = QtCore.pyqtSignal(str)
+
+    def __init__(self, source, model="models/yolov8n.pt", imgsz=320, conf=0.35):
+        super().__init__()
+        self.source = source          # ("mjpeg", url) or ("udp", port)
+        self.model_path = model
+        self.imgsz = imgsz
+        self.conf = conf
+        self._run = True
+        self._latest = None
+        self._lock = threading.Lock()
+        self.skipped = 0
+        self.seen = 0
+
+    def stop(self):
+        self._run = False
+
+    def submit(self, jpeg_bytes):
+        """Hand over a frame without blocking; replaces any waiting one."""
+        with self._lock:
+            if self._latest is not None:
+                self.skipped += 1
+            self._latest = jpeg_bytes
+
+    def run(self):
+        try:
+            import numpy as np
+            from ultralytics import YOLO
+        except ImportError as e:
+            self.failed.emit(
+                f"detection unavailable: {e}. Install with "
+                ".venv/bin/pip install ultralytics"
+            )
+            return
+        try:
+            model = YOLO(self.model_path)
+        except Exception as e:                      # noqa: BLE001 - report, never crash the GCS
+            self.failed.emit(f"could not load {self.model_path}: {e}")
+            return
+
+        while self._run:
+            with self._lock:
+                jpeg, self._latest = self._latest, None
+            if jpeg is None:
+                time.sleep(0.02)
+                continue
+            frame = cv2.imdecode(np.frombuffer(jpeg, dtype=np.uint8), cv2.IMREAD_COLOR)
+            if frame is None:
+                continue
+            t0 = time.monotonic()
+            try:
+                result = model.predict(
+                    frame, conf=self.conf, imgsz=self.imgsz, verbose=False
+                )[0]
+            except Exception as e:                  # noqa: BLE001
+                self.failed.emit(f"inference failed: {e}")
+                return
+            ms = (time.monotonic() - t0) * 1000.0
+            drawn = result.plot()
+            n = len(result.boxes) if result.boxes is not None else 0
+            self.seen += 1
+            rgb = cv2.cvtColor(drawn, cv2.COLOR_BGR2RGB)
+            h, w, ch = rgb.shape
+            qimg = QtGui.QImage(
+                rgb.data, w, h, ch * w, QtGui.QImage.Format_RGB888
+            ).copy()
+            self.annotated.emit(qimg, n, ms)
+
+
+class MjpegReader(QtCore.QThread):
+    """Pull JPEGs from an MJPEG HTTP stream by SOI/EOI markers."""
+
+    jpeg = QtCore.pyqtSignal(bytes)
+    failed = QtCore.pyqtSignal(str)
+
+    def __init__(self, url):
+        super().__init__()
+        self.url = url
+        self._run = True
+
+    def stop(self):
+        self._run = False
+
+    def run(self):
+        import urllib.request
+
+        try:
+            resp = urllib.request.urlopen(self.url, timeout=10)
+        except Exception as e:                      # noqa: BLE001
+            self.failed.emit(f"camera {self.url} not reachable: {e}")
+            return
+        buf = b""
+        while self._run:
+            try:
+                chunk = resp.read(65536)
+            except Exception:                       # noqa: BLE001
+                break
+            if not chunk:
+                break
+            buf += chunk
+            while True:
+                start = buf.find(b"\xff\xd8")
+                if start < 0:
+                    buf = buf[-1:]
+                    break
+                end = buf.find(b"\xff\xd9", start)
+                if end < 0:
+                    buf = buf[start:]
+                    break
+                self.jpeg.emit(buf[start : end + 2])
+                buf = buf[end + 2 :]
+
+
 # ---------------------------------------------------------------- PFD
 class AttitudeIndicator(QtWidgets.QWidget):
     """Custom-painted attitude horizon (roll + pitch)."""
@@ -853,6 +987,7 @@ class ModernGCS(QtWidgets.QMainWindow):
         # _build returns. Wrapping it changes no layout inside the cockpit.
         self._tabs = QtWidgets.QTabWidget()
         self._tabs.addTab(scroll, "Cockpit")
+        self._tabs.addTab(self._build_vision_tab(), "Vision")
         self.setCentralWidget(self._tabs)
         root = QtWidgets.QHBoxLayout(cw)
         root.setContentsMargins(10, 10, 10, 10)
@@ -1203,6 +1338,113 @@ class ModernGCS(QtWidgets.QMainWindow):
                 self.worker.send_body_velocity(fwd, strafe, 0.0, yaw_rate)
         except Exception:
             pass
+
+    # ------------------------------------------------------------ vision tab
+    def _build_vision_tab(self):
+        """Detection view fed by the Pi's camera.
+
+        The panel states its own rate and its own frame losses. A detector at
+        0.06 fps that silently dropped most frames would look like a steady
+        video with occasional boxes; here the gap is the headline.
+        """
+        w = QtWidgets.QWidget()
+        lay = QtWidgets.QVBoxLayout(w)
+        lay.setContentsMargins(10, 10, 10, 10)
+
+        bar = QtWidgets.QHBoxLayout()
+        bar.addWidget(QtWidgets.QLabel("source"))
+        self._vis_url = QtWidgets.QLineEdit(VISION_DEFAULT_URL)
+        bar.addWidget(self._vis_url, 3)
+        bar.addWidget(QtWidgets.QLabel("size"))
+        self._vis_imgsz = QtWidgets.QComboBox()
+        # Measured on this laptop against the Pi's 352x256 feed (2026-12-31):
+        # 320 costs 3.2 s and MISSED a person that 640 found; 640 costs ~16 s.
+        # The choice is recall against rate, so it is exposed rather than fixed.
+        for label, val in (("320 (fast, misses small targets)", 320),
+                           ("640 (slower, finds more)", 640)):
+            self._vis_imgsz.addItem(label, val)
+        bar.addWidget(self._vis_imgsz)
+        self._vis_btn = QtWidgets.QPushButton("Start detection")
+        self._vis_btn.clicked.connect(self._vision_toggle)
+        bar.addWidget(self._vis_btn)
+        lay.addLayout(bar)
+
+        self._vis_img = QtWidgets.QLabel(
+            "Detection is off.\n\nStart it to send this camera's frames to "
+            "YOLO on this machine.\nNo command is sent to the aircraft."
+        )
+        self._vis_img.setAlignment(QtCore.Qt.AlignCenter)
+        self._vis_img.setMinimumHeight(360)
+        self._vis_img.setStyleSheet("background:#0b0b0b;color:#aaa;")
+        lay.addWidget(self._vis_img, 1)
+
+        # rate line, deliberately blunt about the gap
+        self._vis_rate = QtWidgets.QLabel("detector: idle")
+        self._vis_rate.setStyleSheet("font-family:monospace;font-size:12pt;")
+        lay.addWidget(self._vis_rate)
+        self._vis_detail = QtWidgets.QLabel("")
+        self._vis_detail.setStyleSheet("font-family:monospace;color:#777;")
+        lay.addWidget(self._vis_detail)
+
+        self._reader = None
+        self._detector = None
+        return w
+
+    def _vision_toggle(self):
+        if self._reader is not None:
+            self._vision_stop()
+            return
+        url = self._vis_url.text().strip()
+        self._vis_btn.setText("Stop detection")
+        self._vis_img.setText("connecting to the camera...")
+        self._reader = MjpegReader(url)
+        self._detector = DetectionWorker(
+            ("mjpeg", url), imgsz=int(self._vis_imgsz.currentData())
+        )
+        self._reader.jpeg.connect(self._detector.submit)
+        self._reader.failed.connect(self._vision_problem)
+        self._detector.failed.connect(self._vision_problem)
+        self._detector.annotated.connect(self._on_detection)
+        self._reader.start()
+        self._detector.start()
+
+    def _vision_stop(self):
+        for t in (self._reader, self._detector):
+            if t is not None:
+                t.stop()
+                t.wait(2000)
+        self._reader = self._detector = None
+        self._vis_btn.setText("Start detection")
+        self._vis_rate.setText("detector: idle")
+        self._vis_detail.setText("")
+
+    def _vision_problem(self, msg):
+        self._vis_rate.setText(f"detector: stopped -- {msg}")
+        self._vis_rate.setStyleSheet("font-family:monospace;font-size:12pt;color:#c0392b;")
+        self._vision_stop()
+
+    def _on_detection(self, qimg, objects, ms):
+        self._vis_img.setPixmap(
+            QtGui.QPixmap.fromImage(qimg).scaled(
+                self._vis_img.width(), self._vis_img.height(),
+                QtCore.Qt.KeepAspectRatio, QtCore.Qt.SmoothTransformation,
+            )
+        )
+        det = self._detector
+        skipped = det.skipped if det else 0
+        seen = det.seen if det else 1
+        fps = 1000.0 / ms if ms > 0 else 0.0
+        self._vis_rate.setText(f"detector {fps:.2f} fps   {ms / 1000:.1f} s/frame   {objects} object(s)")
+        self._vis_rate.setStyleSheet(
+            "font-family:monospace;font-size:12pt;"
+            + ("color:#c0392b;" if fps < 1.0 else "color:#e67e22;")
+        )
+        # name the gap instead of hiding it
+        self._vis_detail.setText(
+            f"frames analysed {seen}, skipped {skipped} "
+            f"({seen + skipped} received) -- the camera runs at ~4 fps, the "
+            f"detector at {fps:.2f}"
+        )
 
     def _on_frame(self, img):
         if self.cam_lbl is not None:
@@ -1669,6 +1911,8 @@ window.setVeh=function(lat,lon){ if(!lat)return; if(window.veh)map.removeLayer(w
         if getattr(self, "video", None) is not None:
             self.video.stop()
             self.video.wait(1500)
+        if getattr(self, "_reader", None) is not None or getattr(self, "_detector", None) is not None:
+            self._vision_stop()
         if self._rec_writer is not None:
             try:
                 self._rec_file.close()

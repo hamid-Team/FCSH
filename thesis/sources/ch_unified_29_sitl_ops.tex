@@ -434,6 +434,25 @@ time than the thing it is meant to track.
 the Zero 2W is \SI{2.9}{\second} for one layer, some seven times slower than
 this laptop, which puts a whole frame near two minutes. Splitting the work is
 not a preference: it is what the arithmetic allows.
+
+\textbf{The detector is now a tab in the project's own ground station.} It
+reads the camera's MJPEG stream on a worker thread, draws boxes, and --- this
+bears repeating --- \emph{sends no command to any vehicle}. Two decisions make
+it honest rather than merely working. First, \textbf{frames are dropped rather
+than queued}: the detector is some thirteen times slower than the stream, so a
+queue would drift minutes behind and show a person where they \emph{were};
+the worker always takes the newest frame. Second, \textbf{the panel reports
+the gap} --- how many frames were analysed and how many skipped --- and turns
+red below one frame per second. A detection view that looks live while being
+seconds stale is the same defect as a stale telemetry value presented as
+current, which this interface already guards against.
+
+\textbf{A measurement that overturned the default I had written.} On the same
+live frame, a detector input of 320 pixels returned \emph{no objects} in
+\SI{3.2}{\second}, while 640 found a person in \SI{14.3}{\second}. Matching
+the detector size to the stream was faster and worse. The choice is therefore
+exposed as a control with its cost printed beside it, rather than buried in a
+default chosen on speed alone.
 \end{finding}
 
 \begin{note}[title={And a host fault that is still open}]
