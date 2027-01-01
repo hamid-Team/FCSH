@@ -63,22 +63,55 @@ except ImportError:  # pragma: no cover - present on the Pi, absent on a laptop
 # Latest frame, plus how many have actually arrived. The count is what makes a
 # stalled camera detectable; the bytes alone cannot distinguish "still" from
 # "dead".
-FRAME = {"jpeg": b"", "count": 0, "last": 0.0}
+# Two streams from one sensor. The PI can only give the camera to one process
+# (a second instance dies with "Camera __init__ sequence did not complete"), so
+# a second resolution has to come from INSIDE this process.
+#
+#   high  - 640x480 q70, for the detector. Never sent over the radio.
+#   low   - the size asked for on the command line, for the link.
+#
+# Keeping them separate is the whole point: the link budget and the detection
+# budget are in opposition (88 kbit/s against an 82 kbit/s bearer), and a
+# single stream cannot serve both.
+FRAMES = {
+    "high": {"jpeg": b"", "count": 0, "last": 0.0},
+    "low": {"jpeg": b"", "count": 0, "last": 0.0},
+}
 LOCK = threading.Lock()
+# NOTE: do not keep an alias like FRAME = FRAMES["low"] here. The dict above is
+# built with the keys in order high, low -- but an alias taken at import time is
+# fragile (a later edit reordering the literal silently rebinds it), and this
+# exact mistake raised KeyError: 'low' on the first deployment. Read the slot
+# explicitly instead.
 
 # If no frame arrives for this long, the camera has stopped. Serving the last
 # image would look exactly like a healthy stream of a motionless scene.
 STALL_SECONDS = 5.0
 
+# The detector's stream. 640x480 at quality 70 measured far better recall than
+# the link stream on the same scene; see NOTES/OPEN_WORK.md, 2027-01-01.
+HIGH_SIZE = (640, 480)
+HIGH_QUALITY = 70
+
 
 class _Buffer(io.BufferedIOBase):
-    """A file object picamera2 can write JPEGs into, as pi/video_stream.py does."""
+    """A file object picamera2 can write JPEGs into, as pi/video_stream.py does.
+
+    One buffer per stream, so the two encoders cannot overwrite each other's
+    frame -- a shared slot would make the link show detector-sized images
+    intermittently, which is the sort of fault that looks like a dropped frame.
+    """
+
+    def __init__(self, slot="low"):
+        super().__init__()
+        self.slot = slot
 
     def write(self, data):
         with LOCK:
-            FRAME["jpeg"] = bytes(data)
-            FRAME["count"] += 1
-            FRAME["last"] = time.monotonic()
+            slot = FRAMES[self.slot]
+            slot["jpeg"] = bytes(data)
+            slot["count"] += 1
+            slot["last"] = time.monotonic()
         return len(data)
 
 
@@ -96,12 +129,18 @@ def start_camera(width, height, fps, quality=70):
     # command line said 4, so a "light" profile was never light and a power
     # measurement taken from it was wrong. A flag that is parsed and then not
     # applied is worse than no flag, because it makes the run look controlled.
+    # main -> the detector's frame; lores -> the link's frame. The sensor
+    # delivers both in one pass, so this costs no extra capture time.
     cfg = cam.create_video_configuration(
-        main={"size": (width, height), "format": "RGB888"},
+        main={"size": HIGH_SIZE, "format": "RGB888"},
+        # picamera2 requires the secondary stream to be YUV; the JPEG encoder
+        # accepts it and converts. RGB888 here raises "lores stream must be YUV".
+        lores={"size": (width, height), "format": "YUV420"},
         controls={"FrameRate": float(max(1, fps))},
     )
     cam.configure(cfg)
-    cam.start_recording(JpegEncoder(q=quality), FileOutput(_Buffer()))
+    cam.start_recording(JpegEncoder(q=HIGH_QUALITY), FileOutput(_Buffer("high")), name="main")
+    cam.start_encoder(JpegEncoder(q=quality), FileOutput(_Buffer("low")), name="lores")
     return cam
 
 
@@ -110,8 +149,13 @@ def watchdog(cam):
     while True:
         time.sleep(1.0)
         with LOCK:
-            last = FRAME["last"]
-        if last and (time.monotonic() - last) > STALL_SECONDS:
+            # Both streams are watched: the detector's stalling while the link
+            # runs would otherwise look healthy from `/`.
+            low = FRAMES["low"]["last"]
+            high = FRAMES["high"]["last"]
+        now = time.monotonic()
+        last = min([t for t in (low, high) if t] or [0.0])
+        if last and (now - last) > STALL_SECONDS:
             cam.stop()
             raise SystemExit(
                 f"camera stopped delivering frames for more than {STALL_SECONDS:.0f} s"
@@ -128,22 +172,28 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/status":
             with LOCK:
-                n, last = FRAME["count"], FRAME["last"]
+                n, last = FRAMES["low"]["count"], FRAMES["low"]["last"]
+                hn, hlast = FRAMES["high"]["count"], FRAMES["high"]["last"]
             age = "never" if not last else f"{time.monotonic() - last:.1f}s ago"
-            body = f"frames {n}, last {age}\n".encode()
+            hage = "never" if not hlast else f"{time.monotonic() - hlast:.1f}s ago"
+            body = f"frames {n}, last {age}\nhigh {hn}, last {hage}\n".encode()
             self.send_response(200)
             self.send_header("Content-Type", "text/plain")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
             return
-        if self.path != "/":
+        # "/" is the link stream (small, cheap); "/high" is the detector's.
+        # Separate paths rather than a query string so a viewer cannot
+        # accidentally pull the expensive one.
+        if self.path not in ("/", "/high"):
             self.send_response(404)
             self.end_headers()
             return
+        slot = "high" if self.path == "/high" else "low"
         # Do not claim a stream exists until one does.
         with LOCK:
-            first = FRAME["jpeg"]
+            first = FRAMES[slot]["jpeg"]
         if not first:
             body = b"no frame captured yet: the camera is not delivering\n"
             self.send_response(503)
@@ -160,7 +210,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             while True:
                 with LOCK:
-                    jpg, n = FRAME["jpeg"], FRAME["count"]
+                    jpg, n = FRAMES[slot]["jpeg"], FRAMES[slot]["count"]
                 # Send each frame once. Re-sending the same bytes would hold a
                 # viewer's bandwidth for an image they already have.
                 if jpg and n != sent:
@@ -194,14 +244,14 @@ def main():
     deadline = time.monotonic() + 10
     while time.monotonic() < deadline:
         with LOCK:
-            if FRAME["count"]:
+            if FRAMES["low"]["count"] or FRAMES["high"]["count"]:
                 break
         time.sleep(0.05)
 
     threading.Thread(target=watchdog, args=(cam,), daemon=True).start()
     srv = ThreadingHTTPServer(("0.0.0.0", args.port), Handler)
     with LOCK:
-        got = FRAME["count"]
+        got = FRAMES["low"]["count"]
     print(
         f"camera stream on http://0.0.0.0:{args.port}/  "
         f"({args.width}x{args.height} @ {args.fps} fps, "

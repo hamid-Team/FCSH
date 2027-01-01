@@ -61,6 +61,11 @@ except Exception:
     HAVE_QFI = False
 
 VISION_DEFAULT_URL = "http://10.0.0.161:8080/"
+# The detector reads the HIGH stream from the same process; the link keeps the
+# LOW one at "/". Measured on one frame, same model: the person scored 0.356 on
+# LOW and 0.635 on HIGH, so the detector earns its pixels and the radio does not
+# pay for them.
+VISION_HIGH_PATH = "high"
 
 try:
     import cv2
@@ -1368,7 +1373,7 @@ class ModernGCS(QtWidgets.QMainWindow):
 
         bar = QtWidgets.QHBoxLayout()
         bar.addWidget(QtWidgets.QLabel("source"))
-        self._vis_url = QtWidgets.QLineEdit(VISION_DEFAULT_URL)
+        self._vis_url = QtWidgets.QLineEdit(VISION_DEFAULT_URL + VISION_HIGH_PATH)
         bar.addWidget(self._vis_url, 3)
         bar.addWidget(QtWidgets.QLabel("size"))
         self._vis_imgsz = QtWidgets.QComboBox()

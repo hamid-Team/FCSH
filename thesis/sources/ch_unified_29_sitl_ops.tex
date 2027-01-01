@@ -465,10 +465,37 @@ What fits the radio is \SI{88}{kbit\per\second} of 352$\times$256 at quality
 edge. What the detector needs is enough pixels to be certain in, and that same
 measurement showed the larger input finding a person where the smaller found
 none. \textbf{The link budget and the detection budget are in direct
-opposition.} Either the detector sees frames the link cannot carry --- which
-means it runs where bandwidth is free --- or the vision feature is a
-demonstration rather than a payload. Saying which, rather than building
-past it, is the useful result.
+opposition} --- and the way out was to stop asking one stream to serve both.
+
+\textbf{A second resolution was added on the same sensor, and it settled the
+question.} A second process cannot open the camera --- libcamera reports
+\emph{Camera \textunderscore\textunderscore init\textunderscore\textunderscore sequence did not complete} --- so both streams are
+produced \emph{inside one process}: a $640\times480$ quality-70
+stream for the detector, and the link's stream beside it, each on its
+own path. On the same scene and the same model the difference is large and
+one-directional:
+
+\begin{center}
+\begin{tabular}{lcc}
+ & \textbf{LOW} 352$\times$256 q15 & \textbf{HIGH} 640$\times$480 q70 \\
+\midrule
+Frames with a detection & 7 of 24 (\SI{29}{\percent}) & \textbf{18 of 19 (\SI{95}{\percent})} \\
+At confidence $\geq 0.50$ & 2 of 24 (\SI{8}{\percent}) & \textbf{17 of 19 (\SI{89}{\percent})} \\
+Median confidence & $\approx 0.43$ & $\approx 0.74$, peak 0.891 \\
+Wrong class & an umbrella at 0.521 & none \\
+\end{tabular}
+\end{center}
+
+One frame scored \textbf{0.356 on the link stream and 0.635 on the high one}.
+\textbf{The conclusion is therefore narrower than the one before it:} the
+cellular-sized frame is too degraded to detect in, but \emph{the sensor is not
+the limit}. \textbf{The detector reads the ground station's copy and the radio
+carries only the small one} --- cost to the bearer: nothing.
+
+\textbf{What the extra resolution did not buy is time.} Inference stayed at
+\SIrange{3.4}{6.5}{\second} per frame. A confident detection every three
+seconds is enough to say \emph{there is a person}; it is not enough to follow
+one, and this note does not claim otherwise.
 
 \textbf{A measurement that overturned the default I had written.} On the same
 live frame, a detector input of 320 pixels returned \emph{no objects} in

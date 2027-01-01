@@ -33,11 +33,23 @@ sys.path.insert(0, str(ROOT / "pi"))
 camera_stream = importlib.import_module("camera_stream")
 
 
+def reset_frames():
+    """Clear both stream slots.
+
+    The module serves two streams from one sensor -- `low` for the link and
+    `high` for the detector -- because a second process cannot open the camera.
+    A test that resets only one would see the other stream's state leak across
+    cases.
+    """
+    with camera_stream.LOCK:
+        for slot in camera_stream.FRAMES.values():
+            slot.update(jpeg=b"", count=0, last=0.0)
+
+
 @pytest.fixture
 def server():
     """A real HTTP server on an ephemeral port, with the frame state reset."""
-    with camera_stream.LOCK:
-        camera_stream.FRAME.update(jpeg=b"", count=0, last=0.0)
+    reset_frames()
     srv = ThreadingHTTPServer(("127.0.0.1", 0), camera_stream.Handler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     try:
@@ -45,8 +57,7 @@ def server():
     finally:
         srv.shutdown()
         srv.server_close()
-        with camera_stream.LOCK:
-            camera_stream.FRAME.update(jpeg=b"", count=0, last=0.0)
+        reset_frames()
 
 
 def get(url, timeout=3.0):
@@ -96,7 +107,9 @@ def test_with_a_frame_the_stream_starts(server):
     that arrive are the JPEG that was stored -- not a replay of old data."""
     jpeg = b"\xff\xd8" + b"payload" * 50 + b"\xff\xd9"
     with camera_stream.LOCK:
-        camera_stream.FRAME.update(jpeg=jpeg, count=1, last=__import__("time").monotonic())
+        camera_stream.FRAMES["low"].update(
+            jpeg=jpeg, count=1, last=__import__("time").monotonic()
+        )
 
     # An MJPEG stream never ends, so read the first chunk from a raw socket
     # rather than urlopen (which waits for a close that never comes).
@@ -159,3 +172,36 @@ def test_fps_flag_reaches_the_sensor_config():
         "at the sensor's own rate and the run is not what it claims"
     )
     assert "fps" in src.split("configure")[0] or "FrameRate" in src
+
+
+def test_the_detector_stream_is_a_separate_path(server):
+    """`/high` must serve the detector's stream and `/` the link's.
+
+    They share one sensor process. A single shared slot would let the encoder
+    for one stream overwrite the other's frame, so a viewer would intermittently
+    receive the wrong resolution -- a fault that looks like a dropped frame.
+    """
+    with camera_stream.LOCK:
+        camera_stream.FRAMES["low"].update(count=1, jpeg=b"\xff\xd8LOW\xff\xd9")
+        camera_stream.FRAMES["high"].update(count=1, jpeg=b"\xff\xd8HIGH\xff\xd9")
+
+    low = http.client.HTTPConnection("127.0.0.1", server.rsplit(":", 1)[1], timeout=3)
+    low.request("GET", "/")
+    r = low.getresponse()
+    assert r.status == 200
+    assert b"LOW" in r.fp.read1(256)
+    low.close()
+
+    high = http.client.HTTPConnection("127.0.0.1", server.rsplit(":", 1)[1], timeout=3)
+    high.request("GET", "/high")
+    r = high.getresponse()
+    assert r.status == 200
+    assert b"HIGH" in r.fp.read1(256)
+    high.close()
+
+
+def test_the_status_reports_both_streams(server):
+    """Either stream stalling must be visible; a count for one alone hides it."""
+    status, body = get(server + "/status")
+    assert status == 200
+    assert b"frames" in body and b"high" in body
