@@ -533,9 +533,24 @@ with the same last-saved time. The durations quoted earlier in this note were
 read off those stamps and are withdrawn; only \texttt{uptime} and the
 \emph{count} of boots can be trusted.
 
+\textbf{The streaming path was then cleared of blame by experiment.} With the
+camera encoder stopped the board ran \textbf{28 minutes} without a restart;
+restarting the encoder and leaving it encoding gave a further \textbf{twelve
+minutes on the same boot} --- \textbf{44 minutes in total}, where the earlier
+failures had come 2 to 4 minutes after the encoder started. Whatever caused the
+five restarts, \textbf{it was not the load of streaming four frames a second}.
+
+\textbf{That is a quiet spell, not a repair, and it is recorded as one.} Five
+restarts an hour earlier and none since is what an intermittent hardware fault
+looks like when it happens to be resting. The two remaining suspects are the
+supply and the SD card --- a 128\,GB card carrying a root filesystem on this
+board, with five recovery mounts behind it --- and both can only be changed,
+not measured.
+
 \textbf{What this does not repair:} everything before the change is gone, so
 any restart before the fix stays unexplained. No claim that the Pi is reliable
-survives this note, and none should be made until a restart-free run exists. Every exclusion drawn from history
+survives this note, and none should be made until a restart-free run of hours
+exists. Every exclusion drawn from history
 before the fix is void --- the reboot exclusion above was withdrawn for exactly
 that reason. What remains is what was read from the live machine ---
 \texttt{vcgencmd get\_throttled} reporting \textbf{0x0}, 1.256\,V,
