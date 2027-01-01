@@ -420,9 +420,20 @@ Three explanations were offered and two were withdrawn against evidence: it was
 \texttt{who -b} agrees) and \emph{not} a logged brown-out (\texttt{dmesg} has no
 under-voltage line). The third --- that a 15 frame per second,
 640$\times$480 encoder saturated the four-core board, which sat at load
-$\approx 4$ --- remains plausible and \textbf{unproven}. The light profile
-that is proven on this board, 352$\times$256 at 4 frames per second, runs at
-\SI{43}{\percent} of one core and has not dropped since.
+$\approx 4$ --- remains plausible and \textbf{unproven}. Power-save was then excluded by measurement: \texttt{brcmfmac} had it enabled
+at boot, it was disabled at driver level, and \emph{the link still vanished}
+--- a quarter-hour watch recorded two consecutive failures that recovered on
+their own.
+
+The load hypothesis was itself misreported for a time, and the error is
+instructive. The ``4 frame per second'' profile was not 4: \texttt{--fps} was
+accepted and never applied, so the encoder ran at the sensor's own
+\SI{28.7}{fps} --- the frame counter divided by the process age, 29945 frames
+in \SI{1043}{\second}, said so while the command line said 4. Every load and
+power figure taken from that run described a stream that was never light. With
+the rate now applied on the sensor, the profile is \SI{4.03}{fps} at
+\SI{23.2}{\percent} of one core, and \emph{that} run has yet to be tested for
+stability.
 
 \textbf{The record does not know why the Pi vanished, and this note says so
 rather than choosing the explanation that is tidiest.}

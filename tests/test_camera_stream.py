@@ -142,3 +142,20 @@ def test_stall_threshold_is_short_enough_to_be_useful():
     """The watchdog must fire in seconds, not minutes: a camera that has been
     dead for a minute must not still be serving its last picture."""
     assert 0 < camera_stream.STALL_SECONDS <= 10
+
+
+def test_fps_flag_reaches_the_sensor_config():
+    """A parsed-but-ignored flag is worse than no flag.
+
+    The first version accepted --fps and never applied it, so the encoder ran
+    at the sensor's own 28.7 fps while the command line said 4. Every load and
+    power figure taken from such a run was wrong, and looked controlled.
+    """
+    import inspect
+
+    src = inspect.getsource(camera_stream.start_camera)
+    assert "FrameRate" in src, (
+        "--fps is accepted but not applied to the sensor, so the stream runs "
+        "at the sensor's own rate and the run is not what it claims"
+    )
+    assert "fps" in src.split("configure")[0] or "FrameRate" in src

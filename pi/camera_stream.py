@@ -91,7 +91,15 @@ def start_camera(width, height, fps, quality=70):
     if Picamera2 is None:
         raise SystemExit("picamera2 missing: sudo apt install -y python3-picamera2")
     cam = Picamera2()
-    cfg = cam.create_video_configuration(main={"size": (width, height), "format": "RGB888"})
+    # The frame rate must be set ON THE SENSOR. A first version accepted --fps
+    # and ignored it: the encoder ran at the sensor's own 28.7 fps while the
+    # command line said 4, so a "light" profile was never light and a power
+    # measurement taken from it was wrong. A flag that is parsed and then not
+    # applied is worse than no flag, because it makes the run look controlled.
+    cfg = cam.create_video_configuration(
+        main={"size": (width, height), "format": "RGB888"},
+        controls={"FrameRate": float(max(1, fps))},
+    )
     cam.configure(cfg)
     cam.start_recording(JpegEncoder(q=quality), FileOutput(_Buffer()))
     return cam
