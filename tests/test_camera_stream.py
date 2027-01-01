@@ -185,19 +185,27 @@ def test_the_detector_stream_is_a_separate_path(server):
         camera_stream.FRAMES["low"].update(count=1, jpeg=b"\xff\xd8LOW\xff\xd9")
         camera_stream.FRAMES["high"].update(count=1, jpeg=b"\xff\xd8HIGH\xff\xd9")
 
-    low = http.client.HTTPConnection("127.0.0.1", server.rsplit(":", 1)[1], timeout=3)
-    low.request("GET", "/")
-    r = low.getresponse()
-    assert r.status == 200
-    assert b"LOW" in r.fp.read1(256)
-    low.close()
+    def body(path):
+        """Read past the multipart header to the JPEG that follows it.
 
-    high = http.client.HTTPConnection("127.0.0.1", server.rsplit(":", 1)[1], timeout=3)
-    high.request("GET", "/high")
-    r = high.getresponse()
-    assert r.status == 200
-    assert b"HIGH" in r.fp.read1(256)
-    high.close()
+        A single read1() returns whatever arrived first -- here the 57-byte
+        boundary header -- so a test that inspects one read is testing the
+        header, not the stream. Read until the frame is complete.
+        """
+        c = http.client.HTTPConnection("127.0.0.1", server.rsplit(":", 1)[1], timeout=3)
+        c.request("GET", path)
+        r = c.getresponse()
+        assert r.status == 200
+        buf = b""
+        for _ in range(20):
+            buf += r.fp.read1(256)
+            if b"\xff\xd9" in buf:
+                break
+        c.close()
+        return buf
+
+    assert b"LOW" in body("/")
+    assert b"HIGH" in body("/high")
 
 
 def test_the_status_reports_both_streams(server):

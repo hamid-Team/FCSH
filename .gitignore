@@ -50,3 +50,4 @@ wifi.secret
 
 # YOLO weights are downloaded on demand, not committed
 *.pt
+*.onnx

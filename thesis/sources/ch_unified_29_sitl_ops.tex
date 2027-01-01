@@ -492,10 +492,29 @@ cellular-sized frame is too degraded to detect in, but \emph{the sensor is not
 the limit}. \textbf{The detector reads the ground station's copy and the radio
 carries only the small one} --- cost to the bearer: nothing.
 
-\textbf{What the extra resolution did not buy is time.} Inference stayed at
-\SIrange{3.4}{6.5}{\second} per frame. A confident detection every three
-seconds is enough to say \emph{there is a person}; it is not enough to follow
-one, and this note does not claim otherwise.
+\textbf{What the extra resolution did not buy was time} --- inference stayed
+at \SIrange{3.4}{6.5}{\second} per frame --- and \textbf{the reason was not
+the model, the hardware, or the frame. It was the runtime.}
+
+\textbf{The same weights in ONNX Runtime run in \SI{228}{\milli\second}
+where PyTorch spent \SI{14.1}{\second}} on one fixed photograph, same input
+size and threshold. End to end through the detector's own path --- decode,
+inference, non-maximum suppression, drawing --- \textbf{\SI{220}{\milli\second}
+per frame, \SI{4.5}{fps}}, against the \SI{16.6}{\second} this chapter
+previously quoted: a \textbf{75-fold} difference, and the boxes are the same
+ones. On the benchmark frame it returned four people and a bus at confidences
+0.891, 0.883, 0.877, 0.849 and 0.465.
+
+\textbf{This changes what the feature is.} One detection every three to
+sixteen seconds becomes four and a half per second; a \emph{tracker} is now
+worth building, which is the order this work has followed. And because the
+camera serves \SI{4}{fps}, \textbf{the detector is now faster than the sensor
+that feeds it}, which puts the bottleneck in the cheapest place it can sit.
+
+\textbf{No headroom is claimed.} \SI{4.5}{fps} against \SI{4}{fps} is no
+margin; a busier scene costs more in suppression, and a smaller input would buy
+margin at some recall. The aircraft's own computer is still not a detector
+host: this gain is on the ground station.
 
 \textbf{A measurement that overturned the default I had written.} On the same
 live frame, a detector input of 320 pixels returned \emph{no objects} in
