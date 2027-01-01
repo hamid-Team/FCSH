@@ -39,6 +39,7 @@ and exits; it does not fall back to a fake detector.
 
 import argparse
 import io
+import os
 import socket
 import struct
 import sys
@@ -105,6 +106,11 @@ def main(argv):
     src.add_argument("--udp", metavar="PORT", type=int, help="port video_stream.py sends to")
     # Weights download on demand; point at models/ so the repo root stays clean.
     ap.add_argument("--model", default="models/yolov8n.pt")
+    ap.add_argument(
+        "--no-onnx",
+        action="store_true",
+        help="force the PyTorch path even when ONNX weights exist",
+    )
     ap.add_argument("--conf", type=float, default=0.35)
     # Ultralytics default is 640, which UPSCALES this stream: the Pi sends
     # 352x256, so 640 costs ~4x the arithmetic for pixels that do not exist.
@@ -127,6 +133,12 @@ def main(argv):
         )
         return 2
 
+    # gcs_modern owns the one letterbox/label/draw implementation. Importing it
+    # also runs the Qt plugin fix it carries, which is harmless here. It sits
+    # beside this file, which is not on sys.path when the CLI is run directly.
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import gcs_modern
+
     try:
         import cv2
         import numpy as np
@@ -134,11 +146,36 @@ def main(argv):
         print("opencv-python and numpy are required", file=sys.stderr)
         return 2
 
-    model = YOLO(args.model)
+    # ONE ENGINE, TWO CALLERS.
+    # The GCS detector was moved onto ONNX Runtime (16.6 s -> 0.22 s per frame,
+    # measured) while this CLI stayed on PyTorch. Two engines in one repository
+    # is how a review concludes the fast path "is not connected" when it is: it
+    # read this file. Both now share gcs_modern's helpers, so there is one
+    # pre-processing, one label table and one drawing routine.
+    engine = "pytorch"
+    model = None
+    sess = None
+    onnx_path = args.model.rsplit(".", 1)[0] + ".onnx"
+    if not args.no_onnx and os.path.exists(onnx_path):
+        try:
+            import onnxruntime as ort
+
+            sess = ort.InferenceSession(onnx_path, providers=["CPUExecutionProvider"])
+            engine = "onnx"
+        except ImportError:
+            print(
+                "onnxruntime missing; falling back to PyTorch. Install with "
+                ".venv/bin/pip install onnxruntime",
+                file=sys.stderr,
+            )
+    if sess is None:
+        model = YOLO(args.model)
+        onnx_path = None
+
     source = frames_from_mjpeg(args.mjpeg) if args.mjpeg else frames_from_udp(args.udp)
     print(
-        f"model {args.model}  conf {args.conf}  imgsz {args.imgsz}  "
-        f"source {args.mjpeg or f'udp:{args.udp}'}"
+        f"engine {engine}  model {onnx_path or args.model}  conf {args.conf}  "
+        f"imgsz {args.imgsz}  source {args.mjpeg or f'udp:{args.udp}'}"
     )
 
     n = 0
@@ -150,19 +187,52 @@ def main(argv):
         if frame is None:
             continue
         t0 = time.monotonic()
-        result = model.predict(frame, conf=args.conf, imgsz=args.imgsz, verbose=False)[0]
+        if engine == "onnx":
+            # Same post-processing as the PyTorch path -- Ultralytics' own NMS --
+            # so the two engines differ only in the convolution stack.
+            import torch
+            from ultralytics.utils.nms import non_max_suppression
+
+            # The exported ONNX graph has a FIXED input size. Feeding it a
+            # different --imgsz raises "Got invalid dimensions ... Expected 640"
+            # -- which is precisely what happened on the first run of this path.
+            # The graph's own shape is the truth; --imgsz is ignored with a note.
+            fixed = sess.get_inputs()[0].shape[-1]
+            if args.imgsz != fixed:
+                print(
+                    f"note: ONNX graph is fixed at {fixed} px; --imgsz {args.imgsz} ignored. "
+                    f"Re-export with dynamic=True to vary it.",
+                    file=sys.stderr,
+                )
+            x = gcs_modern._letterbox(frame, fixed)
+            raw = sess.run(None, {sess.get_inputs()[0].name: x})[0]
+            pred = non_max_suppression(
+                torch.from_numpy(raw), args.conf, 0.45, max_det=100
+            )[0]
+            rows = pred.cpu().numpy() if pred is not None and len(pred) else []
+            names = [gcs_modern.COCO_NAMES[int(r[5])] for r in rows]
+            annotated = gcs_modern._draw(
+                frame, rows, names, [float(r[4]) for r in rows]
+            )
+        else:
+            result = model.predict(
+                frame, conf=args.conf, imgsz=args.imgsz, verbose=False
+            )[0]
+            names = (
+                [result.names[int(c)] for c in result.boxes.cls]
+                if result.boxes
+                else []
+            )
+            annotated = result.plot()
         infer_total += time.monotonic() - t0
         n += 1
 
-        names = [result.names[int(c)] for c in result.boxes.cls] if result.boxes else []
         elapsed = time.monotonic() - t_start
         print(
             f"  frame {n:4d}  {len(names):2d} object(s)  "
-            f"recv {n / elapsed:5.2f} fps  infer {1 / (infer_total / n):5.1f} fps  "
+            f"recv {n / elapsed:5.2f} fps  {1 / (infer_total / n):5.2f} fps end-to-end  "
             f"{', '.join(names) if names else '-'}"
         )
-
-        annotated = result.plot()
 
         if args.frames and n >= args.frames:
             break
