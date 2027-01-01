@@ -509,13 +509,33 @@ in clusters, three times within one half-hour after four hours of stability. \te
 precisely the lesson the volatile journal had just taught, applied to a
 different instrument and missed again.
 
-The candidate is a brown-out: the LTE modem draws two amperes through a USB
-port rated for half of one --- already a documented fault in this project ---
-and the board now also encodes four frames per second. That is a hypothesis
-awaiting a physical test, not a finding.
+\textbf{The first candidate was withdrawn against the wiring.} The modem was
+named as drawing two amperes through a half-ampere port, and the earlier part
+of this work had already written down that it does not: the modem runs from its
+\emph{own} \SI{5}{\volt}, \SI{2}{\ampere} supply on its header, and reaches the
+Pi only through a serial adapter drawing tens of milliamperes. The file said so;
+the reasoning went the other way. \textbf{A candidate built on a physical
+premise that was never checked costs a whole investigation.}
+
+\textbf{What the evidence does support is less specific and more serious.}
+Five restarts in ninety minutes, none logged as a shutdown, and
+\texttt{EXT4-fs: orphan cleanup on readonly fs} at boot --- the filesystem
+recovering from a cut, every time. PackageKit was masked and it still
+restarted; it is not thermal at \SI{46.2}{\celsius}; and
+\texttt{get\_throttled} reports \texttt{0x0}, a register that each restart
+clears, so it can exclude nothing. What remains is the supply, the SD card, or
+the board. \textbf{All three are physical, and a log that stops mid-sentence
+cannot separate them.}
+
+\textbf{The board's own clock is not evidence either.} It has no battery-backed
+clock --- \texttt{RTC time: n/a} --- and every boot after the first is stamped
+with the same last-saved time. The durations quoted earlier in this note were
+read off those stamps and are withdrawn; only \texttt{uptime} and the
+\emph{count} of boots can be trusted.
 
 \textbf{What this does not repair:} everything before the change is gone, so
-any restart before the fix stays unexplained. Every exclusion drawn from history
+any restart before the fix stays unexplained. No claim that the Pi is reliable
+survives this note, and none should be made until a restart-free run exists. Every exclusion drawn from history
 before the fix is void --- the reboot exclusion above was withdrawn for exactly
 that reason. What remains is what was read from the live machine ---
 \texttt{vcgencmd get\_throttled} reporting \textbf{0x0}, 1.256\,V,
