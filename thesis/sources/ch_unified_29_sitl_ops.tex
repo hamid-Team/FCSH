@@ -424,23 +424,33 @@ journal was \texttt{Storage=volatile}, so a reboot erases the record that would
 have revealed it. An empty history and a quiet one look the same, and
 \texttt{uptime} disagreed with the clock.
 
-\textbf{Persistence could not be enabled, and that is recorded as a limit
-rather than a fix.} \texttt{Storage=volatile} was changed to
-\texttt{persistent} in \texttt{journald.conf}, the service restarted,
-\texttt{/var/log/journal} and its machine-id directory created, and
-\texttt{systemd-tmpfiles} run --- and journald still opens the
-\emph{runtime} journal in \texttt{/run}. The effective configuration, the
-unit's own properties (\texttt{ProtectSystem=no}, no drop-ins, no flags on
-\texttt{ExecStart}) and the filesystem permissions were each checked and each
-was correct. Five attempts failed silently and none was explained, so the
-question is left open with the evidence instead of with a sixth theory.
+\textbf{Persistence was first recorded as unattainable, and that reading was
+wrong.} \texttt{Storage=volatile} was changed to \texttt{persistent}, the
+service restarted several times, \texttt{/var/log/journal} and its machine-id
+directory created --- and journald kept printing \emph{Runtime Journal}
+(\texttt{/run}). Five attempts appeared to be silently refused, and the
+question was written up as open with the cause unknown.
 
-\textbf{The consequence is stated plainly: a volatile journal makes ``no
-reboot in the log'' indistinguishable from ``no log at all''.} Every exclusion
-drawn from history tonight is therefore void. What remains is what was read
-from the live machine --- \texttt{vcgencmd get\_throttled} reporting
-\textbf{0x0}, 1.256\,V, \SI{46.2}{\celsius}, and the 45-sample watch ---
-none of which depends on the journal. The third --- that a 15 frame per second,
+\textbf{One reboot answered it.} After the machine restarted, journald's own
+startup line read \emph{System Journal} in
+\texttt{/var/log/journal/}, and a marker written afterwards was read back from
+it. The restarts had never stood a chance: \texttt{systemd-journald} is
+\textbf{socket-activated}, so \texttt{systemctl stop} is undone within
+milliseconds and the restart reuses the live process without re-reading its
+configuration. \texttt{Storage} is also chosen once, at start-up, so creating
+the directory mid-boot came too late.
+
+\textbf{The record had called it ``cause unknown'' when the truth was
+``cause untested''} --- one reboot settled a question five edits had not. That
+is the distinction this chapter exists to keep, and a restart is not a reboot.
+
+\textbf{What this does not repair:} everything before the change is gone, so
+the Pi's earlier restarts stay unexplained. Every exclusion drawn from history
+before the fix is void --- the reboot exclusion above was withdrawn for exactly
+that reason. What remains is what was read from the live machine ---
+\texttt{vcgencmd get\_throttled} reporting \textbf{0x0}, 1.256\,V,
+\SI{46.2}{\celsius}, and the 45-sample watch --- none of which depends on the
+journal. The third --- that a 15 frame per second,
 640$\times$480 encoder saturated the four-core board, which sat at load
 $\approx 4$ --- remains plausible and \textbf{unproven}. Power-save was then excluded by measurement: \texttt{brcmfmac} had it enabled
 at boot, it was disabled at driver level, and \emph{the link still vanished}
