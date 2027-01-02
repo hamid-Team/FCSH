@@ -64,36 +64,38 @@ def grab(url, seconds, out_dir):
     return n
 
 
-def why_not_found(gray, pattern, corners_out):
-    """Explain a rejection, using the image itself.
+def why_not_found(gray, pattern):
+    """Say what is TRUE: the board was not found, and why the image cannot be used.
 
-    The detector returns a bare boolean, so the reasons are reconstructed from
-    the image: a clipped board shows squares running to an edge, a blurred one
-    has low gradient energy, a wrongly-lit one has low contrast.
+    An earlier version inferred causes -- "CLIPPED at bottom/left", "blurred" --
+    from the image itself. On 2027-01-02 it called 186 frames "blurred" and the
+    rest "clipped" when the images contained a person and no board at all: a dark
+    jumper at the edge looked like a clipped square, and a smooth face looked
+    blurred. Being confidently wrong is worse than being unhelpful, because it
+    sends the operator after the wrong problem.
+
+    So this reports only what is measurable, and names the board's absence as the
+    first possibility rather than inventing a cause.
     """
     import cv2
 
-    if corners_out is not None and len(corners_out):
-        return "found"
     blur = cv2.Laplacian(gray, cv2.CV_64F).var()
+    contrast = gray.std()
+    detail = []
+    if contrast < 18:
+        detail.append("very low contrast (stddev %.0f)" % contrast)
     if blur < 40:
-        return "blurred (Laplacian variance %.0f); hold still" % blur
-    if gray.std() < 18:
-        return "low contrast (stddev %.0f); brightness up or out of focus" % gray.std()
-    # Find a partial board on a coarse grid: if squares reach the border, the
-    # board is clipped, which is what happened nine times in a row.
-    small = cv2.resize(gray, (160, 120), interpolation=cv2.INTER_AREA)
-    _, th = cv2.threshold(small, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-    edges = [th[0, :].std(), th[-1, :].std(), th[:, 0].std(), th[:, -1].std()]
-    where = ["top", "bottom", "left", "right"]
-    hot = [w for w, e in zip(where, edges) if e > 60]
-    if hot:
-        return "board appears CLIPPED at %s; move back" % "/".join(hot)
-    return (
-        "no %dx%d-corner board seen; check --cols/--rows match the board "
-        "(a board with %d squares across has %d inner corners)"
-        % (pattern[0], pattern[1], pattern[0] + 1, pattern[0])
+        detail.append("little detail (Laplacian %.0f)" % blur)
+    # A checkerboard has strong vertical and horizontal edges. Count them; a
+    # face has some, a wall has almost none, a board has many and regular.
+    edges = cv2.Canny(gray, 50, 150)
+    edge_ratio = float(edges.mean()) / 255.0
+    if edge_ratio < 0.02:
+        detail.append("almost no straight edges (%.1f%% of pixels)" % (edge_ratio * 100))
+    hint = "; ".join(detail) if detail else "the image has structure but no %dx%d-corner grid" % (
+        pattern[0], pattern[1],
     )
+    return "board not found -- %s. Check the board is in view, then the pattern" % hint
 
 
 def calibrate(images, pattern, square_mm, out_yaml):
@@ -123,7 +125,7 @@ def calibrate(images, pattern, square_mm, out_yaml):
             cv2.CALIB_CB_ADAPTIVE_THRESH + cv2.CALIB_CB_NORMALIZE_IMAGE,
         )
         if not found:
-            rejected.append((path, why_not_found(gray, pattern, corners)))
+            rejected.append((path, why_not_found(gray, pattern)))
             continue
         corners = cv2.cornerSubPix(gray, corners, (11, 11), (-1, -1), crit)
         obj_pts.append(objp)
@@ -131,8 +133,16 @@ def calibrate(images, pattern, square_mm, out_yaml):
         used.append(path)
 
     print(f"\nboard found in {len(used)} of {len(images)} frames")
-    for path, reason in rejected:
-        print(f"  rejected {os.path.basename(path)}: {reason}")
+    # Print a summary, not a transcript. On 2027-01-02 the tool printed 237
+    # identical lines and the one useful fact was buried in them.
+    from collections import Counter
+
+    counts = Counter(reason.split(".")[0] for _p, reason in rejected)
+    for reason, n in counts.most_common():
+        print(f"  {n:4d} x {reason}")
+    if used:
+        print("  accepted: " + ", ".join(os.path.basename(p) for p in used[:5])
+              + ("" if len(used) <= 5 else f" ... and {len(used) - 5} more"))
     if len(used) < 6:
         print(
             f"\nNOT calibrating on {len(used)} frames: at least 6 are needed, "

@@ -63,3 +63,31 @@ def test_the_rejection_message_states_the_pattern_actually_used():
     assert "9x6 board seen" not in CAL, (
         "the rejection message hard-codes 9x6 instead of the pattern in use"
     )
+
+
+def test_a_rejection_does_not_invent_a_cause():
+    """The reason must not claim "clipped" or "blurred" from image statistics.
+
+    On 2027-01-02 the tool called 186 frames "blurred" and the rest "clipped"
+    when the frames contained a person and no board at all. A dark jumper at
+    the edge looked like a clipped square; a smooth face looked blurred. Being
+    confidently wrong sent the operator after the wrong problem, twice.
+    """
+    # Look at the FUNCTION BODY, not the file: the docstring deliberately quotes
+    # the old wrong wording so the mistake is not repeated.
+    body = CAL.split("def why_not_found")[1].split("def calibrate")[0]
+    code = body.split('"""')[2]          # after the docstring
+    assert "CLIPPED" not in code, (
+        "the rejection still claims the board is clipped, which it cannot know"
+    )
+    assert "board not found" in code, (
+        "the reason no longer leads with the one thing that is certain"
+    )
+
+
+def test_rejections_are_summarised_not_transcribed():
+    """237 identical lines buried the one useful fact."""
+    assert "most_common" in CAL or "Counter" in CAL, (
+        "rejections are printed one per line again; a long capture becomes "
+        "unreadable and the useful detail is lost"
+    )
